@@ -1,0 +1,14 @@
+class RoutePaths {
+  const RoutePaths._();
+
+  static const String addDevice = '/add-device';
+  static const String home = '/home';
+  static const String drink = '/drink';
+  static const String posture = '/posture';
+  static const String remind = '/remind';
+  static const String water = '/water';
+  static const String voice = '/voice';
+  static const String device = '/device';
+  static const String settings = '/settings';
+  static const String debugStates = '/debug/states';
+}

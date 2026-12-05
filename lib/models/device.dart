@@ -1,0 +1,91 @@
+import 'package:flutter/foundation.dart';
+
+@immutable
+class Device {
+  const Device({
+    required this.id,
+    required this.name,
+    required this.online,
+    required this.weightG,
+    required this.lastHeartbeatLabel,
+    required this.signal,
+    required this.calibrationErrorG,
+    required this.ssid,
+    required this.paired,
+  });
+
+  final String id;
+  final String name;
+  final bool online;
+  final int weightG;
+  final String lastHeartbeatLabel;
+  final String signal;
+  final double calibrationErrorG;
+  final String ssid;
+  final bool paired;
+
+  static const demo = Device(
+    id: 'demo-01',
+    name: '托盘 demo-01',
+    online: true,
+    weightG: 412,
+    lastHeartbeatLabel: '3 秒前',
+    signal: '强',
+    calibrationErrorG: 1.2,
+    ssid: 'WangHome',
+    paired: true,
+  );
+
+  Device copyWith({
+    String? id,
+    String? name,
+    bool? online,
+    int? weightG,
+    String? lastHeartbeatLabel,
+    String? signal,
+    double? calibrationErrorG,
+    String? ssid,
+    bool? paired,
+  }) {
+    return Device(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      online: online ?? this.online,
+      weightG: weightG ?? this.weightG,
+      lastHeartbeatLabel: lastHeartbeatLabel ?? this.lastHeartbeatLabel,
+      signal: signal ?? this.signal,
+      calibrationErrorG: calibrationErrorG ?? this.calibrationErrorG,
+      ssid: ssid ?? this.ssid,
+      paired: paired ?? this.paired,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'online': online,
+    'weightG': weightG,
+    'lastHeartbeatLabel': lastHeartbeatLabel,
+    'signal': signal,
+    'calibrationErrorG': calibrationErrorG,
+    'ssid': ssid,
+    'paired': paired,
+  };
+
+  factory Device.fromJson(Map<String, dynamic> json) {
+    return Device(
+      id: json['id'] as String? ?? demo.id,
+      name: json['name'] as String? ?? demo.name,
+      online: json['online'] as bool? ?? demo.online,
+      weightG: (json['weightG'] as num?)?.toInt() ?? demo.weightG,
+      lastHeartbeatLabel:
+          json['lastHeartbeatLabel'] as String? ?? demo.lastHeartbeatLabel,
+      signal: json['signal'] as String? ?? demo.signal,
+      calibrationErrorG:
+          (json['calibrationErrorG'] as num?)?.toDouble() ??
+          demo.calibrationErrorG,
+      ssid: json['ssid'] as String? ?? demo.ssid,
+      paired: json['paired'] as bool? ?? demo.paired,
+    );
+  }
+}

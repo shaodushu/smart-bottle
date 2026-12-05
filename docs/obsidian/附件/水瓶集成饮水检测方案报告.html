@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>水瓶集成式饮水检测方案报告 v3.2</title>
+<style>
+body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #2C2C2A; background: #fff; margin: 0; padding: 28px; line-height: 1.6; }
+.report { max-width: 980px; margin: 0 auto; }
+h1 { font-size: 22px; font-weight: 600; margin: 0 0 3px; }
+.sub { color: #5F5E5A; font-size: 12px; margin-bottom: 18px; }
+.bar { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 14px; }
+.bar .item { background: #F1EFE8; border-radius: 8px; padding: 9px 12px; font-size: 13px; }
+.bar .item b { display: block; font-size: 11px; color: #5F5E5A; font-weight: 500; margin-bottom: 2px; }
+.conclusion { background: #EAF3DE; border-left: 4px solid #639922; padding: 11px 14px; border-radius: 6px; font-size: 13px; margin-bottom: 18px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+section { margin-bottom: 16px; }
+h2 { font-size: 14px; font-weight: 600; margin: 0 0 7px; border-bottom: 1px solid #D3D1C7; padding-bottom: 4px; }
+h3 { font-size: 12.5px; font-weight: 600; margin: 12px 0 5px; color: #3F7A1E; }
+p, li { font-size: 12px; margin: 4px 0; }
+ul { margin: 4px 0; padding-left: 18px; }
+table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+th, td { border: 1px solid #D3D1C7; padding: 5px 7px; text-align: left; vertical-align: top; }
+th { background: #F1EFE8; font-weight: 500; }
+.tier { border: 1px solid #B4B2A9; border-radius: 8px; padding: 8px 11px; margin-bottom: 7px; }
+.tier b { font-size: 12px; }
+.tier span { font-size: 11.5px; color: #5F5E5A; }
+.risk { border-left: 3px solid #BA7517; padding: 2px 0 2px 10px; margin: 8px 0; }
+.risk b { font-size: 12px; }
+.risk span { font-size: 11.5px; color: #5F5E5A; }
+.sku { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
+.sku .card { border: 1px solid #D3D1C7; border-radius: 8px; padding: 10px 12px; }
+.sku .card.primary { border-color: #639922; background: #F5F9F0; }
+.sku .card b { display: block; font-size: 13px; margin-bottom: 4px; }
+.sku .card span { font-size: 11.5px; color: #5F5E5A; }
+.quote { background: #F1EFE8; border-radius: 6px; padding: 8px 12px; margin: 6px 0; font-size: 12px; }
+.quote span { color: #5F5E5A; font-size: 11px; }
+.action { background: #F1EFE8; border-radius: 6px; padding: 9px 12px; font-size: 12px; margin: 10px 0; }
+.foot { font-size: 11px; color: #5F5E5A; border-top: 1px solid #D3D1C7; padding-top: 8px; margin-top: 12px; }
+.fig { margin: 10px 0 16px; }
+.fig img { width: 100%; max-width: 900px; display: block; margin: 6px auto; border: 1px solid #E7EAE5; border-radius: 6px; }
+@media print { body { padding: 0; } section.fig { break-inside: avoid; } .bar,.grid,.sku { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="report">
+  <h1>水瓶集成式饮水检测方案报告</h1>
+  <div class="sub">场景：个人水杯入口水筛查 + 饮水/姿态行为提醒　|　版本 3.2（摄像头 + 坐姿识别 + TDS 探头全系标配；pH / 余氯暂缓）　|　2026-12-03</div>
+
+  <div class="bar">
+    <div class="item"><b>产品形态</b>可拆检测底座 + 纯机械瓶身 + 基座</div>
+    <div class="item"><b>量产 BOM</b>标准版 ¥243 / Pro 版 ¥353</div>
+    <div class="item"><b>建议定价</b>标准版 ¥399 / Pro 版 ¥499</div>
+    <div class="item"><b>验证周期</b>13 周，约 ¥4 万</div>
+  </div>
+
+  <div class="conclusion">
+    <b>结论：</b>摄像头与 TDS 探头为全系标配；pH 与余氯 DPD 本期暂缓，仅保留接口与焊盘。标准版（称重 + TDS/温度/EC/浊度 + 立板摄像头坐姿提醒 + 语音）负责走量；Pro 版增加本地视觉推理与姿态周报，只在预售测付费意愿。瓶身纯机械可整只洗，电池与水质探头全部在可旋下的瓶底检测底座；判定边界是筛查而非 GB 5749 达标，重金属与微生物必须送 CMA。
+  </div>
+
+  <div class="grid">
+    <div>
+      <section>
+        <h2>1. 需求与边界</h2>
+        <ul>
+          <li>可测：温度、电导/TDS、浊度相对变化。pH 与余氯本期不做，接口 / 焊盘预留，后续可加。</li>
+          <li>可测：饮水量/频次（离座—回座差分称重，±5 g）、存在、坐/站、久坐、坐姿前倾/低头（摄像头 + 端侧 MediaPipe，全系）；跌倒检测后置。</li>
+          <li>不可测：重金属痕量、消毒副产物、微生物计数、医疗级姿态评估。</li>
+          <li>用途：异常筛查 + 行为提醒；发现异常 → 送 CMA（GB/T 5750-2023）。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>2. 三个致命风险</h2>
+        <div class="risk"><b>功能替代：</b><span>坐姿检测已被免费/¥128 买断的 App 做成白菜价，硬件版卖的是"不用打开手机"的一体化提醒，不是算法本身。</span></div>
+        <div class="risk"><b>隐私恐怖谷：</b><span>一个常驻对准脸、还联网的摄像头，一条"它在偷拍你"的评论就能清零所有正面内容。必须离线、可遮挡、不认人。</span></div>
+        <div class="risk"><b>判定越界：</b><span>筛查终端测不出重金属、微生物、副产物；宣称"国标达标"会被打假并招来监管。</span></div>
+        <p class="quote">合规红线：<b>先拿专利受理号，再发第一条视频</b>——中国申请在先，公开后新颖性就没了。京东众筹已于 2022-10-10 暂停运营。</p>
+      </section>
+
+      <section>
+        <h2>3. 产品定义：双 SKU</h2>
+        <div class="sku">
+          <div class="card primary"><b>标准版 ¥399 · 主力走量</b><span>称重 + TDS 探头/温度/EC/浊度 + 立板摄像头 + 坐姿提醒 + 语音 + 小程序。物理滑盖、端侧 MediaPipe，视频不出端。量产 BOM ¥243，净利约 24.3%。</span></div>
+          <div class="card"><b>Pro 版 ¥499 · 增强档</b><span>标准版 + 本地视觉推理 + 姿态周报。预售验证付费意愿，卖得好才量产。量产 BOM ¥353。</span></div>
+        </div>
+        <p><b>形态三段：</b>顶端纯饮水翻盖吸嘴（不碰电子件）→ 中段 Tritan 纯水区（无任何电子件，可整只洗）→ 底端<b>可旋下检测底座</b>（电池、MCU、BLE/Wi-Fi、水质探头；pH / 余氯接口预留）。洗前旋下底座，瓶身就是普通杯子，不引入试剂与废液路径。</p>
+      </section>
+
+      <section>
+        <h2>4. 波法可行性与学术依据</h2>
+        <table>
+          <tr><th>路线</th><th>代表工作</th><th>结果</th><th>瓶上意义</th></tr>
+          <tr><td>声+毫米波</td><td>VibraWave, arXiv:2511.21456</td><td>分类 0.85，RMSE 0.20</td><td>换容器即掉精度（玻璃 0.85 / 纸杯 0.78），仅作异常提示</td></tr>
+          <tr><td>材料识别</td><td>RFVibe, MobiSys 2023</td><td>7 类材料 81.3%</td><td>证明声-毫米波耦合原理成立</td></tr>
+          <tr><td>超声浊度</td><td>声衰减 f² 吸收 + f⁴ 散射</td><td>工业宽量程已量产</td><td>瓶内声程短，信噪比不如 LED 散射；更适合液位</td></tr>
+          <tr><td>NIR/拉曼</td><td>便携 NIR + 富集测 Ni/Cu</td><td>LOD 3.0 mg/L</td><td>无富集差 1–2 数量级，不适合瓶内</td></tr>
+          <tr><td>整机先例</td><td>TONIQ, UCSD 2025</td><td>杯盖集成超声液位 + TDS + UV-C</td><td>超声用于液位而非水质</td></tr>
+        </table>
+      </section>
+
+      <section>
+        <h2>5. 集成三档</h2>
+        <div class="tier"><b>高可行（一期）</b><br><span>差分称重 + 温度/EC/TDS + 浊度；器件成熟，BLE 间歇工作 7–30 天续航。</span></div>
+        <div class="tier"><b>中可行（二期）</b><br><span>瓶底压电声激励 + 基座毫米波指纹；换瓶需重标定，仅作异常提示。</span></div>
+        <div class="tier"><b>低可行（别承诺）</b><br><span>波法定量重金属或宣称国标达标；灵敏度与元素选择性不足。</span></div>
+      </section>
+    </div>
+
+    <div>
+      <section>
+        <h2>6. 分体硬件架构</h2>
+        <table>
+          <tr><th>位置</th><th>模块</th><th>器件与要点</th></tr>
+          <tr><td>瓶体</td><td>饮水口（顶端）</td><td>翻盖硅胶吸嘴，只走饮水，不接触电子件或试剂</td></tr>
+          <tr><td>瓶体</td><td>纯水区（中段）</td><td>Tritan 瓶身，无任何电子件，可整只水洗</td></tr>
+          <tr><td>瓶体</td><td>检测底座（底端）</td><td>可旋下：电池 + MCU + BLE/Wi-Fi + 水质探头；pH / 余氯接口预留但不安装；旋转密封寿命需实测</td></tr>
+          <tr><td>瓶体</td><td>水质前端</td><td>DS18B20 + SEN0244 两电极 TDS/电导探头（核心）+ SEN0189 浊度；pH BNC 与余氯光路仅预留接口，本期不采购</td></tr>
+          <tr><td>基座</td><td>称重</td><td>4× 应变片 + HX711，±5 g；离座—回座差分判定一次饮水</td></tr>
+          <tr><td>基座</td><td>交互/供电</td><td>ESP32-S3 + 麦/喇叭 + OLED + Wi-Fi + 无线充 + 立板摄像头（物理滑盖，全系标配）</td></tr>
+        </table>
+      </section>
+
+      <section>
+        <h2>7. 传播与定价锚点</h2>
+        <p><b>一句话故事：</b>它是桌上唯一一个既管你喝水、又管你坐姿的东西——喝水它闭嘴，你塌下去它出声，水不对劲它提醒你送检。</p>
+        <div class="quote">"两小时了，杯子还是满的。"<span>　愧疚型 · 标准版</span></div>
+        <div class="quote">"你又塌下去了。第 4 次。"<span>　抓包型 · 全系标配首发钩子</span></div>
+        <div class="quote">"这杯水我不敢打包票，去测一下。"<span>　诚实型 · 水质异常转述</span></div>
+        <table>
+          <tr><th>参照物</th><th>价格</th><th>靠什么撑住</th></tr>
+          <tr><td>儿童指纹保温杯</td><td>¥199–250</td><td>一个明确的安全功能</td></tr>
+          <tr><td>HidrateSpark</td><td>¥598–698</td><td>渠道 + 品类第一（价格天花板）</td></tr>
+          <tr><td>Ember 温控杯</td><td>约 ¥720</td><td>送礼与身份，不靠参数</td></tr>
+          <tr><td>本案标准 / Pro</td><td>¥399 / ¥499</td><td>399 覆盖摄像头成本，499 是增强档</td></tr>
+        </table>
+      </section>
+
+      <section>
+        <h2>8. 关键工程约束</h2>
+        <ul>
+          <li>两端分离 + 可拆底座：饮口在顶、电子在底，旋下底座后瓶身纯机械可洗。</li>
+          <li>预留边界：pH BNC 与余氯光路焊盘保留，本期不采购、不焊接、不引入试剂与废液管路。</li>
+          <li>称重状态机：去皮/加水/饮用/倒掉/拿走五态，回座自动除皮、静置 3 秒采信。</li>
+          <li>TDS 探头：1413 µS/cm 单点标定 + 温度补偿 EC25=EC_raw/(1+0.02(T−25))，TDS=EC25×0.55；测量时探头不碰杯壁。</li>
+          <li>EC 温补到 25℃（α=0.02/℃）；浊度用幂律拟合；TDS 每次用 1413 µS/cm 标准液核对系数。</li>
+          <li>声程仅几厘米：NTC 温补（1℃≈4 m/s），IMU 判稳后才出读数。</li>
+          <li>摄像头标配在基座立板，监测限于桌面场景；端侧 MediaPipe 只留姿态关键点，不上云原始视频，物理滑盖可硬遮挡。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>9. 软件与客户端</h2>
+        <p>全自研（ESP-IDF + FreeRTOS），参考小智 AI 的端云分工但不刷其固件：esp-sr 唤醒 + VAD + Opus、WebSocket over TLS + JSON 信令、命令注册表（云端只发意图不碰 GPIO）、状态机 + 断网本地规则。ASR/LLM/TTS 走适配层，换供应商只改配置。</p>
+        <p><b>客户端：</b>先做微信小程序（不用下载、分享成本为零），App 承担常驻姿态分析与提醒配置；姿态用端侧 MediaPipe（手机 / Pro 版本地推理），视频不出端。</p>
+      </section>
+    </div>
+  </div>
+
+  <section>
+    <h2>10. 采购清单</h2>
+    <h3>清单 A · 打样版（10 台，按本期标配）</h3>
+    <table>
+      <tr><th>模块</th><th>型号 / 规格</th><th>单价</th><th>小计</th></tr>
+      <tr><td>主控 MCU</td><td>ESP32-S3-WROOM-1-N8</td><td>25.95</td><td>25.95</td></tr>
+      <tr><td>温度</td><td>DS18B20 防水</td><td>35.00</td><td>35.00</td></tr>
+      <tr><td>TDS / 电导探头</td><td>DFRobot SEN0244 两电极探头 + 转换板</td><td>85.00</td><td>85.00</td></tr>
+      <tr><td>浊度</td><td>DFRobot SEN0189</td><td>130.00</td><td>130.00</td></tr>
+      <tr><td>预留接口</td><td>pH BNC / 余氯光路焊盘与排针保留，本期不采购不焊接</td><td>—</td><td>0.00</td></tr>
+      <tr><td>称重</td><td>HX711 + 应变片 ×4</td><td>8.30</td><td>8.30</td></tr>
+      <tr><td>语音</td><td>MAX98357A + 4Ω3W 喇叭</td><td>9.50</td><td>9.50</td></tr>
+      <tr><td>摄像头</td><td>OV2640 立板摄像头 + 物理滑盖</td><td>35.00</td><td>35.00</td></tr>
+      <tr><td>电池 / 充电</td><td>1500 mAh + IP5306</td><td>16.00</td><td>16.00</td></tr>
+      <tr><td>密封底座</td><td>可拆旋转密封件 + O 圈 + 灌封</td><td>60.00</td><td>60.00</td></tr>
+      <tr><td>结构件 / 杯体 / 杂件</td><td>3D 打印 ×2 + Tritan 600 ml + PCB + 包装</td><td>—</td><td>190.00</td></tr>
+      <tr><td><b>合计</b></td><td>本期标配（不含 pH / 余氯）</td><td></td><td><b>约 ¥595</b></td></tr>
+    </table>
+    <p>pH 电极（约 ¥300）漂移大、余氯光路（约 ¥80）需要试剂与废液管理，两项本期都先不做，合计省 ¥380。接口与焊盘保留，后续加功能不必改板。另需一次性工具：焊台/热风枪、万用表、USB 转串口、结构建模（约 ¥1,000–3,000）。</p>
+
+    <h3>清单 B · 量产版（3000 台，注塑 + 模块降级）</h3>
+    <table>
+      <tr><th>模块</th><th>说明</th><th>单价</th><th>占比</th></tr>
+      <tr><td>PCBA（ESP32-S3）</td><td>含 Wi-Fi/BLE、电源、称重与音频接口</td><td>46.00</td><td>21.9%</td></tr>
+      <tr><td>水质前端</td><td>温度 + EC + 浊度（分立件）</td><td>43.00</td><td>21.7%</td></tr>
+      <tr><td>称重组件</td><td>应变片 + 支撑 + 屏蔽</td><td>12.00</td><td>5.7%</td></tr>
+      <tr><td>语音</td><td>功放 IC + 喇叭 + 音腔</td><td>10.00</td><td>4.8%</td></tr>
+      <tr><td>电池</td><td>1500 mAh + 保护板（含认证）</td><td>12.00</td><td>5.7%</td></tr>
+      <tr><td>结构件</td><td>注塑（模具 ¥3 万摊 3000 台）+ 旋转密封</td><td>40.00</td><td>19.0%</td></tr>
+      <tr><td>杯体 / 包装</td><td>Tritan 定制 + 丝印 + 彩盒</td><td>20.00</td><td>9.5%</td></tr>
+      <tr><td>组装与校准</td><td>逐台称重校准、TDS 标定核对、老化</td><td>15.00</td><td>7.6%</td></tr>
+      <tr><td><b>合计</b></td><td>标准版</td><td><b>198.00</b></td><td>100%</td></tr>
+      <tr><td>摄像头 + 立板（全系）</td><td>OV2640 ¥25 + 立板/滑盖 ¥10 + 接口 ¥10</td><td>+45.00</td><td>标准版 ¥243</td></tr>
+      <tr><td>Pro 增量</td><td>本地视觉推理 SoC ¥110</td><td>+110.00</td><td>Pro 版 ¥353</td></tr>
+    </table>
+    <p class="foot">未计入：SRRC 检测费（¥1–5 万，摊 3000 台约 ¥3–17/台）、3C 判定、认证样机、仓储物流。pH / 余氯接口已留在板上，量产后如需恢复，预算约 ¥45/套 + ¥12/套与对应试剂。</p>
+
+    <h3>净利测算</h3>
+    <table>
+      <tr><th>项目</th><th>标准版 ¥399</th><th>Pro 版 ¥499</th><th>口径</th></tr>
+      <tr><td>BOM + 组装</td><td>243.0</td><td>353.0</td><td>清单 B</td></tr>
+      <tr><td>平台佣金</td><td>23.9</td><td>29.9</td><td>按 6%</td></tr>
+      <tr><td>运费</td><td>15.0</td><td>15.0</td><td>全国均价</td></tr>
+      <tr><td>退货与售后计提</td><td>20.0</td><td>25.0</td><td>按售价 5%</td></tr>
+      <tr><td><b>单台净利</b></td><td><b>97.1（24.3%）</b></td><td><b>76.1（15.3%）</b></td><td>—</td></tr>
+    </table>
+    <div class="action"><b>开模时机：</b>模具 ¥1.5–4 万是最大一次性支出，也最该往后拖。顺序：模块样机 → 内容测试 → 定义冻结 → 开模。摄像头已是标配，开模前必须先验证坐姿提醒的留存价值，不能再靠后置来回避风险。</div>
+  </section>
+
+  <section>
+    <h2>11. 同类项目与三条结论</h2>
+    <table>
+      <tr><th>项目</th><th>品类</th><th>价格带</th><th>公开规模</th><th>结局</th><th>最该学 / 最该死的一点</th></tr>
+      <tr><td>HidrateSpark</td><td>智能水瓶</td><td>¥598–698</td><td>100 万+ 用户</td><td>在售</td><td>渠道决定规模：进 Apple 店比多做三个功能有用</td></tr>
+      <tr><td>Ember</td><td>温控杯</td><td>约 ¥720</td><td>400 万台</td><td>在售</td><td>高价靠"送礼 + 身份"，不靠参数</td></tr>
+      <tr><td>Gululu</td><td>儿童水杯</td><td>儿童价位</td><td>近 10 万台</td><td>曾规模化</td><td>IP 与游戏化撑复购，10 万台已是好成绩</td></tr>
+      <tr><td>UPRIGHT GO 2</td><td>姿态训练器</td><td>$59–99.95</td><td>100 万+ 用户</td><td>在售</td><td>单功能做到极致，避开摄像头对准脸</td></tr>
+      <tr><td>Lumo Bodytech</td><td>姿态教练</td><td>—</td><td>—</td><td>2018 停运</td><td>佩戴摩擦、要充电、精度不足、被软件替代</td></tr>
+      <tr><td>Moikit 麦开</td><td>智能水杯</td><td>¥149–349</td><td>首产 1 万台</td><td>在售</td><td>众筹金额不等于成败，它只是预售渠道</td></tr>
+    </table>
+    <ul>
+      <li><b>能活的产品都能一句话描述。</b>标准版"会告诉你水不对劲的杯子"，Pro 版"会盯着你的杯子"；说不完，货架上就说不完。</li>
+      <li><b>死掉的都被"摩擦"拖死。</b>盯的不是竞品，是自己产品里每一处"用户得为它多做一步"——比如旋下底座清洗、每周校准电极。</li>
+      <li><b>组合无先例，既是机会也是警告。</b>喝水要频繁轻声、坐姿要定时提醒，硬塞同一语音通道会打架，必须在 demo 阶段试出来。</li>
+    </ul>
+  </section>
+
+  <div class="grid">
+    <div>
+      <section>
+        <h2>12. 实施路线（13 周）</h2>
+        <table>
+          <tr><th>阶段</th><th>动作</th><th>门槛</th></tr>
+          <tr><td>1–2 周</td><td>只验证算法：MediaPipe 判前倾/低头、体重秤验证差分称重、TDS 标定重复性</td><td>姿态准确率 ≥85%、误报 ≤1 次/小时；饮水误差 &lt;10%</td></tr>
+          <tr><td>3–6 周</td><td>做能拍视频的样机：ESP32-S3 + HX711 + 水质模块 + 可拆底座，3D 打印托盘</td><td>视频给 10 个非熟人看，≥5 人问"哪买"</td></tr>
+          <tr><td>7–10 周</td><td>用内容换留资：小红书桌面美学、B 站硬件过程、抖音被抓包 3 秒</td><td>4 周留资 ≥150 人；低于 150 改故事别改产品</td></tr>
+          <tr><td>11–13 周</td><td>小批预售：双 SKU 各 30 台，¥399 / ¥499</td><td>标准版卖完且 ≥10 条可用反馈 → 才开模</td></tr>
+        </table>
+        <p><b>预算：</b>算法 ¥500 + 样机 ¥4,000 + 内容流量 ¥8,000 + 首批 60 台 ¥22,000 + 不可预见 ¥5,000 = <b>¥39,500</b>（不含模具、认证、专利）。</p>
+      </section>
+    </div>
+    <div>
+      <section>
+        <h2>13. 专利与合规</h2>
+        <ul>
+          <li>"称重"与"坐姿检测"本身不可专利；能占的是<b>结构组合</b>（可分离杯体 + 可拆检测底座 + 承重托盘 + 立板摄像头 + 同一语音通道）和<b>方法</b>（离座—回座差分判定饮水事件）。</li>
+          <li>外观 + 实用新型同日递，费减后官费合计 ¥460，含代理约 ¥2,500–5,500；发明约 ¥5,700–10,700，只为方法做。</li>
+          <li><b>红线：拿到受理号之前，不发布任何含产品结构的图或视频。</b>12 个月优先权期内可补齐布局。</li>
+          <li>SRRC 型号核准：检测 ¥1–5 万、8–12 周；用已核准模组能少踩坑，整机仍需核准。</li>
+          <li>《人脸识别技术应用安全管理办法》2025-06-01 施行：写死"不做身份识别、不存人脸图"，只做姿态估计。</li>
+          <li>机身与 App 标注"筛查用途，非计量器具，不作饮用水安全或医疗判定依据"。</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+
+  <section>
+    <h2>14. 决策建议</h2>
+    <ul>
+      <li><b>A 按合并方案做（双 SKU）：</b>完整性最好、传播钩子最强；继续条件为姿态准确率 ≥85%、饮水误差 &lt;10%、留资 ≥150，三条都过才投模具。</li>
+      <li><b>B 只做标准版：</b>BOM ¥243、定价 ¥399 仍有约 24% 净利；摄像头为标配，靠滑盖与端侧推理控制隐私风险。</li>
+      <li><b>C 不做：</b>赛道小（约 29 亿）、渠道集中（京东占九成）、单人扛不住模具+认证+售后现金流；适合时间成本高于 ¥4 万的人。</li>
+    </ul>
+    <div class="action"><b>建议：先做标配摄像头的样机，A 的故事。</b>"它盯着我"是能转发的点，第一个量产 SKU 就带摄像头、定价 ¥399；Pro 版 ¥499 只加本地推理与姿态周报，负责测出有多少人真愿意为增强报告付钱。</div>
+    <h3>未来两周只做五件事</h3>
+    <table>
+      <tr><th>#</th><th>动作</th><th>完成标志</th></tr>
+      <tr><td>1</td><td>把一句话故事写三个版本，发给五个非同行朋友</td><td>至少三人能复述，且没说成"智能水杯"</td></tr>
+      <tr><td>2</td><td>笔记本 + 摄像头跑通姿态判别，找 10 人测误报</td><td>拿到准确率/误报表，不是"感觉还行"</td></tr>
+      <tr><td>3</td><td>做 FTO 检索，确认"承重托盘 + 摄像头"是否已被占</td><td>一页结论：能占哪点、占不了哪点</td></tr>
+      <tr><td>4</td><td>按清单 A 下单打样物料（结构件除外，pH / 余氯不采购）</td><td>能亮灯、能出声、能称重、能读 TDS/浊度、能出坐姿判定</td></tr>
+      <tr><td>5</td><td>拍一条 15 秒"被抓包"素材，不发，先给自己看</td><td>看第三遍还会笑或心虚——这条过了传播才有戏</td></tr>
+    </table>
+  </section>
+
+  <section class="fig">
+    <h2>15. 设计图示</h2>
+    <p><b>图 1　产品设计剖面：</b>顶端纯饮水翻盖吸嘴、中段 Tritan 纯水区可整只洗、底端可旋下检测底座；基座称重 + 语音 + 供电 + 全系立板摄像头（物理滑盖）。</p>
+    <img src="产品设计图_瓶体与基座.svg" alt="水瓶与基座产品设计剖面图">
+    <p><b>图 2　饮水与取样双路径：</b>饮水从顶端吸嘴直饮；水质取样在底端检测底座完成，pH / 余氯接口预留但本期不装试剂与光路。</p>
+    <img src="饮水与取样双路径图.svg" alt="饮水与取样双路径图">
+    <p><b>图 3　系统四层架构：</b>感知层（瓶体 + 基座）→ 边缘层 → 应用层（小程序 / App）→ 智能层（云端）；BLE 配网、Wi-Fi 同步，云端只收事件级结果。</p>
+    <img src="系统架构图.svg" alt="系统四层架构图">
+    <p><b>图 4　检测与提醒流程：</b>放水接水 → 差分称重与判稳 → 水质采样 → 阈值判断 → 正常记录 / 异常提醒并送 CMA；姿态监测并行。</p>
+    <img src="检测与提醒流程图.svg" alt="饮水检测与提醒流程图">
+  </section>
+
+  <section>
+    <h2>16. 电路板设计</h2>
+    <p>按分体架构做成两块独立 <b>2 层圆形 PCB</b>（Ø55 / Ø70mm）：已完成器件布局、专业自动布线、双面地平面与制造文件导出，可直接用于打样评审。量产前仍需复核天线净空、模拟区包地，并处理 JLC USB-C 封装机械定位孔的 6 条无铜环 DRC 提示。</p>
+    <table>
+      <tr><th>板</th><th>主控 / 尺寸</th><th>关键电路</th><th>布局红线</th></tr>
+      <tr><td>检测底座</td><td>ESP32-C3-MINI-1 · Ø55mm</td><td>无线充 RX + IP5306 + 三路水质前端（温度 / EC / 浊度）+ 两路预留（pH / 余氯）</td><td>线圈置板背灌封、下方禁覆铜；模拟区远离开关电源；天线净空</td></tr>
+      <tr><td>桌面基座</td><td>ESP32-S3-WROOM-1-N8 · Ø70mm</td><td>无线充 TX + HX711 称重 + 语音链路 + OLED + 全系标配摄像头排针</td><td>TX 与瓶底 RX 同心；HX711 模拟包地；应变片走线等长屏蔽</td></tr>
+    </table>
+
+    <h3>嘉立创落地路径</h3>
+    <p><b>真实 KiCad 10.0.8 工程</b>（<code>智能水杯_立创EDA工程.zip</code>）：两块板各含 <code>.kicad_sch</code> + <code>.kicad_pro</code> + 已布线的 <code>.kicad_pcb</code>、JLC 真实封装与 3D 模型、BOM。原理图已改为「引脚直挂同名全局标签」的网络表达方式，消除电源汇流排误连；ERC 剩 83 / 93 条，均为未用引脚与商城符号引脚类型警告，无短路。PCB 经专业自动布线 + 双面铺铜，导入立创 EDA 专业版 → 文件 → 导入 → KiCad 即可继续编辑。</p>
+    <p><b>已核实的商城编号</b>：ESP32-S3-WROOM-1-N8 = C2913198、ESP32-C3-MINI-1-H4 = C2934569、HX711 = C43656、DS18B20+ = C9753、IP5306 = C181692、MAX98357AETE+T = C910544、USB-C 16P = C2765186。无线充 TX/RX 模组、探头接口、BNC 等结构件按型号在商城确认。完整清单见 <code>嘉立创BOM_打样版.csv</code> 与工程内各板 <code>BOM.csv</code>。</p>
+    <table>
+      <tr><th>环节</th><th>参数 / 费用</th><th>注意</th></tr>
+      <tr><td>PCB 打样</td><td>2 层板 Ø55 / Ø70mm 属 10cm 内档，约 ¥50–80 / 5 片 / 款（按下单价为准）</td><td>绿油白字、1oz、1.6mm 为常规配置；异色加价</td></tr>
+      <tr><td>拼板</td><td>两块不同板拼单约 +¥50 / 款</td><td>分开下单更省；圆形板按外接矩形计费</td></tr>
+      <tr><td>交期</td><td>2 层常规 2–3 天，加急 24 / 48 小时</td><td>两块板同时打样验证；Pro 仅增加本地推理模块</td></tr>
+      <tr><td>SMT 贴片</td><td>立创商城料可直接配单，1 元起购</td><td>探头 / 线圈等结构件手工焊；预留接口本期不贴装</td></tr>
+    </table>
+    <div class="fig">
+      <p><b>图 5　检测底座电路原理：</b>电池 / 无线充双供 → LDO 3V3 → ESP32-C3；温度 / EC / 浊度三路进 ADC，pH / 余氯两路预留，本地缓存回座补传。</p>
+      <img src="电路板图_检测底座原理图.svg" alt="检测底座电路原理图">
+      <p><b>图 6　检测底座 PCB 布局：</b>RX 线圈居中灌封、探头接口居中向上、预留接口靠板边便于后期维护。</p>
+      <img src="电路板图_检测底座布局.svg" alt="检测底座PCB布局图">
+      <p><b>图 7　桌面基座电路原理：</b>USB-C 供电 → TX 无线充 + ESP32-S3；称重 / 语音 / OLED / BLE 网关；摄像头为全系标配，端侧 / 手机 MediaPipe 判坐姿。</p>
+      <img src="电路板图_基座原理图.svg" alt="桌面基座电路原理图">
+      <p><b>图 8　桌面基座 PCB 布局：</b>TX 线圈与瓶底 RX 同心，HX711 模拟区远离天线与 DC-DC，摄像头排针全系焊接。</p>
+      <img src="电路板图_基座布局.svg" alt="桌面基座PCB布局图">
+    </div>
+
+    <h3>补充图纸与制造文件</h3>
+    <p><b>已补齐六类图</b>：① 结构装配爆炸图（图 9）；② 接线 / 线束图（图 10）；③ 丝印面板图（图 11）；④ 产品 3D 效果图（图 12，KiCad 10.0.8 真实渲染）；⑤ 已布线 PCB 图纸（由 KiCad 板文件导出）；⑥ 位号图 / Pick&Place 坐标。文件位于根目录与 <code>制造文件/</code> 目录。</p>
+    <p><b>制造文件包</b>（<code>制造文件/检测底座/</code>、<code>制造文件/桌面基座/</code>）：每块板含 <code>gerber/</code>（F/B 铜、阻焊、丝印、锡膏、板框、钻带 job 文件）、<code>drill/</code> 钻孔、<code>PickPlace.csv</code> 贴片坐标、<code>board.pdf</code> / <code>board.svg</code> 位号图、<code>3D渲染.png</code>。两块板的 <code>.kicad_pcb</code> 已加入 <code>智能水杯_立创EDA工程.zip</code>。</p>
+    <p><b>DRC 状态</b>：两块板均已完成布线、双面铺铜并重新导出 Gerber；KiCad 10.0.8 DRC 各剩 6 条，全部来自 JLC USB-C 封装的两颗机械定位孔（无铜环 / 孔距提示），<b>不涉及电气网络短路或断线</b>。量产下单前请在封装库里把这两颗孔改为 NPTH，或由立创工程确认后忽略；天线净空、模拟区包地与结构件装配仍需人工复核。</p>
+    <div class="fig">
+      <p><b>图 9　结构装配爆炸图：</b>顶端饮水、瓶身可整只洗、底端检测底座旋下清洗、基座常驻桌面并无线供电。</p>
+      <img src="图纸_结构装配爆炸图.svg" alt="结构装配爆炸图">
+      <p><b>图 10　接线 / 线束图：</b>两块板接口引脚、信号定义与七组线束的加工长度、线色和走线红线。</p>
+      <img src="图纸_接线线束图.svg" alt="接线线束图">
+      <p><b>图 11　丝印 / 面板图：</b>两块圆板的位号布局、OLED / 按键 / 麦克风 / 摄像头位置与线圈禁布区。</p>
+      <img src="图纸_丝印面板图.svg" alt="丝印面板图">
+      <p><b>图 12　PCB 3D 效果图：</b>KiCad 10.0.8 用商城真实封装与 3D 模型对已布线板渲染，可供结构与装配评审。</p>
+      <img src="图纸_PCB_3D效果图.svg" alt="PCB 3D效果图">
+    </div>
+  </section>
+
+  <div class="foot">
+    参考依据：GB 5749-2022 / GB/T 5750-2023；STEPPS 口碑六原则（Jonah Berger）；HidrateSpark / Ember / Gululu / UPRIGHT GO 2 / Lumo / Moikit 公开资料；尚普咨询 2025 年智能水杯洞察；京东众筹停运公告；国知局专利官费与费减答复；《人脸识别技术应用安全管理办法》2025-06-01；VibraWave (arXiv:2511.21456)；RFVibe (ACM MobiSys 2023)；TONIQ (UCSD 2025)；DFRobot SEN0244 / SEN0189 资料；pH / 余氯仅作预留接口依据。文中价格与规模为公开报价/第三方测算的区间推算，下单前须重新询价；本报告不构成投资、法律或合规意见。
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,35 @@
+import '../../models/app_settings.dart';
+import '../../models/app_snapshot.dart';
+import '../../models/device.dart';
+import '../../models/drink.dart';
+import '../../models/posture.dart';
+import '../../models/reminder.dart';
+import '../../models/voice.dart';
+import '../../models/water.dart';
+
+/// App 只依赖这个接口；Mock 与真实 API 实现可互换。
+abstract interface class SmartBottleRepository {
+  Future<AppSnapshot> loadSnapshot();
+
+  Future<AppSettings> saveSettings(AppSettings settings);
+
+  Future<Device> bindDevice(Device device, {required String ssid});
+
+  Future<Device> unbindDevice();
+
+  Future<List<DrinkDay>> loadDrinkDays({int count = 7});
+
+  Future<PostureRecord?> requestPostureCheck();
+
+  Future<WaterReading> measureWater({int low = 300, int high = 500});
+
+  Future<VoiceLibrary> loadVoices();
+
+  Future<VoiceClip> addVoice(VoiceDraft draft);
+
+  Future<void> selectVoice(VoiceScene scene, String id);
+
+  Future<void> resetVoice(VoiceScene scene);
+
+  Future<ReminderSummary> loadReminderSummary();
+}

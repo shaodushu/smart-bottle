@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会盯着你的杯子 · 智能水杯项目可行性报告</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230B6B76'/%3E%3Cpath d='M10 8h12l-1.5 16h-9z' fill='none' stroke='%23F7F8F4' stroke-width='2'/%3E%3Ccircle cx='16' cy='20' r='2.5' fill='%23F7F8F4'/%3E%3C/svg%3E">
+<style>
+:root{
+  --paper:#F7F8F4;
+  --paper2:#FFFFFF;
+  --ink:#16211E;
+  --ink2:#4C5854;
+  --ink3:#7C8681;
+  --hair:#D6DBD5;
+  --hair2:#E7EAE5;
+  --teal:#0B6B76;
+  --teal-d:#0F2F2C;
+  --orange:#BE4626;
+  --panel:#E8EDEA;
+  --serif:"Songti SC","SimSun","Source Han Serif SC",serif;
+  --sans:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Hiragino Sans GB",sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:15.5px;line-height:1.86;
+  letter-spacing:.01em;
+  font-feature-settings:"tnum" 1;
+}
+::selection{background:#0B6B76;color:#fff}
+img{max-width:100%;display:block}
+.wrap{max-width:1140px;margin:0 auto;padding:0 40px}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 首屏 ---------- */
+.hero{padding:52px 0 0;position:relative;overflow:hidden}
+.hero::before{
+  content:"";position:absolute;inset:0;
+  background-image:linear-gradient(to right,rgba(11,107,118,.055) 1px,transparent 1px),linear-gradient(to bottom,rgba(11,107,118,.055) 1px,transparent 1px);
+  background-size:36px 36px;
+  -webkit-mask-image:radial-gradient(ellipse 78% 62% at 62% 38%,#000 0%,transparent 82%);
+  mask-image:radial-gradient(ellipse 78% 62% at 62% 38%,#000 0%,transparent 82%);
+  pointer-events:none;
+}
+.hero-inner{position:relative;display:grid;grid-template-columns:1.02fr .98fr;gap:44px;align-items:center}
+.kicker{font-size:11.5px;letter-spacing:.22em;color:var(--teal);margin:0 0 22px}
+h1{
+  font-family:var(--serif);font-weight:700;
+  font-size:clamp(38px,4.9vw,60px);line-height:1.14;letter-spacing:.015em;
+  margin:0 0 20px;
+}
+h1 em{font-style:normal;color:var(--teal)}
+.dek{font-size:16.5px;color:var(--ink2);max-width:34em;margin:0 0 26px;line-height:1.9}
+.dek b{color:var(--ink);font-weight:600}
+.meta{display:flex;flex-wrap:wrap;gap:10px 26px;font-size:12.5px;color:var(--ink3)}
+.meta span{position:relative;padding-left:14px}
+.meta span::before{content:"";position:absolute;left:0;top:.62em;width:6px;height:1px;background:var(--teal)}
+
+.hero-figure{position:relative}
+.hero-figure svg{width:100%;height:auto;display:block}
+.hero-figure figcaption{font-size:12px;color:var(--ink3);margin-top:6px;text-align:right}
+
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:46px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.strip-item{padding:20px 26px 20px 0;border-right:1px solid var(--hair2)}
+.strip-item:last-child{border-right:0}
+.strip-k{font-size:11.5px;color:var(--ink3);letter-spacing:.1em;margin-bottom:6px}
+.strip-v{font-family:var(--serif);font-size:30px;line-height:1.1;color:var(--ink)}
+.strip-v small{font-family:var(--sans);font-size:12.5px;color:var(--ink3);margin-left:4px}
+.strip-n{font-size:12px;color:var(--ink2);margin-top:6px;line-height:1.6}
+
+/* ---------- 章节 ---------- */
+section{padding:68px 0 0}
+.sec-head{display:grid;grid-template-columns:88px minmax(0,1fr);gap:26px;align-items:start;border-top:1px solid var(--ink);padding-top:22px}
+.sec-num{font-family:var(--serif);font-size:42px;line-height:1;color:var(--teal);letter-spacing:.02em}
+.sec-kicker{font-size:11.5px;letter-spacing:.16em;color:var(--ink3);margin:2px 0 10px}
+.sec-title{font-family:var(--serif);font-size:30px;line-height:1.3;margin:0;letter-spacing:.01em}
+.body-col{grid-column:2;margin-top:26px}
+
+h3{font-size:15.5px;font-weight:600;margin:34px 0 12px;padding-left:12px;position:relative}
+h3::before{content:"";position:absolute;left:0;top:.62em;width:5px;height:5px;background:var(--orange)}
+p{margin:0 0 16px;max-width:40em}
+p.wide{max-width:none}
+
+/* 结论块 */
+.verdict{background:var(--paper2);border:1px solid var(--hair);padding:28px 30px;position:relative}
+.verdict::before,.verdict::after{content:"";position:absolute;width:9px;height:9px;border:1px solid var(--teal)}
+.verdict::before{left:-1px;top:-1px;border-right:0;border-bottom:0}
+.verdict::after{right:-1px;bottom:-1px;border-left:0;border-top:0}
+.verdict-lead{font-family:var(--serif);font-size:23px;line-height:1.55;margin:0 0 14px}
+.verdict p{margin:0;color:var(--ink2);font-size:15px}
+
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--hair);border:1px solid var(--hair);margin-top:22px}
+.grid-3 > div{background:var(--paper2);padding:22px 22px 20px}
+.g-k{font-size:11.5px;letter-spacing:.1em;color:var(--ink3)}
+.g-v{font-family:var(--serif);font-size:27px;line-height:1.2;margin:6px 0 10px}
+.g-v.low{color:var(--orange)}
+.g-v.mid{color:#8A6B1F}
+.g-v.high{color:var(--teal)}
+.bar{height:3px;background:var(--hair2);margin:12px 0 12px;position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;height:3px;background:var(--teal)}
+.bar i.low{background:var(--orange)}
+.g-n{font-size:12.5px;color:var(--ink2);line-height:1.7}
+
+.risk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:20px}
+.risk{border-top:2px solid var(--orange);padding-top:14px}
+.risk-tag{font-size:11px;letter-spacing:.14em;color:var(--orange)}
+.risk h4{font-size:16px;margin:8px 0 8px;font-weight:600;line-height:1.5}
+.risk p{font-size:13.5px;color:var(--ink2);line-height:1.75;margin:0 0 10px}
+.risk .ev{font-size:12px;color:var(--ink3);border-left:2px solid var(--hair);padding-left:10px}
+
+/* 行动 */
+.action{display:grid;grid-template-columns:76px 1fr;gap:20px;align-items:start;background:var(--teal-d);color:#EDF3F1;padding:26px 30px;margin-top:34px}
+.action-k{font-family:var(--serif);font-size:13px;letter-spacing:.14em;color:#8FBFBE;line-height:1.6}
+.action p{margin:0;font-size:15.5px;line-height:1.85;color:#EDF3F1;max-width:none}
+.action p b{color:#fff}
+
+/* 台词卡 */
+.case-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--hair);border:1px solid var(--hair);margin-top:18px}
+.case-grid > div{background:var(--paper2);padding:20px}
+.lines{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0 6px}
+.line-card{background:var(--paper2);border:1px solid var(--hair);padding:18px 18px 16px}
+.line-card q{font-family:var(--serif);font-size:19px;line-height:1.5;display:block;quotes:none;color:var(--ink)}
+.line-card span{display:block;font-size:11.5px;color:var(--ink3);margin-top:10px;letter-spacing:.06em}
+
+/* 表格 */
+.tbl-wrap{overflow-x:auto;margin:16px 0 8px;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:13.5px;background:var(--paper2)}
+th,td{border-bottom:1px solid var(--hair2);padding:11px 12px;text-align:left;vertical-align:top;line-height:1.65;word-break:break-word}
+th{background:var(--panel);font-weight:600;font-size:12.5px;color:var(--ink);border-bottom:1px solid var(--hair)}
+td.r,th.r{text-align:right}
+td.c,th.c{text-align:center}
+tbody tr:last-child td{border-bottom:1px solid var(--hair)}
+tr.sum td{background:#F2F5F2;font-weight:600}
+.small{font-size:12px;color:var(--ink3);line-height:1.7;margin-top:8px}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border:1px solid var(--hair);color:var(--ink2);line-height:1.7}
+.tag.live{border-color:#9BC2C0;color:var(--teal)}
+.tag.dead{border-color:#DDBBAF;color:var(--orange)}
+
+/* 图表容器 */
+.chart{width:100%;height:430px;margin:10px 0 4px;background:var(--paper2);border:1px solid var(--hair)}
+.chart-fallback{padding:20px;font-size:13px;color:var(--ink2)}
+.chart-cap{font-size:12px;color:var(--ink3);margin:8px 0 0}
+
+/* 架构图 */
+.arch{background:var(--paper2);border:1px solid var(--hair);padding:18px;margin:16px 0 6px}
+.arch svg{width:100%;height:auto;display:block}
+
+/* 时间轴 */
+.tl{margin:22px 0 0;display:grid;grid-template-columns:112px 22px minmax(0,1fr);row-gap:0}
+.tl-t{font-family:var(--serif);font-size:15px;color:var(--teal);padding:20px 16px 20px 0;text-align:right;line-height:1.5}
+.tl-axis{position:relative}
+.tl-axis::before{content:"";position:absolute;left:10.5px;top:0;bottom:0;width:1px;background:var(--hair)}
+.tl-dot{position:absolute;left:5.5px;top:24px;width:11px;height:11px;border-radius:50%;background:var(--paper);border:2px solid var(--teal)}
+.tl-c{padding:16px 0 26px 4px;border-bottom:1px solid var(--hair2)}
+.tl-c:last-child{border-bottom:0}
+.tl-h{font-size:15px;font-weight:600;margin:0 0 8px}
+.tl-c p{margin:0 0 8px;font-size:13.5px;color:var(--ink2);max-width:none}
+.tl-meta{font-size:12px;color:var(--ink3)}
+.tl-meta b{color:var(--ink);font-weight:600}
+.gate{display:inline-block;font-size:11.5px;border:1px solid var(--teal);color:var(--teal);padding:2px 8px;margin-top:4px}
+
+/* 专利条 */
+.gantt{margin:14px 0 6px}
+.gantt-row{display:grid;grid-template-columns:132px 1fr 96px;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--hair2);font-size:13px}
+.gantt-track{position:relative;height:10px;background:#F0F3F0}
+.gantt-bar{position:absolute;top:0;height:10px;background:var(--teal)}
+.gantt-bar.alt{background:#7FA6A2}
+.gantt-bar.warn{background:var(--orange)}
+.gantt-note{font-size:12px;color:var(--ink3);text-align:right}
+
+/* 决策 */
+.opt{display:grid;grid-template-columns:56px 1fr;gap:18px;padding:20px 0;border-bottom:1px solid var(--hair2)}
+.opt-k{font-family:var(--serif);font-size:26px;color:var(--teal);line-height:1}
+.opt h4{margin:0 0 8px;font-size:16px}
+.opt p{margin:0 0 8px;font-size:13.5px;color:var(--ink2)}
+.opt .cond{font-size:12.5px;color:var(--ink3)}
+.opt .cond b{color:var(--orange)}
+
+/* 来源 */
+footer{margin-top:72px;border-top:1px solid var(--ink);padding:26px 0 60px}
+.foot-title{font-size:11.5px;letter-spacing:.16em;color:var(--ink3);margin-bottom:14px}
+.src{columns:2;column-gap:36px;font-size:11.5px;color:var(--ink3);line-height:1.6}
+.src li{margin:0 0 7px;break-inside:avoid;list-style:none}
+.src a{color:var(--ink2);text-decoration:none;border-bottom:1px solid var(--hair)}
+.src a:hover{color:var(--teal);border-color:var(--teal)}
+.foot-note{font-size:11.5px;color:var(--ink3);margin-top:20px;max-width:60em;line-height:1.75}
+
+/* 右侧索引 */
+.toc{position:fixed;right:26px;top:50%;transform:translateY(-50%);font-size:11.5px;z-index:9;display:none}
+.toc a{display:block;color:var(--ink3);text-decoration:none;padding:5px 0 5px 10px;border-left:1px solid var(--hair)}
+.toc a:hover{color:var(--teal);border-color:var(--teal)}
+
+/* ---------- 响应式 ---------- */
+@media (min-width:1200px){.toc{display:block}}
+@media (max-width:900px){
+  .hero-inner{grid-template-columns:1fr;gap:28px}
+  .hero-figure{order:-1}
+  .strip{grid-template-columns:1fr 1fr}
+  .strip-item{padding-right:20px}
+  .strip-item:nth-child(2){border-right:0}
+  .grid-3{grid-template-columns:1fr}
+  .risk-grid{grid-template-columns:1fr;gap:18px}
+  .case-grid{grid-template-columns:1fr}
+  .lines{grid-template-columns:1fr}
+  .sec-head{grid-template-columns:1fr;gap:10px}
+  .sec-num{font-size:30px}
+  .body-col{grid-column:1}
+  .tl{grid-template-columns:84px 20px minmax(0,1fr)}
+  .gantt-row{grid-template-columns:100px 1fr 76px}
+  .src{columns:1}
+  .tbl-wrap table{min-width:520px}
+  .tbl-wrap table.t-wide{min-width:820px}
+}
+@media (max-width:600px){
+  .wrap{padding:0 18px}
+  .hero{padding-top:32px}
+  body{font-size:15px}
+  h1{font-size:34px}
+  .strip{grid-template-columns:1fr}
+  .strip-item{border-right:0;border-bottom:1px solid var(--hair2);padding:16px 0}
+  .strip-item:last-child{border-bottom:0}
+  .action{grid-template-columns:1fr;gap:10px;padding:22px}
+  .verdict{padding:22px 20px}
+  .chart{height:400px}
+  .tl{grid-template-columns:1fr;row-gap:0}
+  .tl-t{text-align:left;padding:14px 0 0}
+  .tl-axis{display:none}
+  .tl-c{padding:6px 0 22px;border-left:2px solid var(--hair);padding-left:16px;margin-left:2px}
+}
+
+/* ---------- 动效 ---------- */
+@keyframes drawIn{to{stroke-dashoffset:0}}
+@keyframes waterBob{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.9)}}
+@keyframes ringPulse{0%{transform:scale(1);opacity:.55}70%{transform:scale(1.9);opacity:0}100%{opacity:0}}
+@keyframes slouch{0%,18%{transform:rotate(0deg)}30%,52%{transform:rotate(-9deg)}66%,100%{transform:rotate(0deg)}}
+@keyframes bubble{0%,24%{opacity:0;transform:translateY(6px)}34%,54%{opacity:1;transform:translateY(0)}68%,100%{opacity:0;transform:translateY(0)}}
+@keyframes rayDash{to{stroke-dashoffset:-260}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+#fig-cup,#fig-tray,#fig-person,#fig-ray{stroke-dasharray:1400;stroke-dashoffset:1400;animation:drawIn 1.5s cubic-bezier(.2,.7,.3,1) forwards}
+#fig-tray{animation-delay:.25s}
+#fig-person{animation-delay:.45s}
+#fig-ray{animation-delay:.9s;stroke-dasharray:9 7;stroke-dashoffset:0;animation:rayDash 6s linear infinite}
+#fig-water{transform-origin:200px 382px;animation:waterBob 3.6s ease-in-out infinite}
+#ring1{animation:ringPulse 2.8s ease-out infinite}
+#ring2{animation:ringPulse 2.8s ease-out infinite;animation-delay:1.4s}
+#fig-person-g{transform-origin:470px 300px;animation:slouch 7s ease-in-out infinite}
+#fig-bubble{animation:bubble 7s ease-in-out infinite}
+#fig-callouts{animation:fadeUp .9s ease-out 1.2s both}
+@media (prefers-reduced-motion:reduce){
+  #fig-cup,#fig-tray,#fig-person,#fig-ray{animation:none;stroke-dashoffset:0}
+  #fig-water,#ring1,#ring2,#fig-person-g,#fig-bubble,#fig-callouts{animation:none}
+  #fig-bubble{opacity:1}
+}
+
+/* ---------- 打印 ---------- */
+@page{size:A4;margin:14mm 12mm}
+@media print{
+  #fig-cup,#fig-tray,#fig-person,#fig-ray{animation:none;stroke-dashoffset:0}
+  #fig-water,#fig-person-g,#fig-callouts{animation:none;transform:none}
+  #fig-callouts{opacity:1}
+  #fig-bubble{animation:none;opacity:1;transform:none}
+  #ring1,#ring2{animation:none;opacity:0}
+  body{background:#fff;font-size:10.5pt}
+  .toc,.hero::before{display:none}
+  .hero{padding-top:0}
+  section{padding-top:22px;break-inside:auto}
+  .card,.verdict,.risk,.opt,.chart,.arch{break-inside:avoid}
+  .tbl-wrap{overflow:visible}
+  .tbl-wrap table{min-width:0 !important;width:100% !important;table-layout:fixed}
+  table{break-inside:auto;font-size:8.8pt}
+  tr{break-inside:avoid}
+  th,td{padding:4px 5px}
+  .chart{height:440px;overflow:hidden}
+  footer{break-before:page}
+  a{color:#000;text-decoration:none}
+}
+</style>
+</head>
+<body>
+
+<nav class="toc" aria-label="章节索引">
+  <a href="#s1">01 结论</a>
+  <a href="#s2">02 传播</a>
+  <a href="#s3">03 技术</a>
+  <a href="#s4">04 采购</a>
+  <a href="#s5">05 案例</a>
+  <a href="#s6">06 单人路线</a>
+  <a href="#s7">07 专利合规</a>
+  <a href="#s8">08 决策</a>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-inner">
+      <div>
+        <p class="kicker">可行性判定 · 技术方案 · 一个人怎么干</p>
+        <h1>会<em>盯着你</em>的杯子</h1>
+        <p class="dek">一杯水，和一双看着你的眼睛。这个产品在工程上不算难，难的是<b>它凭什么让人愿意拍下来发出去</b>。这份报告回答三个问题：能不能做、要花多少钱、一个人从今天到开卖该怎么走。</p>
+        <div class="meta">
+          <span>2026 年 11 月</span>
+          <span>基于公开资料，逐条留源</span>
+          <span>不做投资建议</span>
+        </div>
+      </div>
+
+      <figure class="hero-figure">
+        <svg viewBox="0 0 640 470" role="img" aria-label="杯体、称重托盘、摄像头与坐姿提醒的结构示意动画">
+          <defs>
+            <style>
+              .ln{fill:none;stroke:#16211E;stroke-width:1.2}
+              .ln2{fill:none;stroke:#7C8681;stroke-width:1}
+              .lab{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:12px;fill:#4C5854}
+              .lab2{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#7C8681}
+            </style>
+          </defs>
+
+          <!-- 桌面 -->
+          <line class="ln2" x1="20" y1="402" x2="620" y2="402"/>
+          <line class="ln2" x1="20" y1="408" x2="620" y2="408" stroke-dasharray="4 10" opacity=".55"/>
+
+          <!-- 托盘与立板 -->
+          <g id="fig-tray">
+            <rect x="60" y="382" width="272" height="20" fill="#E8EDEA" stroke="#16211E" stroke-width="1.2"/>
+            <rect x="60" y="250" width="16" height="132" fill="#F7F8F4" stroke="#16211E" stroke-width="1.2"/>
+            <circle cx="68" cy="264" r="7" fill="#0B6B76" opacity=".18"/>
+            <circle cx="68" cy="264" r="3.4" fill="#0B6B76"/>
+            <g id="ring1"><circle cx="68" cy="264" r="9" fill="none" stroke="#0B6B76" stroke-width="1.2"/></g>
+            <g id="ring2"><circle cx="68" cy="264" r="9" fill="none" stroke="#0B6B76" stroke-width="1.2"/></g>
+            <circle cx="292" cy="392" r="4.2" fill="none" stroke="#16211E" stroke-width="1"/>
+            <circle cx="292" cy="392" r="1.6" fill="#16211E"/>
+          </g>
+
+          <!-- 杯体 -->
+          <g id="fig-cup">
+            <path d="M140 260 L262 260 L254 382 L148 382 Z" fill="#0B6B76" fill-opacity=".05" stroke="#16211E" stroke-width="1.3"/>
+            <rect id="fig-water" x="149" y="300" width="104" height="82" fill="#0B6B76" opacity=".16"/>
+            <line x1="149" y1="300" x2="253" y2="300" stroke="#0B6B76" stroke-width="1" opacity=".7"/>
+            <line x1="140" y1="260" x2="262" y2="260" stroke="#16211E" stroke-width="1.6"/>
+          </g>
+
+          <!-- 人形 -->
+          <g id="fig-person">
+            <line x1="452" y1="402" x2="596" y2="402" stroke="#7C8681" stroke-width="1"/>
+            <g id="fig-person-g">
+              <circle cx="478" cy="176" r="16.5" fill="none" stroke="#16211E" stroke-width="1.3"/>
+              <path d="M470 205 C 468 240 466 272 470 300" stroke="#16211E" stroke-width="1.8" fill="none"/>
+              <line x1="470" y1="234" x2="438" y2="286" stroke="#16211E" stroke-width="1.2"/>
+              <path d="M470 300 L 548 300 L 548 362" stroke="#16211E" stroke-width="1.6" fill="none"/>
+              <line x1="548" y1="362" x2="568" y2="362" stroke="#16211E" stroke-width="1.2"/>
+            </g>
+          </g>
+
+          <!-- 视线 -->
+          <path id="fig-ray" d="M80 264 Q 300 120 462 178" fill="none" stroke="#0B6B76" stroke-width="1" opacity=".6"/>
+
+          <!-- 台词气泡 -->
+          <g id="fig-bubble">
+            <rect x="500" y="104" width="104" height="30" fill="#FFFFFF" stroke="#D6DBD5"/>
+            <text x="552" y="124" text-anchor="middle" class="lab" fill="#BE4626">你又塌下去了</text>
+            <line x1="500" y1="134" x2="486" y2="150" stroke="#D6DBD5"/>
+          </g>
+
+          <!-- 标注 -->
+          <g id="fig-callouts">
+            <line x1="68" y1="240" x2="68" y2="196" stroke="#7C8681" stroke-width="1"/>
+            <line x1="62" y1="196" x2="110" y2="196" stroke="#7C8681" stroke-width="1"/>
+            <text x="112" y="192" class="lab2">1 fps 姿态判定</text>
+
+            <text x="258" y="250" text-anchor="end" class="lab2">无电子件 · 可整只洗</text>
+
+            <line x1="300" y1="392" x2="300" y2="424" stroke="#7C8681" stroke-width="1"/>
+            <text x="300" y="442" text-anchor="middle" class="lab2">差分称重 · ±5 g</text>
+          </g>
+        </svg>
+        <figcaption>结构示意，非工程图：托盘称重 → 语音反馈；立板摄像头 → 姿态判定</figcaption>
+      </figure>
+    </div>
+
+    <div class="strip">
+      <div class="strip-item">
+        <div class="strip-k">打样整机成本</div>
+        <div class="strip-v">¥564<small>/台</small></div>
+        <div class="strip-n">按 10 台、全用模块与 3D 打印件估算，含 30% 返工余量后约 ¥730</div>
+      </div>
+      <div class="strip-item">
+        <div class="strip-k">量产 BOM 估算</div>
+        <div class="strip-v">¥277<small>/台</small></div>
+        <div class="strip-n">3000 台量级、单芯方案、注塑结构件含模具摊销；砍掉本地推理后可压到 ¥143</div>
+      </div>
+      <div class="strip-item">
+        <div class="strip-k">建议首售价</div>
+        <div class="strip-v">¥349<small>/¥399</small></div>
+        <div class="strip-n">¥349 是毛利及格线，¥399 才有钱做内容和售后</div>
+      </div>
+      <div class="strip-item">
+        <div class="strip-k">从今天到能验证</div>
+        <div class="strip-v">13<small>周</small></div>
+        <div class="strip-n">不开模、不建团队，¥3–6 万跑完整个验证闭环</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+<section id="s1">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-num">01</div>
+      <div>
+        <div class="sec-kicker">先给结论</div>
+        <h2 class="sec-title">能做。但全功能版是最差的起点。</h2>
+      </div>
+    </div>
+
+    <div class="body-col">
+      <div class="verdict">
+        <p class="verdict-lead">技术上是"成熟件拼装"，商业上是"品类天花板不高"，执行上是"一个人刚好够、但只够做一件事"。</p>
+        <p>先说最刺耳的一句：<b>摄像头判坐姿这条腿，是全案最贵、最弱、也最容易被免费软件替代的部分。</b>2026 年，一个用电脑摄像头判坐姿的 App 卖 $2.99/月或 ¥68/年，甚至有完全免费的。你把它装进杯托，用户买到的不是"能检测"，而是"不用开电脑、不占摄像头、离线、桌面上有个实体东西在管我"。这个差别值不值 ¥150 的差价，是整个项目唯一的真问题。</p>
+      </div>
+
+      <div class="grid-3">
+        <div>
+          <div class="g-k">技术可实现性</div>
+          <div class="g-v high">82</div>
+          <div class="bar"><i style="width:82%"></i></div>
+          <div class="g-n">称重、语音、WiFi 都是货架件；唯一有不确定性的是端侧视觉算力与误报率。</div>
+        </div>
+        <div>
+          <div class="g-k">一个人 90 天可交付</div>
+          <div class="g-v mid">62</div>
+          <div class="bar"><i class="low" style="width:62%"></i></div>
+          <div class="g-n">能做出样机，做不出能卖的整机；模具、认证、售后都必须外包或后置。</div>
+        </div>
+        <div>
+          <div class="g-k">单位经济性</div>
+          <div class="g-v low">55</div>
+          <div class="bar"><i class="low" style="width:55%"></i></div>
+          <div class="g-n">¥349 定价毛利 20.6%，扣平台佣金与物流后只剩 8–12%，撑不住退货和售后。</div>
+        </div>
+      </div>
+
+      <div id="chart-score" class="chart" role="img" aria-label="六个维度的可行性评分条形图"></div>
+      <p class="chart-cap">评分口径：作者基于公开价格、案例与工程经验的主观打分（0–100），非测量值；60 分为"可作为起步方案"的及格线。</p>
+
+      <h3>三个可能直接杀死项目的风险</h3>
+      <div class="risk-grid">
+        <div class="risk">
+          <div class="risk-tag">R1 / 功能替代</div>
+          <h4>坐姿检测已经被软件做成了白菜价</h4>
+          <p>SlouchSniper、SitApp、Upsaro、国内的"好坐姿"等，用现成摄像头 + 本地 AI 就能提醒，价格从免费到 ¥128 买断。硬件版必须先回答"我凭什么收这 ¥150"。</p>
+          <div class="ev">证据：App Store 上"好坐姿"主打零硬件依赖、本地离线；SlouchSniper 用网页摄像头调暗屏幕提醒。</div>
+        </div>
+        <div class="risk">
+          <div class="risk-tag">R2 / 隐私恐怖谷</div>
+          <h4>一个常驻对准你的脸、还联网的摄像头</h4>
+          <p>这是传播上一点就炸的组合。一旦被写成"桌上的监控"，所有功能优势都会被一句话抹掉。它必须是"离线的、可遮挡的、不认人的"，而且这三点要写在产品名上。</p>
+          <div class="ev">合规参照：《人脸识别技术应用安全管理办法》2025-06-01 施行，人脸信息存储达 10 万人须 30 个工作日内向省级网信部门备案。</div>
+        </div>
+        <div class="risk">
+          <div class="risk-tag">R3 / 品类天花板</div>
+          <h4>杯子这个品类，卖不出规模</h4>
+          <p>第三方测算 2025 年中国智能水杯约 29.4 亿元，且京东一个渠道占 90% 以上（2025 年 1–8 月）。这意味着你不是在开一个新赛道，而是在挤一个已经很窄、且被渠道攥住的货架。</p>
+          <div class="ev">参照：大力智能学习灯累计 100 万台后停产，二手与维修市场反而爆单——单点硬件的生命周期比想象中短。</div>
+        </div>
+      </div>
+
+      <div class="action">
+        <div class="action-k">第一个<br>动作</div>
+        <p><b>不要先开模。</b>先用通用开发板 + 3D 打印托盘 + 一只买来的杯子，花 4–6 周做出能拍 30 秒视频的样机，把视频发出去看反应，再决定要不要投模具。理由很直接：这个项目的生死在"有没有人愿意转这条视频"，不在"托盘能不能一体成型"。模具费 ¥1.5–4 万可以等，内容验证的钱不能等。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="s2">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-num">02</div>
+      <div>
+        <div class="sec-kicker">传播先于工程</div>
+        <h2 class="sec-title">它卖的不是健康数据，是一句能被转述的话</h2>
+      </div>
+    </div>
+
+    <div class="body-col">
+      <p>你提到"从传播学上开始打造口碑"。这句话如果落成动作，意思应该是：<b>先设计"别人会怎么向第三个人描述这个东西"，再回头决定做哪些功能。</b>按乔纳·伯杰的口碑六原则（STEPPS），一个东西要被谈论，需要社交货币、诱因、情绪、公共性、实用价值和故事。这只杯子刚好六项都能占，但每一项目前都只是"能占"，不是"已经占住"。</p>
+
+      <h3>一句话故事：它是桌上唯一一个会管你的东西</h3>
+      <p>你喝水，它闭嘴；你塌下去，它出声。这句话的好处是它自带冲突感和人格，而且一句话就能讲完，不需要解释传感器。它不是"健康管理设备"，是"桌面上的一个角色"。角色能被记住，设备不能。</p>
+
+      <div class="lines">
+        <div class="line-card">
+          <q>你又塌下去了。第 4 次。</q>
+          <span>抓包型 · 适合做首发视频的钩子</span>
+        </div>
+        <div class="line-card">
+          <q>两小时了，杯子还是满的。</q>
+          <span>愧疚型 · 适合上班族共鸣</span>
+        </div>
+        <div class="line-card">
+          <q>我不渴，但我想被你管着。</q>
+          <span>自嘲型 · 适合做传播尾句和 slogan</span>
+        </div>
+      </div>
+      <p>台词不是文案，是<b>产品的一部分</b>。自定义语音真正的价值不在"个性化"，而在于它把用户变成了内容生产者——有人会为了录一句骂自己的话而买它。这是这个项目唯一自带的 UGC 引擎。</p>
+
+      <h3>六条原则怎么落到这只杯子上</h3>
+      <div class="tbl-wrap">
+        <table>
+          <colgroup><col style="width:16%"><col style="width:36%"><col style="width:48%"></colgroup>
+          <thead><tr><th>原则</th><th>这只杯子上的抓手</th><th>要落成的具体动作</th></tr></thead>
+          <tbody>
+            <tr><td>社交货币</td><td>"我桌上那个会骂我坐姿的东西"——办公室话题物，来客人时会说话</td><td>做 20 句可截图传播的台词卡；产品默认外放音量可调，但保留"演示模式"一键开大声</td></tr>
+            <tr><td>诱因</td><td>喝水、坐下、久坐，每天高频发生，天然提醒物</td><td>把"坐下"做成开机触发：一落座就打招呼，让使用频率跟上诱因频率</td></tr>
+            <tr><td>情绪</td><td>被"抓包"的羞耻感 + 好笑，属于高唤醒情绪，最容易转发</td><td>首发视频只拍真实被抓包的瞬间，不拍参数、不拍开箱</td></tr>
+            <tr><td>公共性</td><td>语音外放是可被旁观的行为，同事围观就是免费曝光</td><td>设计"办公室模式"：音量刚好让邻座听见，这是刻意的</td></tr>
+            <tr><td>实用价值</td><td>喝水和坐姿都是"知道但做不到"的事，价值一句话说得清</td><td>宣传只讲两个数字：今天喝了多少、今天塌了几次，不讲卡路里和健康分</td></tr>
+            <tr><td>故事</td><td>一个人做硬件、被自己的杯子管住，是天然的反内卷叙事</td><td>用过程纪录片代替产品广告：失败、返工、被杯子骂，都放进去</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">STEPPS 框架来源：Jonah Berger《Contagious》及 Wharton 课程材料；表中"动作"为作者据该框架提出的设计建议，不是既有实践。</p>
+
+      <h3>三个必须提前拆掉的传播地雷</h3>
+      <div class="tbl-wrap">
+        <table>
+          <colgroup><col style="width:22%"><col style="width:40%"><col style="width:38%"></colgroup>
+          <thead><tr><th>地雷</th><th>它会怎么炸</th><th>提前的拆法</th></tr></thead>
+          <tbody>
+            <tr><td>隐私恐怖谷</td><td>一条"这杯子在偷拍你"的评论，能把所有正面内容清零</td><td>物理滑盖 + 端侧推理 + 明确"不认人、不存图、不上传"，三件事都做成可见的、能演示的</td></tr>
+            <tr><td>一次性新鲜</td><td>买回家玩三天，第四天关掉语音，从此吃灰</td><td>把"台词"做成可持续更新的内容池（每月新台词包），用内容续命而不是用功能续命</td></tr>
+            <tr><td>台词变噪音</td><td>在办公室频繁开口，从有趣变成讨人厌，退货与差评集中在这里</td><td>默认低频（每小时最多一次）、可设免打扰时段、把"闭嘴"做成一个显眼按钮</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>定价锚点：¥349 是及格线，不是随便定的</h3>
+      <div class="tbl-wrap">
+        <table>
+          <colgroup><col style="width:26%"><col style="width:18%"><col style="width:26%"><col style="width:30%"></colgroup>
+          <thead><tr><th>参照物</th><th class="r">价格</th><th>它靠什么撑住这个价</th><th>对你的意义</th></tr></thead>
+          <tbody>
+            <tr><td>儿童指纹保温杯（国内）</td><td class="r">¥199–250</td><td>安全焦虑（只有孩子能打开）</td><td>家长愿意为"一个明确功能"多付 2 倍杯价，这是国内最真实的付费证据</td></tr>
+            <tr><td>HidrateSpark（Apple 中国渠道）</td><td class="r">¥598–698</td><td>渠道背书 + 十年品类第一 + 临床叙事</td><td>价格天花板；你短期没有渠道，不宜对标</td></tr>
+            <tr><td>Ember 智能温控杯</td><td class="r">约 ¥720</td><td>品类定义者 + 礼品属性 + 4500 个零售点</td><td>它的高价靠"送礼"和"身份"，不靠功能</td></tr>
+            <tr><td>本案建议价</td><td class="r">¥349 / ¥399</td><td>双功能（喝水 + 坐姿）+ 桌面实体存在感</td><td>低于 349 没有钱做内容与售后；高于 399 需要品牌或渠道先到位</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="s3">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-num">03</div>
+      <div>
+        <div class="sec-kicker">技术方案</div>
+        <h2 class="sec-title">四个子系统，一个真问题：算力放在哪</h2>
+      </div>
+    </div>
+
+    <div class="body-col">
+      <p>整机可以拆成四条独立的通路：<b>称重</b>（杯在不在、少了多少水）、<b>视觉</b>（人是不是塌了）、<b>语音</b>（把判断变成一句话）、<b>联网与 APP</b>（把数据留下来）。前三条都能用货架件拼出来，真正需要做决策的只有一件事：视觉推理放在设备上，还是放到云端。</p>
+
+      <div class="arch">
+        <svg viewBox="0 0 840 360" role="img" aria-label="系统架构：杯体、称重、摄像头、主控、语音、联网、小程序之间的关系">
+          <defs>
+            <marker id="ar" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+              <path d="M0 0 L7 3.5 L0 7 z" fill="#4C5854"/>
+            </marker>
+            <style>
+              .bx{fill:#FFFFFF;stroke:#16211E;stroke-width:1.2}
+              .bxm{fill:#F2F5F2;stroke:#7C8681;stroke-width:1}
+              .t{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:13px;fill:#16211E}
+              .t2{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#7C8681}
+              .pr{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:10.5px;fill:#BE4626}
+            </style>
+          </defs>
+
+          <rect class="bx" x="24" y="34" width="178" height="62"/>
+          <text class="t" x="113" y="62" text-anchor="middle">杯体</text>
+          <text class="t2" x="113" y="80" text-anchor="middle">纯机械 · 可整只洗</text>
+
+          <rect class="bx" x="24" y="142" width="178" height="70"/>
+          <text class="t" x="113" y="170" text-anchor="middle">称重单元</text>
+          <text class="t2" x="113" y="188" text-anchor="middle">4× 应变片 + HX711</text>
+          <text class="pr" x="113" y="203" text-anchor="middle">约 ¥8</text>
+
+          <rect class="bx" x="24" y="258" width="178" height="70"/>
+          <text class="t" x="113" y="286" text-anchor="middle">立板摄像头</text>
+          <text class="t2" x="113" y="304" text-anchor="middle">OV5640 · MIPI</text>
+          <text class="pr" x="113" y="319" text-anchor="middle">约 ¥38</text>
+
+          <rect class="bx" x="290" y="120" width="230" height="168" fill="#0B6B76" fill-opacity=".06"/>
+          <text class="t" x="405" y="152" text-anchor="middle">主控 SoC</text>
+          <text class="t2" x="405" y="174" text-anchor="middle">RV1106 · 1 TOPS NPU</text>
+          <text class="t2" x="405" y="192" text-anchor="middle">+ ESP32-S3（联网/称重/音频）</text>
+          <text class="t2" x="405" y="216" text-anchor="middle">推理在本地完成，图像不出设备</text>
+          <text class="pr" x="405" y="248" text-anchor="middle">双芯打样约 ¥221</text>
+          <text class="pr" x="405" y="266" text-anchor="middle">量产单芯目标 ¥110</text>
+
+          <rect class="bx" x="612" y="34" width="200" height="62"/>
+          <text class="t" x="712" y="62" text-anchor="middle">语音</text>
+          <text class="t2" x="712" y="80" text-anchor="middle">MAX98357A + 4Ω3W</text>
+
+          <rect class="bx" x="612" y="140" width="200" height="62"/>
+          <text class="t" x="712" y="168" text-anchor="middle">Wi-Fi 2.4G</text>
+          <text class="t2" x="712" y="186" text-anchor="middle">含于 ESP32-S3</text>
+
+          <rect class="bx" x="612" y="246" width="200" height="62"/>
+          <text class="t" x="712" y="274" text-anchor="middle">小程序 / APP</text>
+          <text class="t2" x="712" y="292" text-anchor="middle">曲线 · 事件 · 台词包</text>
+
+          <line x1="113" y1="96" x2="113" y2="140" stroke="#4C5854" stroke-width="1.1" marker-end="url(#ar)"/>
+          <text class="t2" x="122" y="122">放上 / 拿起</text>
+
+          <line x1="202" y1="172" x2="288" y2="182" stroke="#4C5854" stroke-width="1.1" marker-end="url(#ar)"/>
+          <text class="t2" x="212" y="160">I²C/GPIO</text>
+
+          <line x1="202" y1="288" x2="288" y2="252" stroke="#4C5854" stroke-width="1.1" marker-end="url(#ar)"/>
+          <text class="t2" x="212" y="292">MIPI</text>
+
+          <line x1="520" y1="146" x2="610" y2="72" stroke="#4C5854" stroke-width="1.1" marker-end="url(#ar)"/>
+          <text class="t2" x="528" y="94">I²S</text>
+
+          <line x1="520" y1="186" x2="610" y2="172" stroke="#4C5854" stroke-width="1.1" marker-end="url(#ar)"/>
+          <text class="t2" x="530" y="164">MQTT/HTTP</text>
+
+          <line x1="712" y1="202" x2="712" y2="244" stroke="#4C5854" stroke-width="1.1" marker-end="url(#ar)"/>
+          <text class="t2" x="722" y="230">蓝牙配网</text>
+
+          <text class="t2" x="24" y="348">示意图。虚线框（未画出）表示可后置的云端 TTS：文字在手机端合成音频下发，设备只负责播放。</text>
+        </svg>
+      </div>
+      <p class="chart-cap">架构示意，非工程图。价格为 2026-11 单件/小批参考价，量产价需询价。</p>
+
+      <h3>A · 称重：难点不在称，在"什么时候该称"</h3>
+      <p>用 4 片半桥应变片做四点支撑，配 HX711（24 位 ADC）直接读出重量，这套组合在电商上 ¥6.4 就能买到一套。分辨率做到 ±5 g 很容易，一杯水 300 ml 就是 300 g，1.5% 的误差足够还原"今天喝了几杯"。</p>
+      <p>麻烦的是逻辑：<b>杯子被拿起来的时候你称不到它</b>。所以真实的数据模型是"离座—回座"的差分：记住离开时的重量，回来时再称一次，差值就是这一口（或这一段时间）喝掉的水。这要求一个状态机，至少能区分五件事：空杯去皮、加水（重量突增）、饮用（重量缓慢减）、倒掉（重量骤减且不返回）、被拿走（重量归零持续超过阈值）。写不清这五条，数据就是错的，而错的数据比没有数据更快毁掉口碑。</p>
+      <p>其他要知道的坑：温度漂移（夏天桌面 35℃ 时会偏）、杯底不平（同一只杯每次放回位置不同，重复性差 ±3 g）、托盘本身形变。工程上的解法很土但有效——每次回座自动除皮，并只在"静置 3 秒无变化"后才采信读数。</p>
+
+      <h3>B · 视觉：摄像头不是问题，算力是问题</h3>
+      <p>ESP32-S3 能抓图、能传图，但跑不动人体关键点模型。所以只有三条路：</p>
+      <div class="tbl-wrap">
+        <table>
+          <colgroup><col style="width:16%"><col style="width:32%"><col style="width:24%"><col style="width:28%"></colgroup>
+          <thead><tr><th>路线</th><th>怎么做</th><th>成本</th><th>代价</th></tr></thead>
+          <tbody>
+            <tr><td>本地推理<br>（推荐）</td><td>RV1106（1 TOPS NPU）跑轻量模型：人脸框 + 头部相对位置 + 肩线倾角，1–2 fps，图像不出设备</td><td>核心板 $26.99（约 ¥195），量产 SoC 更低</td><td>Linux 开发门槛高、功耗比 MCU 高、模型要自己裁剪量化</td></tr>
+            <tr><td>云端推理</td><td>ESP32-S3 抓 JPEG 上传，云函数跑姿态模型返回结果</td><td>省掉 ¥195，但要付云推理费</td><td>隐私叙事直接崩；有延迟；断网即失效</td></tr>
+            <tr><td>纯软件验证</td><td>先用 PC + 现成摄像头 + MediaPipe / YOLO-pose 跑通判别逻辑</td><td>≈ ¥0</td><td>不能量产，但能在两周内告诉你"这个特征到底判不判得准"</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>精度要诚实：单目摄像头在 60–80 cm 距离上判"前倾 / 低头 / 左右偏"是可靠的，判"腰椎曲度"是不可能的。所以文案只能承诺<b>"坐直了没有"</b>，不能承诺"保护脊椎"。承诺错了，第一批差评就来自这里。</p>
+
+      <h3>C · 语音：别做本地 TTS，做"云端合成 + 本地缓存"</h3>
+      <p>I²S 数字功放 MAX98357A（¥1.8–4.1）+ 一只 4Ω 3W 喇叭（¥6 左右）就能出声。不要在设备上做 TTS：算力、音质、多语言都是坑，而且"自定义语音"本来就更适合在手机上完成——用户录一段、或输入文字，手机端合成 mp3，下发到设备缓存。设备只负责播放，成本几乎为零，而且天然形成"每月新台词包"这种可持续运营的内容。</p>
+      <p>还有一个反直觉的设计建议：<b>把"闭嘴"做成最显眼的物理按键。</b>语音类产品差评的第一大来源不是"不准"，是"吵"。用户愿意被管，但不愿意在开会时被管。</p>
+
+      <h3>D · 联网与 APP：先用小程序，不要先做 App</h3>
+      <p>Wi-Fi 2.4G 直接用 ESP32-S3 内置，配网走蓝牙。客户端第一版强烈建议做微信小程序：不用下载、分享成本为零、传播链短。APP 只在你需要后台常驻（比如持续收数据、推送）时才值得做。数据侧只要两条曲线（当日饮水累计、当日姿态事件时间轴）加一个台词库管理，够用了。</p>
+
+      <h3>主控选型：四种方案的实际账</h3>
+      <div class="tbl-wrap">
+        <table class="t-wide">
+          <colgroup><col style="width:22%"><col style="width:15%"><col style="width:14%"><col style="width:26%"><col style="width:23%"></colgroup>
+          <thead><tr><th>方案</th><th class="r">单价参考</th><th>视觉算力</th><th>优点</th><th>问题</th></tr></thead>
+          <tbody>
+            <tr><td>ESP32-S3-WROOM-1-N8</td><td class="r">¥25.95<br><span class="small">10+ 价</span></td><td>无 NPU</td><td>生态最成熟、成本最低、Wi-Fi/BLE 内置、社区资料多</td><td>跑不了姿态模型，只能采集或上传</td></tr>
+            <tr><td>BK7252 类单芯片音视频 SoC</td><td class="r">¥8–15<br><span class="small">采耳勺同款</span></td><td>无 NPU<br><span class="small">180 MHz</span></td><td>一颗芯片集成 MCU、Wi-Fi、BLE、音频 codec、图像编码，百万级出货，可视采耳勺与低端网络摄像机的绝对主力</td><td>只能推流或极简判断，SDK 与工具链封闭，做不出端侧关键点模型</td></tr>
+            <tr><td>RV1106 核心板（Luckfox Core1106）</td><td class="r">$26.99<br><span class="small">约 ¥195</span></td><td>1 TOPS</td><td>本地跑视觉、带 ISP 与视频编码、可做真正离线</td><td>Linux 门槛、启动慢、待机功耗高</td></tr>
+            <tr><td>树莓派 Zero 2 W</td><td class="r">¥110–150</td><td>CPU 推理</td><td>开发最快、资料最多、跑轻量模型可行</td><td>供货与成本不适合量产，功耗与开机时间都难看</td></tr>
+            <tr><td>ESP32-S3 + RV1106 双芯</td><td class="r">约 ¥221</td><td>1 TOPS</td><td>分工干净：MCU 管称重/音频/联网不掉线，SoC 只管视觉</td><td>BOM 与结构复杂度上升，两套固件要维护</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><b>结论：打样期用双芯，量产评估单芯 RV1106。</b>打样期不要为了省 ¥195 让自己陷进"上传云端"的隐私泥潭；量产期则相反，双芯的 ¥110 差价会直接吃掉毛利，必须把称重和音频挂到 RV1106 上，用一颗芯片解决。</p>
+
+      <h3>如果做不出来，往哪降级</h3>
+      <div class="tbl-wrap">
+        <table>
+          <colgroup><col style="width:18%"><col style="width:34%"><col style="width:48%"></colgroup>
+          <thead><tr><th>子系统</th><th>保底方案</th><th>丢掉什么 / 保住什么</th></tr></thead>
+          <tbody>
+            <tr><td>视觉</td><td>关键点 → 人脸框高度 + 与屏幕距离 → 只用红外/超声波判"在不在座"</td><td>丢掉"塌了几次"的精度，保住"你走了/你回来了"的陪伴感</td></tr>
+            <tr><td>称重</td><td>差分称重 → 只统计"拿起次数"与"离座时长"</td><td>丢掉毫升数，保住"两小时没动"这个最有传播力的判断</td></tr>
+            <tr><td>语音</td><td>设备播放 → 只做手机推送</td><td>丢掉"办公室里被围观"的公共性，这一条降级会直接砍掉传播力，尽量别用</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="action">
+        <div class="action-k">先做<br>这个</div>
+        <p><b>两周内只做一件事：验证"前倾/低头"判得准不准。</b>用一台笔记本、一个摄像头、MediaPipe 或 YOLO-pose，找 10 个人各坐 10 分钟，记录误报次数。验收线：自测准确率 ≥ 85%，误报 ≤ 1 次/小时。这条线过不了，摄像头就该从产品里拿掉——省下的不只是 ¥195，是整个隐私风险和一半的售后。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="s4">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-num">04</div>
+      <div>
+        <div class="sec-kicker">采购清单</div>
+        <h2 class="sec-title">打样 ¥564 一台，量产 ¥277 一台，钱花在哪一眼看得见</h2>
+      </div>
+    </div>
+
+    <div class="body-col">
+      <p>下面两份清单是同一台机器的两个阶段。打样版故意用模块和 3D 打印件，因为你要的是<b>尽快能跑、能改、能拍</b>；量产版假设 3000 台、单芯方案、注塑结构件。两份价格都是 2026 年 11 月的公开报价或行业区间，下单前必须重新询价。</p>
+
+      <div id="chart-bom" class="chart" role="img" aria-label="打样版与量产版分模块成本对比条形图"></div>
+      <p class="chart-cap">单位：元/台。打样版按 10 台小批、模块价；量产版按 3000 台、含模具摊销。</p>
+
+      <h3>清单 A · 打样版（10 台，全模块方案）</h3>
+      <div class="tbl-wrap">
+        <table class="t-wide">
+          <colgroup><col style="width:20%"><col style="width:32%"><col style="width:11%"><col style="width:7%"><col style="width:10%"><col style="width:20%"></colgroup>
+          <thead><tr><th>模块</th><th>型号 / 规格</th><th class="r">单价</th><th class="c">数量</th><th class="r">小计</th><th>渠道</th></tr></thead>
+          <tbody>
+            <tr><td>主控 MCU</td><td>ESP32-S3-WROOM-1-N8</td><td class="r">25.95</td><td class="c">1</td><td class="r">25.95</td><td>嘉立创 / 立创商城</td></tr>
+            <tr><td>视觉 SoC</td><td>Luckfox Core1106（RV1106，1 TOPS）</td><td class="r">195.00</td><td class="c">1</td><td class="r">195.00</td><td>微雪 / Luckfox 官方</td></tr>
+            <tr><td>摄像头</td><td>OV5640 MIPI 模组（500 万像素）</td><td class="r">38.00</td><td class="c">1</td><td class="r">38.00</td><td>1688 模组厂</td></tr>
+            <tr><td>称重 ADC</td><td>HX711 24 位模块</td><td class="r">2.50</td><td class="c">1</td><td class="r">2.50</td><td>1688 / 淘宝</td></tr>
+            <tr><td>称重传感器</td><td>5 kg 半桥应变片</td><td class="r">1.45</td><td class="c">4</td><td class="r">5.80</td><td>淘宝（4 片/组）</td></tr>
+            <tr><td>音频功放</td><td>MAX98357A I²S 模块</td><td class="r">3.50</td><td class="c">1</td><td class="r">3.50</td><td>淘宝</td></tr>
+            <tr><td>扬声器</td><td>4Ω 3W 全频小喇叭</td><td class="r">6.00</td><td class="c">1</td><td class="r">6.00</td><td>淘宝</td></tr>
+            <tr><td>电池</td><td>锂聚合物 5000 mAh + 保护板</td><td class="r">28.00</td><td class="c">1</td><td class="r">28.00</td><td>1688（估算）</td></tr>
+            <tr><td>充电管理</td><td>IP5306 / TP4056 模块</td><td class="r">4.00</td><td class="c">1</td><td class="r">4.00</td><td>淘宝</td></tr>
+            <tr><td>结构件</td><td>3D 打印/CNC 托盘 + 立板（3 次迭代）</td><td class="r">60.00</td><td class="c">3</td><td class="r">180.00</td><td>1688 手板厂</td></tr>
+            <tr><td>杯体</td><td>Tritan 600 ml 成品杯（外购改造）</td><td class="r">15.00</td><td class="c">1</td><td class="r">15.00</td><td>1688（出厂价区间 ¥9–35）</td></tr>
+            <tr><td>线材杂件</td><td>磁吸触点、硅胶垫、螺丝、排线</td><td class="r">15.00</td><td class="c">1</td><td class="r">15.00</td><td>淘宝</td></tr>
+            <tr><td>PCB</td><td>嘉立创 5 片打样摊到 10 台</td><td class="r">30.00</td><td class="c">1</td><td class="r">30.00</td><td>嘉立创</td></tr>
+            <tr><td>包装</td><td>牛皮纸盒 + 泡棉（打样级）</td><td class="r">15.00</td><td class="c">1</td><td class="r">15.00</td><td>淘宝</td></tr>
+            <tr class="sum"><td colspan="4">单台合计</td><td class="r">563.75</td><td>约 ¥564</td></tr>
+            <tr class="sum"><td colspan="4">含 30% 返工与损坏余量</td><td class="r">733.00</td><td>按 ¥730 做预算</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">10 台整机物料预算约 ¥7,300；另需一次性投入：焊台/热风枪（¥300–600）、万用表、USB 转串口、结构件建模（自己学或外包 ¥1,000–3,000）。</p>
+
+      <h3>清单 B · 量产版（3000 台，单芯 + 注塑）</h3>
+      <div class="tbl-wrap">
+        <table>
+          <colgroup><col style="width:24%"><col style="width:48%"><col style="width:14%"><col style="width:14%"></colgroup>
+          <thead><tr><th>模块</th><th>说明</th><th class="r">单价</th><th class="r">占 BOM</th></tr></thead>
+          <tbody>
+            <tr><td>PCBA（单芯）</td><td>RV1106 单芯片方案，含 Wi-Fi、电源、称重 ADC、音频接口</td><td class="r">110.00</td><td class="r">39.7%</td></tr>
+            <tr><td>摄像头模组</td><td>SC2336 / OV5640 量产模组，含 FPC 与镜头</td><td class="r">25.00</td><td class="r">9.0%</td></tr>
+            <tr><td>称重组件</td><td>应变片 + 支撑结构 + 屏蔽</td><td class="r">12.00</td><td class="r">4.3%</td></tr>
+            <tr><td>语音</td><td>功放 IC 直贴 + 喇叭 + 音腔</td><td class="r">10.00</td><td class="r">3.6%</td></tr>
+            <tr><td>电池</td><td>5000 mAh 聚合物 + 保护板（含认证）</td><td class="r">20.00</td><td class="r">7.2%</td></tr>
+            <tr><td>结构件</td><td>注塑（含模具 ¥30,000 摊 3000 台 ≈ ¥10/台）</td><td class="r">45.00</td><td class="r">16.2%</td></tr>
+            <tr><td>杯体</td><td>Tritan 定制 + 丝印</td><td class="r">18.00</td><td class="r">6.5%</td></tr>
+            <tr><td>包装</td><td>彩盒 + 内衬 + 说明书</td><td class="r">12.00</td><td class="r">4.3%</td></tr>
+            <tr><td>组装与测试</td><td>含老化、良率损耗、人工</td><td class="r">25.00</td><td class="r">9.0%</td></tr>
+            <tr class="sum"><td colspan="2">合计</td><td class="r">277.00</td><td class="r">100%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">未计入成本：SRRC 型号核准检测费（第三方报价 ¥1–5 万，摊到 3000 台约 ¥3–17/台）、3C/CQC（如涉及）、模具试模修改、认证样机与仓储物流。</p>
+
+      <h3>定价到底能不能活：把账算到净利</h3>
+      <div class="tbl-wrap">
+        <table>
+          <colgroup><col style="width:34%"><col style="width:22%"><col style="width:22%"><col style="width:22%"></colgroup>
+          <thead><tr><th>项目</th><th class="r">定价 ¥349</th><th class="r">定价 ¥399</th><th>口径</th></tr></thead>
+          <tbody>
+            <tr><td>BOM + 组装</td><td class="r">277.0</td><td class="r">277.0</td><td>清单 B</td></tr>
+            <tr><td>平台佣金</td><td class="r">20.9</td><td class="r">23.9</td><td>按 6%（摩点公示费率下限）</td></tr>
+            <tr><td>运费</td><td class="r">15.0</td><td class="r">15.0</td><td>全国均价估算</td></tr>
+            <tr><td>退货与售后计提</td><td class="r">17.5</td><td class="r">20.0</td><td>按售价 5%</td></tr>
+            <tr class="sum"><td>单台净利</td><td class="r">18.6</td><td class="r">63.1</td><td>净利率 5.3% / 15.8%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>这张表的结论很硬：<b>¥349 只是"不亏"，¥399 才"能活"。</b>5.3% 的净利率意味着卖 100 台赚 ¥1,860——一台样机坏掉、一次差评退款，就把一个月的利润抹了。所以要么把价格站到 ¥399，要么把 BOM 压到 ¥220 以下（去掉摄像头是最快的路径），没有第三条。</p>
+
+      <div class="action">
+        <div class="action-k">开模<br>时机</div>
+        <p><b>模具 ¥1.5–4 万，是这套方案里最大的一笔一次性支出，也是最该往后拖的一笔。</b>你只有一个人，模具一旦开下去，结构就锁死了；而产品定义很可能在第一次内容测试后就要改（比如把摄像头拿掉）。顺序应该是：模块样机 → 内容测试 → 定义冻结 → 开模。反过来的话，第一次改结构就要再花一次钱。</p>
+      </div>
+
+      <h3>为什么采耳勺整套只卖几十块，我的 BOM 却要 ¥277</h3>
+      <p>这个问题问得对，而且答案不太体面：<b>摄像头本身不贵，是我把它做贵了。</b>1688 上可视挖耳勺成品批发价 ¥15.99–47，品牌机 bebird 的入门款 R1 是 300 万像素、零售价 ¥200 以内；拆开看，它的物料成本大约在 ¥25–35，不是几十上百。逐项对照就能看出差额从哪来。</p>
+
+      <div class="tbl-wrap">
+        <table class="t-wide">
+          <colgroup><col style="width:20%"><col style="width:26%"><col style="width:27%"><col style="width:27%"></colgroup>
+          <thead><tr><th>成本项</th><th class="r">采耳勺（估算）</th><th class="r">本机（原方案）</th><th>差额来自哪</th></tr></thead>
+          <tbody>
+            <tr><td>主控 + Wi-Fi + 图像编码</td><td class="r">¥8–15<br><span class="small">BK7252 类单芯片</span></td><td class="r">¥195<br><span class="small">RV1106 核心板</span></td><td>差在"要不要在设备上跑推理"。BK7252 集成了 MCU、Wi-Fi、BLE、音频 codec 和图像编码，180 MHz，原生支持 30 万像素——采耳勺和低端网络摄像机都是这颗芯片</td></tr>
+            <tr><td>摄像头</td><td class="r">¥3–6<br><span class="small">30 万像素</span></td><td class="r">¥38<br><span class="small">500 万像素</span></td><td>60–80 cm 判"坐直了没有"根本用不到 500 万像素，我把规格买高了</td></tr>
+            <tr><td>电池</td><td class="r">¥3–5<br><span class="small">100–300 mAh</span></td><td class="r">¥28<br><span class="small">5000 mAh</span></td><td>采耳勺用一次充一次；桌面产品要常驻，这是真实需求，但 5000 mAh 也过量了</td></tr>
+            <tr><td>结构件</td><td class="r">¥1 以内<br><span class="small">百万级注塑摊销</span></td><td class="r">¥180<br><span class="small">3D 打印 ×3 次</span></td><td>差在批量和小批迭代，不是设计复杂度</td></tr>
+            <tr><td>称重</td><td class="r">—</td><td class="r">¥20</td><td>真新增：应变片 + 支撑 + ADC，而且带来校准工序</td></tr>
+            <tr><td>语音</td><td class="r">¥2–4<br><span class="small">多数只有一个蜂鸣器</span></td><td class="r">¥10</td><td>真新增：功放 + 喇叭 + 音腔，音腔还要占结构空间</td></tr>
+            <tr><td>杯体</td><td class="r">—</td><td class="r">¥18</td><td>真新增：Tritan 定制 + 丝印</td></tr>
+            <tr><td>组装与校准</td><td class="r">¥3–5<br><span class="small">贴片 + 套壳</td></td><td class="r">¥25</td><td>差在"要称重就得逐台校准、要过气密、要老化"</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>把这张表读成三句话：</p>
+      <p><b>一、视觉这条腿确实被我做贵了。</b>从 ¥233（195 + 38）砍到 ¥12–20 完全可行，采耳勺已经证明这条路走得通。代价只有一个：推理要从设备搬到手机上——而这正好是我在 02 节标成"头号传播地雷"的那件事。</p>
+      <p><b>二、但省下的钱不等于产品会变便宜。</b>那 ¥200 里，真正属于"摄像头"的只有二十来块，其余是本地 NPU、5000 mAh 电池和大批量才摊得薄的结构件。而称重 ¥20 + 语音 ¥10 + 杯体 ¥18 + 装配校准 ¥25 = <b>¥73</b>，是采耳勺根本没有的四项。这就是"几十块"不能直接套到你身上的原因：采耳勺不需要一块要承 500 g、还要活在杯子旁边的托板。</p>
+      <p><b>三、所以真正该改的不是"要不要摄像头"，而是"摄像头配几块钱的芯片"。</b></p>
+
+      <h3>精简版清单：把单芯片路线算到底</h3>
+      <div class="tbl-wrap">
+        <table class="t-wide">
+          <colgroup><col style="width:34%"><col style="width:22%"><col style="width:22%"><col style="width:22%"></colgroup>
+          <thead><tr><th>模块</th><th class="r">打样（10 台）</th><th class="r">量产（3000 台）</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>ESP32-S3 模组（含 Wi-Fi / BLE / Flash）</td><td class="r">25.95</td><td class="r">26.00</td><td>单芯，本地只做帧差与人脸框面积</td></tr>
+            <tr><td>PCBA 制造（阻容 / PCB / SMT）</td><td class="r">10.00</td><td class="r">10.00</td><td>打样含嘉立创 5 片</td></tr>
+            <tr><td>30 万像素 DVP 摄像头模组</td><td class="r">12.00</td><td class="r">6.00</td><td>与采耳勺同级</td></tr>
+            <tr><td>HX711 + 应变片 ×4</td><td class="r">8.30</td><td class="r">10.00</td><td>称重不可省，含支撑与屏蔽</td></tr>
+            <tr><td>功放 + 喇叭 + 音腔</td><td class="r">9.50</td><td class="r">8.00</td><td>语音是传播钩子，不能砍</td></tr>
+            <tr><td>电池 1500 mAh + 保护板</td><td class="r">12.00</td><td class="r">9.00</td><td>桌面常驻，够一天即可</td></tr>
+            <tr><td>充电管理</td><td class="r">4.00</td><td class="r">2.00</td><td>—</td></tr>
+            <tr><td>结构件</td><td class="r">80.00</td><td class="r">28.00</td><td>打样 3D 打印 ×2 次；量产注塑含模具摊销</td></tr>
+            <tr><td>杯体</td><td class="r">15.00</td><td class="r">16.00</td><td>外购成品杯改造 / 定制丝印</td></tr>
+            <tr><td>线材杂件 · PCB · 包装</td><td class="r">50.00</td><td class="r">10.00</td><td>量产只留包装</td></tr>
+            <tr><td>组装与测试</td><td class="r">—</td><td class="r">18.00</td><td>含逐台称重校准</td></tr>
+            <tr class="sum"><td>合计</td><td class="r">226.75</td><td class="r">143.00</td><td>加 30% 余量后打样按 ¥295/台</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tbl-wrap">
+        <table class="t-wide">
+          <colgroup><col style="width:34%"><col style="width:16%"><col style="width:16%"><col style="width:34%"></colgroup>
+          <thead><tr><th>三档方案</th><th class="r">量产 BOM</th><th class="r">建议定价</th><th>净利率（口径见注）</th></tr></thead>
+          <tbody>
+            <tr><td>全功能（RV1106 本地推理）</td><td class="r">277</td><td class="r">¥399</td><td>15.8%（¥63.1/台）</td></tr>
+            <tr><td>精简（ESP32-S3 单芯 + 手机辅助）</td><td class="r">143</td><td class="r">¥229</td><td>20.0%（¥45.8/台）；若定 ¥199 只剩 9.6%</td></tr>
+            <tr><td>纯杯垫（无摄像头）</td><td class="r">133</td><td class="r">¥199</td><td>14.6%（¥29.1/台）</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">精简版净利核算：¥229 − 143 − 13.7（佣金）− 15 − 11.5（计提）= ¥45.8；¥199 时为 ¥19.1。脚本与逐项单价见配套的《BOM采购清单.xlsx》第四张表。</p>
+
+      <div class="action">
+        <div class="action-k">这题<br>的正解</div>
+        <p><b>采耳勺证明了"摄像头可以是十几块钱的事"，但它证明不了"你的杯子可以是几十块钱的事"。</b>把芯片换掉，打样成本从 ¥564 掉到 ¥295、量产从 ¥277 掉到 ¥143——这是实打实的一步。但精度也跟着掉：ESP32-S3 没有 NPU，只能做帧差和人脸框面积的粗判，能说"你塌下去了"，说不准"塌了几次"。所以省下的这 ¥134 不是白拿的，它换掉的是你在 02 节里最想卖的那句"我又被抓包了"的准确度。这条线要不要走，取决于你更想卖"算得过来账的杯垫"，还是"能被转发的眼睛"。</p>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="s5">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-num">05</div>
+      <div>
+        <div class="sec-kicker">同类项目</div>
+        <h2 class="sec-title">活得好的都不是功能最全的，死掉的都死在"摩擦"上</h2>
+      </div>
+    </div>
+
+    <div class="body-col">
+      <p>我找了六个可以直接对照的样本：三个喝水类、两个坐姿类、一个"众筹看起来失败但其实做成了"的中国样本。<b>没有一个能同时做到"喝水 + 坐姿"</b>——这既是你的空位，也说明这个组合从来没被市场验证过。</p>
+
+      <div class="case-grid">
+        <div style="background:var(--paper2);padding:20px">
+          <div class="risk-tag" style="color:var(--teal)">喝水 / 美国</div>
+          <h4 style="font-size:17px">HidrateSpark</h4>
+          <p style="font-size:13px">2014 年起步，官网称十年做成"智能水杯品类第一"，100 万+ 用户，由 Apple 全球渠道销售。中国 Apple 渠道在售 ¥598 / ¥698。</p>
+          <p style="font-size:12px;color:var(--ink3);margin:0">第三方数据库显示累计股权融资约 $8.8M。<span class="tag live">在售</span></p>
+        </div>
+        <div style="background:var(--paper2);padding:20px">
+          <div class="risk-tag" style="color:var(--teal)">温控杯 / 美国</div>
+          <h4 style="font-size:17px">Ember</h4>
+          <p style="font-size:13px">官网称累计销量 400 万+，27 国 4500 个零售点，融资总额 8000 万美元以上（2021 年 E 轮 2350 万美元）。定价约 ¥720 起。</p>
+          <p style="font-size:12px;color:var(--ink3);margin:0">它卖的是"品类定义 + 送礼"。<span class="tag live">在售</span></p>
+        </div>
+        <div style="background:var(--paper2);padding:20px">
+          <div class="risk-tag" style="color:var(--teal)">儿童水杯 / 中国</div>
+          <h4 style="font-size:17px">Gululu（巨鲸科技）</h4>
+          <p style="font-size:13px">把喝水做成宠物养成游戏。2016 天使轮、2017 Pre-A 数百万美元（陆兆禧旗下基金），累计发货近 10 万台，远销 70+ 国家，先富士康代工、后与希诺合作。</p>
+          <p style="font-size:12px;color:var(--ink3);margin:0">近况未见公开披露。<span class="tag live">曾规模化</span></p>
+        </div>
+        <div style="background:var(--paper2);padding:20px">
+          <div class="risk-tag" style="color:var(--teal)">坐姿 / 以色列</div>
+          <h4 style="font-size:17px">UPRIGHT GO 2</h4>
+          <p style="font-size:13px">贴在背上的姿态训练器，靠震动提醒。标价 $99.95，促销价 $59–79。官网称 100 万+ 用户、1.5 万条五星评价。</p>
+          <p style="font-size:12px;color:var(--ink3);margin:0">它绕开了摄像头这个雷，代价是要贴在身上。<span class="tag live">在售</span></p>
+        </div>
+        <div style="background:var(--paper2);padding:20px">
+          <div class="risk-tag">坐姿 / 美国</div>
+          <h4 style="font-size:17px">Lumo Bodytech</h4>
+          <p style="font-size:13px">Lumo Lift 姿态教练曾是这个品类的代表。2018 年 6 月 29 日进入"债权人利益让与"程序，运营立即停止：订单不发货、保修与软件支持同时终止。</p>
+          <p style="font-size:12px;color:var(--ink3);margin:0">斯坦福把它写成了失败案例。<span class="tag dead">已停运</span></p>
+        </div>
+        <div style="background:var(--paper2);padding:20px">
+          <div class="risk-tag">智能水杯 / 中国</div>
+          <h4 style="font-size:17px">Moikit 麦开</h4>
+          <p style="font-size:13px">2012 年创立，Cuptime / Seed / Gene 三代产品，国内价位 ¥149–349。海外 Indiegogo 的 Gene 项目只筹到 $13,819、155 人支持，但完成了 10,000 台首产。</p>
+          <p style="font-size:12px;color:var(--ink3);margin:0">众筹数字难看，产品却做成了。<span class="tag live">在售</span></p>
+        </div>
+      </div>
+
+      <h3>横向对比：规模、价格、结局</h3>
+      <div class="tbl-wrap">
+        <table>
+          <colgroup><col style="width:19%"><col style="width:15%"><col style="width:11%"><col style="width:15%"><col style="width:10%"><col style="width:30%"></colgroup>
+          <thead><tr><th>项目</th><th>品类</th><th class="r">价格带</th><th class="r">公开规模</th><th>结局</th><th>最该学 / 最该死的一点</th></tr></thead>
+          <tbody>
+            <tr><td>HidrateSpark</td><td>智能水瓶</td><td class="r">¥598–698</td><td class="r">100 万+ 用户</td><td><span class="tag live">活</span></td><td>渠道决定规模：进 Apple 店比多做三个功能有用</td></tr>
+            <tr><td>Ember</td><td>温控杯</td><td class="r">约 ¥720</td><td class="r">400 万台</td><td><span class="tag live">活</span></td><td>高价靠"送礼 + 身份"，不靠参数</td></tr>
+            <tr><td>Gululu</td><td>儿童水杯</td><td class="r">儿童价位</td><td class="r">近 10 万台</td><td><span class="tag live">曾规模化</span></td><td>IP 与游戏化能撑住复购，但 10 万台已是好成绩</td></tr>
+            <tr><td>UPRIGHT GO 2</td><td>姿态训练器</td><td class="r">$59–99.95</td><td class="r">100 万+ 用户</td><td><span class="tag live">活</span></td><td>单一功能做到极致，且避开了"摄像头对准脸"</td></tr>
+            <tr><td>Lumo Bodytech</td><td>姿态教练</td><td class="r">—</td><td class="r">—</td><td><span class="tag dead">2018 停运</td><td>人群太宽、佩戴摩擦、精度不足、被软件替代</td></tr>
+            <tr><td>Moikit 麦开</td><td>智能水杯</td><td class="r">¥149–349</td><td class="r">首产 1 万台</td><td><span class="tag live">在售</span></td><td>众筹金额不等于产品成败，它只是预售渠道</td></tr>
+            <tr><td>儿童指纹杯<br><span class="small">（国内 2025）</span></td><td>功能杯</td><td class="r">¥199–250</td><td class="r">单品牌 7 万+ 件</td><td><span class="tag live">热销</span></td><td>国内杯具的真实付费点是"给孩子的安全"，不是"给自己健康"</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">规模数字均为各家公开口径（官网宣称、媒体报道），"用户"与"台"混用，不可直接相加比较。Gululu 近况、Moikit 当前经营状况未见权威披露。</p>
+
+      <h3>三条能直接改你方案的结论</h3>
+      <p><b>一、能活的产品都能被一句话描述。</b>HidrateSpark 是"会发光提醒你喝水的瓶子"，UPRIGHT GO 是"贴背上震你一下的贴片"。你的"称重 + 坐姿 + 语音 + APP"如果一句话说不完，那它在货架上就说不完。<b>先砍到一句话。</b></p>
+      <p><b>二、死掉的几乎都不是被竞争对手打死的，是被"摩擦"拖死的。</b>Lumo 的死因清单里没有"对手太强"，只有佩戴麻烦、要充电、电池衰减、精度不够、软件方案更轻。<b>你要盯的不是竞品，是自己产品里每一处"用户得为它多做一步"的地方。</b></p>
+      <p><b>三、这个组合没有先例，既是机会也是警告。</b>六年里没人把"喝水"和"坐姿"塞进同一个桌面设备，很可能不是因为没人想到，而是因为两件事的使用场景、提醒节奏、隐私敏感度都不同：喝水要频繁轻声，坐姿要定时提醒。硬把两者塞进一个语音通道，会互相打架——这一点必须在 demo 阶段就试出来。</p>
+
+      <div class="action">
+        <div class="action-k">反直觉<br>的一句</div>
+        <p><b>如果只让我保留一个功能，我留"喝水"，不留"坐姿"。</b>因为喝水提醒天然属于"杯子"，而坐姿提醒天然属于"屏幕"——人坐着看的是电脑，不是杯子。你真正的对手不是别的杯子，是那个免费安装、已经在你电脑里的坐姿 App。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="s6">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-num">06</div>
+      <div>
+        <div class="sec-kicker">一个人怎么干</div>
+        <h2 class="sec-title">13 周，4 万块，先证明有人要，再证明能做</h2>
+      </div>
+    </div>
+
+    <div class="body-col">
+      <p>一个人做硬件，最容易犯的错是"先把东西做完美，再想怎么卖"。正确的顺序反过来：<b>先花最少的钱拿到"有人愿意买"的证据，再花钱把东西做出来。</b>下面四个阶段，每个阶段都有明确的"过或不过"的门槛，不过就停，不要硬推。</p>
+
+      <div class="tl">
+        <div class="tl-t">第 1–2 周</div>
+        <div class="tl-axis"><div class="tl-dot"></div></div>
+        <div class="tl-c">
+          <div class="tl-h">阶段 0 · 只验证算法，不碰硬件</div>
+          <p>笔记本 + 摄像头 + MediaPipe/YOLO-pose，找 10 个人各坐 10 分钟，统计"前倾/低头"判对的次数和误报次数。同时用自己的体重秤 + 手机，记录 3 天喝水行为，验证"离座—回座差分"能不能还原饮水量（误差目标 &lt;10%）。</p>
+          <p class="tl-meta">花费 <b>≤ ¥500</b>　产出：两页实验记录 + 一段 15 秒"它抓到我驼背"的原始素材</p>
+          <span class="gate">门槛：准确率 ≥ 85%，误报 ≤ 1 次/小时</span>
+        </div>
+
+        <div class="tl-t">第 3–6 周</div>
+        <div class="tl-axis"><div class="tl-dot"></div></div>
+        <div class="tl-c">
+          <div class="tl-h">阶段 1 · 做一台能拍视频的样机</div>
+          <p>ESP32-S3 + HX711 + MAX98357A + RV1106 + 摄像头，托盘用 3D 打印（预留 2–3 次结构迭代），杯体直接买 Tritan 成品改。只做三件事：称重触发语音、摄像头 1 fps 判前倾、小程序看两条曲线。</p>
+          <p class="tl-meta">花费 <b>约 ¥4,000</b>（物料 ¥1,500 + 结构件迭代 ¥1,500 + 工具 ¥1,000）　产出：30 秒 demo 视频 + 3 条台词</p>
+          <span class="gate">门槛：视频能给 10 个非熟人看，至少 5 个人问"哪买"</span>
+        </div>
+
+        <div class="tl-t">第 7–10 周</div>
+        <div class="tl-axis"><div class="tl-dot"></div></div>
+        <div class="tl-c">
+          <div class="tl-h">阶段 2 · 用内容换留资，别急着卖货</div>
+          <p>三条内容分三个平台：小红书发"桌面美学 + 台词卡"，B 站发"一个人做硬件的第 30 天"，抖音发"被抓包的 15 秒"。同时挂一个极简落地页收集预约，投 ¥2,000–5,000 做小流量放大，只看两个指标：完播率、评论里有没有人问价格。</p>
+          <p class="tl-meta">花费 <b>约 ¥8,000</b>（内容制作 ¥3,000 + 流量测试 ¥5,000）　产出：留资名单 + 一张"哪条内容最能打"的对比表</p>
+          <span class="gate">门槛：4 周内留资 ≥ 150 人；低于 150 就改故事，别改产品</span>
+        </div>
+
+        <div class="tl-t">第 11–13 周</div>
+        <div class="tl-axis"><div class="tl-dot"></div></div>
+        <div class="tl-c">
+          <div class="tl-h">阶段 3 · 小批预售，只做 30 台</div>
+          <p>30 台是"能交付、能兜底"的数量。用预售（不是众筹）验证支付意愿：付了钱的人才是真需求。定价按前面算的账走，¥399 起步；发货延后 4–6 周是正常的，但必须提前说清。</p>
+          <p class="tl-meta">花费 <b>约 ¥22,000</b>（30 台 × 打样成本 ¥730）　产出：真实的付款用户 + 第一批使用反馈</p>
+          <span class="gate">门槛：30 台卖完且有 ≥ 10 条可用反馈 → 才进入开模与量产</span>
+        </div>
+      </div>
+
+      <h3>13 周预算总表</h3>
+      <div class="tbl-wrap">
+        <table>
+          <colgroup><col style="width:30%"><col style="width:22%"><col style="width:48%"></colgroup>
+          <thead><tr><th>项目</th><th class="r">金额</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>算法与行为验证</td><td class="r">¥500</td><td>摄像头、纸笔、自己的体重秤</td></tr>
+            <tr><td>样机与结构迭代</td><td class="r">¥4,000</td><td>含 2–3 次 3D 打印返工、基础工具</td></tr>
+            <tr><td>内容与流量测试</td><td class="r">¥8,000</td><td>拍摄、剪辑、小流量投放</td></tr>
+            <tr><td>首批 30 台</td><td class="r">¥22,000</td><td>按 ¥730/台 打样成本</td></tr>
+            <tr><td>不可预见</td><td class="r">¥5,000</td><td>烧板、摔坏、退款</td></tr>
+            <tr class="sum"><td>合计</td><td class="r">¥39,500</td><td>不含模具、认证、专利（见下节）</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>MVP 砍法：什么必须留，什么现在就该砍</h3>
+      <div class="tbl-wrap">
+        <table>
+          <colgroup><col style="width:16%"><col style="width:28%"><col style="width:56%"></colgroup>
+          <thead><tr><th>取舍</th><th>功能</th><th>理由</th></tr></thead>
+          <tbody>
+            <tr><td><b>必须留</b></td><td>称重 + 语音 + 一句能传播的台词 + 一条数据曲线</td><td>这四样构成"它是活的"这个感知，缺一件就退回普通水杯</td></tr>
+            <tr><td><b>可以砍</b></td><td>坐姿 AI 的精度承诺、独立 APP、本地 TTS、彩屏、无线充电、多杯识别</td><td>每一项都要钱要时间，且都不影响"第一次被它管住"的体验</td></tr>
+            <tr><td><b>现在别做</b></td><td>屏幕、麦克风与语音识别、社交功能、健康评分、卡路里</td><td>屏幕会让成本和功耗翻倍；语音识别是另一个产品；健康评分会招来监管与专业质疑</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>众筹这件事，2026 年已经变了</h3>
+      <p>先说一个很多人不知道的事实：<b>京东众筹已经在 2022 年 10 月 10 日起暂停运营。</b>国内"众筹"作为融资渠道基本消失了，剩下的是"预售 + 新品发布"——它不解决你的资金问题，只放大你的内容。</p>
+      <div class="tbl-wrap">
+        <table>
+          <colgroup><col style="width:22%"><col style="width:34%"><col style="width:44%"></colgroup>
+          <thead><tr><th>平台</th><th>费率 / 规则</th><th>对一个人的现实意义</th></tr></thead>
+          <tbody>
+            <tr><td>摩点</td><td>众筹服务费率不少于 6%（公示页 2025 年 8 月版，标注已失效，实际以签约费率为准）；商城类目按 10%</td><td>门槛最低、文化类目强、硬件曝光一般；适合"故事型"产品首站</td></tr>
+            <tr><td>小米有品众筹</td><td>需企业资质、品牌授权、类目资质，入驻审核约 2–3 个工作日</td><td>流量最好，但对单人＋白牌不友好，通常要先进生态链或找代理</td></tr>
+            <tr><td>Kickstarter</td><td>平台费 5% + 支付处理 3% + $0.30/笔，全或无；2024 年平台 2.64M 支持者、$725M、19,923 个项目成功，成功率 57.3%</td><td>设计科技类是它最强类目；但海外履约、认证、退货会吃掉大部分利润</td></tr>
+            <tr><td>自建预售页</td><td>支付通道费约 1%，无平台佣金</td><td>最适合你的第一步：可控、可测、不用等审核</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><b>目标怎么设：</b>不要设"100 万"。设 15–20 万——正好覆盖首批 300 台的物料与认证，达不成也不至于信誉崩塌。众筹页不要写参数表，写"它今天骂了我三次"这种具体的一天。</p>
+
+      <h3>营销：三条内容，三个平台，三种语法</h3>
+      <p>同一条视频发三个平台是最常见的浪费。这个产品的素材天然可以拆成三种：</p>
+      <p><b>小红书</b>——卖"桌面的样子"。一张俯拍图，杯、托盘、一盏灯、一杯咖啡，配三句台词卡。它回答的是"我想不想要这个东西在我桌上"。</p>
+      <p><b>B 站</b>——卖"一个人做硬件的过程"。第 1 天画结构、第 20 天烧板、第 35 天被自己的杯子骂。它回答的是"这个人靠不靠谱"。</p>
+      <p><b>抖音</b>——卖"被抓包的那 3 秒"。不剪前因后果，直接一个驼背、一声"你又塌下去了"、一个抬头。它回答的是"这东西好玩吗"。</p>
+      <p>三条内容必须同一周发，互相导流。发布后第 7 天看数据：<b>哪条带来的留资最多，就把预算全压到那一条的语法上</b>，另外两条停掉。不要平均用力。</p>
+    </div>
+  </div>
+</section>
+<section id="s7">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-num">07</div>
+      <div>
+        <div class="sec-kicker">专利与合规</div>
+        <h2 class="sec-title">先递交，再发视频——顺序错了，专利就没了</h2>
+      </div>
+    </div>
+
+    <div class="body-col">
+      <p>先说清楚一件事：<b>"称重"和"坐姿检测"本身都不可专利</b>，现有技术太多。你能占的只有两个位置：一是"杯体可分离 + 承重托盘 + 立板摄像头对准使用者 + 同一语音通道反馈"这个<b>结构组合</b>；二是"用离座—回座的重量差分判定一次饮水事件"这个<b>方法</b>。前者适合实用新型和外观设计，后者才值得写发明。</p>
+
+      <div class="tbl-wrap">
+        <table class="t-wide">
+          <colgroup><col style="width:13%"><col style="width:26%"><col style="width:13%"><col style="width:11%"><col style="width:13%"><col style="width:24%"></colgroup>
+          <thead><tr><th>类型</th><th>保护什么</th><th class="r">官费<br>申请+授权</th><th class="r">费减 85% 后</th><th class="r">代理费</th><th>授权周期</th></tr></thead>
+          <tbody>
+            <tr><td>外观设计</td><td>托盘与立板的整体造型、杯体比例</td><td class="r">500 + 155<br>= 655</td><td class="r">75 + 155<br>= 230</td><td class="r">¥0（自写）<br>或 2,000–3,000</td><td>约 6 个月（官方口径：0.5 年左右）</td></tr>
+            <tr><td>实用新型</td><td>结构：可分离杯体 + 承重托盘 + 立板摄像单元 + 语音反馈</td><td class="r">655</td><td class="r">230</td><td class="r">¥2,000–3,000</td><td>0.5–1.5 年（官方口径）</td></tr>
+            <tr><td>发明</td><td>方法：重量差分判定饮水事件；姿态事件与提醒策略的联动</td><td class="r">900 + 2,500<br>+ 205 = 3,605</td><td class="r">135 + 375<br>+ 205 = 715</td><td class="r">¥5,000–10,000</td><td>约 3 年（部分品类走快速预审可压到 2–2.5 个月）</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">官费与费减比例来自国家知识产权局公开答复（实用新型/外观申请费 500 元，减缓 85% 后 75 元、70% 后 150 元）。授权阶段另缴登记费：实用新型/外观 150 元 + 印花税 5 元 = 155 元，发明 200 元 + 印花税 5 元 = 205 元，登记费不参与费减。费减需符合条件（个人上年月均收入低于 5,000 元、企业应纳税所得额低于 100 万元），须先在专利业务办理系统做费减备案。代理费为上海企业服务云公示的市场参考区间。周期为国知局答复口径，实际受申请量与撰写质量影响。</p>
+
+      <div class="gantt">
+        <div class="gantt-row" style="border-bottom:0;padding-bottom:2px">
+          <div></div>
+          <div class="gantt-track" style="background:transparent;height:14px;position:relative">
+            <span style="position:absolute;left:0;font-size:10.5px;color:#7C8681;transform:translateX(-2px)">0</span>
+            <span style="position:absolute;left:16.7%;font-size:10.5px;color:#7C8681">6 月</span>
+            <span style="position:absolute;left:33.3%;font-size:10.5px;color:#7C8681">12 月</span>
+            <span style="position:absolute;left:66.7%;font-size:10.5px;color:#7C8681">24 月</span>
+            <span style="position:absolute;right:0;font-size:10.5px;color:#7C8681">36 月</span>
+          </div>
+          <div class="gantt-note">授权窗口</div>
+        </div>
+        <div class="gantt-row">
+          <div>外观设计</div>
+          <div class="gantt-track"><div class="gantt-bar" style="left:0;width:16.7%"></div></div>
+          <div class="gantt-note">约 6 个月</div>
+        </div>
+        <div class="gantt-row">
+          <div>实用新型</div>
+          <div class="gantt-track"><div class="gantt-bar" style="left:0;width:33.3%"></div></div>
+          <div class="gantt-note">0.5–1.5 年</div>
+        </div>
+        <div class="gantt-row">
+          <div>快速预审<br><span class="small">部分地区/品类</span></div>
+          <div class="gantt-track"><div class="gantt-bar warn" style="left:0;width:6.9%"></div></div>
+          <div class="gantt-note">2–2.5 个月</div>
+        </div>
+        <div class="gantt-row">
+          <div>发明</div>
+          <div class="gantt-track"><div class="gantt-bar alt" style="left:0;width:100%"></div></div>
+          <div class="gantt-note">约 3 年</div>
+        </div>
+      </div>
+      <p class="chart-cap">横向为提交后的时间轴，长度为该类型从申请到授权的典型窗口；不是承诺时限。</p>
+
+      <h3>布局顺序：五步，第一步不是申请而是检索</h3>
+      <div class="tl" style="margin-top:10px">
+        <div class="tl-t">第 1 周</div>
+        <div class="tl-axis"><div class="tl-dot"></div></div>
+        <div class="tl-c">
+          <div class="tl-h">先做 FTO 检索，别急着写</div>
+          <p>在中国专利公布公告网和 Google Patents 用三组词交叉检索："智能水杯 称重 提醒"、"杯托/杯垫 姿态 摄像头"、"饮水 监测 重量 变化"。要确认的是：有没有人已经把"承重托盘 + 摄像头"写进同一个权利要求。有人写过，你的组合就只剩"杯体可分离"这一点可争。</p>
+          <p class="tl-meta">花费 <b>¥0</b>　产出：一份 1 页的检索结论（能不能占、占哪一点）</p>
+        </div>
+        <div class="tl-t">第 2 周<br>同一天</div>
+        <div class="tl-axis"><div class="tl-dot"></div></div>
+        <div class="tl-c">
+          <div class="tl-h">外观 + 实用新型，一起递</div>
+          <p>外观最便宜最快，保护的是众筹页上最容易被抄走的部分——造型。实用新型把结构写死：杯体与托盘可分离、托盘含承重单元、立板含朝向使用者的摄像单元、控制单元据重量与姿态输出语音。两件同一天递交，费减后官费合计 ¥460；外观可自写（再省 ¥2,000–3,000），实用新型建议找代理，总花费约 ¥2,500–5,500。</p>
+          <p class="tl-meta">花费 <b>¥2,500–5,500</b>（自写外观 / 代理实用新型，费减后）　产出：两个受理号</p>
+        </div>
+        <div class="tl-t">拿到<br>受理号后</div>
+        <div class="tl-axis"><div class="tl-dot"></div></div>
+        <div class="tl-c">
+          <div class="tl-h">才开始发内容、上预售页</div>
+          <p>中国是申请在先原则。你在小红书上发的第一条视频就是一次公开，公开之后新颖性就没了（宽限期只覆盖极少数特定情形，不要赌）。顺序只有一个：<b>递交 → 受理号 → 再公开</b>。</p>
+          <span class="gate">红线：没拿到受理号之前，不发布任何含产品结构的图或视频</span>
+        </div>
+        <div class="tl-t">12 个月内</div>
+        <div class="tl-axis"><div class="tl-dot"></div></div>
+        <div class="tl-c">
+          <div class="tl-h">用优先权把布局补齐</div>
+          <p>国内优先权期限 12 个月。如果这 12 个月里产品定义变了（比如加了新结构、新交互），可以在优先权期内再递交一件，把新增内容补进去，同时保留最早的申请日。</p>
+          <p class="tl-meta">花费 <b>按新增件计</b></p>
+        </div>
+        <div class="tl-t">有预算后</div>
+        <div class="tl-axis"><div class="tl-dot"></div></div>
+        <div class="tl-c">
+          <div class="tl-h">发明最后做，且只为"方法"做</div>
+          <p>发明专利要 3 年才授权，等你拿到证书，产品可能已经换代。它的真实价值不是维权，是融资时的一页纸和吓退抄袭者的门槛。所以只在"重量差分判定饮水事件"这类方法上投，不要在结构上重复投。</p>
+          <p class="tl-meta">花费 <b>¥5,700–10,700</b>（费减后含代理）</p>
+        </div>
+      </div>
+
+      <h3>合规：两道必须过的门，一条必须守的线</h3>
+      <div class="tbl-wrap">
+        <table>
+          <colgroup><col style="width:18%"><col style="width:40%"><col style="width:42%"></colgroup>
+          <thead><tr><th>事项</th><th>要求与成本</th><th>对你的动作</th></tr></thead>
+          <tbody>
+            <tr><td>SRRC 型号核准<br><span class="small">Wi-Fi / 蓝牙</span></td><td>行政许可本身不收费；检测由检测机构收费，第三方报价约 ¥1–5 万、周期 8–12 周；工信部自受理起 30 个工作日内作出决定</td><td>用已核准的模组能少踩坑，但整机仍需核准。这笔钱要提前放进量产预算，不要等快发货才发现</td></tr>
+            <tr><td>人脸识别合规<br><span class="small">2025-06-01 施行</span></td><td>《人脸识别技术应用安全管理办法》要求：处理人脸信息达 10 万人须在 30 个工作日内向省级网信部门备案，并提交处理目的、方式、安全措施等</td><td>产品定义上写死"不做身份识别、不做人脸比对、不存人脸图"，只做姿态估计。这个界定建议找律师做一次正式意见，别自己拍板</td></tr>
+            <tr><td>个人信息保护</td><td>告知同意、最小必要、可撤回</td><td>端侧处理 + 物理遮挡 + 一键关闭，三件事都做成用户看得见的开关，而不是写在隐私政策里</td></tr>
+            <tr><td>3C / 电池</td><td>是否落入 CCC 目录需按具体电源与电池方案判定</td><td>打样阶段就找认证代理做一次判定，几百块的咨询能省掉后面几万的返工</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="action">
+        <div class="action-k">这笔钱<br>怎么算</div>
+        <p><b>专利的启动成本可以压到 ¥2,500（外观自写 + 实用新型代理），不是几万。</b>这笔钱必须放在"发第一条视频之前"，优先级高于模具、高于第二台样机。因为模具可以晚点开，公开却不能撤回——这是整个项目里唯一一个"顺序错了就无法补救"的动作。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="s8">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-num">08</div>
+      <div>
+        <div class="sec-kicker">决策建议</div>
+        <h2 class="sec-title">三个选项，和一个我真正建议的做法</h2>
+      </div>
+    </div>
+
+    <div class="body-col">
+      <div class="opt">
+        <div class="opt-k">A</div>
+        <div>
+          <h4>按原方案做：称重 + 坐姿 + 语音 + 联网</h4>
+          <p>完整性最好，传播钩子最强（"会盯着你的杯子"）。但一条腿踩在"¥195 的算力 + 隐私风险 + 免费软件替代"这三件事上，且净利率只有 5% 左右。</p>
+          <p class="cond">继续的条件：<b>阶段 0 准确率 ≥ 85%</b>，且<b>阶段 2 留资 ≥ 150</b>。两条都过，才值得投模具。</p>
+        </div>
+      </div>
+
+      <div class="opt">
+        <div class="opt-k">B</div>
+        <div>
+          <h4>拿掉摄像头：只做"称重 + 语音"的桌面杯托</h4>
+          <p>BOM 可以压到 ¥150 以内，定价 ¥199 仍有毛利，没有隐私风险，认证与售后都简单一半。代价是失去"它在看我"这个最强钩子，变成一个"会说话的杯垫"。</p>
+          <p class="cond">适合的条件：<b>你更想要一门能活下去的小生意</b>，而不是一个可能爆的故事。</p>
+        </div>
+      </div>
+
+      <div class="opt">
+        <div class="opt-k">C</div>
+        <div>
+          <h4>不做</h4>
+          <p>如果目标是"靠这个赚到钱"，理性的答案是：赛道规模小（第三方测算约 29 亿）、渠道高度集中（京东一个渠道占九成以上）、单人扛不住模具＋认证＋售后的现金流。把同样的时间投到一个不需要硬件资质的项目，回报可能更高。</p>
+          <p class="cond">适合的条件：<b>你的时间成本高于 ¥4 万</b>，且没有"我一定要做出这个东西"的执念。</p>
+        </div>
+      </div>
+
+      <h3>我的建议：B 的样机，A 的故事</h3>
+      <p>不要二选一，用<b>双 SKU 对冲</b>：</p>
+      <p><b>demo 和内容里，摄像头必须在。</b>因为"它盯着我"才是能被转发的那个点，没有它，你连测试传播力的资格都没有。</p>
+      <p><b>但第一个量产 SKU 不带摄像头，定价 ¥199。</b>先把一门能算得过账的小生意跑起来：结构简单、无隐私风险、认证便宜、退货率低。它负责活下去。</p>
+      <p><b>把带摄像头的版本做成 ¥399 的"Pro"档，只在众筹/预售里出现。</b>它负责讲故事、拉高客单、测出到底有多少人真的愿意为"被盯着"付钱。卖得好就量产，卖不好就停在这个档位上，不拖累主线。</p>
+      <p>这个结构的好处是：<b>你用最低的成本，同时验证了两件事——"这门生意能不能活"和"这个故事能不能爆"</b>，而且两件事的失败不会互相牵连。</p>
+
+      <h3>未来两周，只做这五件事</h3>
+      <div class="tbl-wrap">
+        <table>
+          <colgroup><col style="width:8%"><col style="width:44%"><col style="width:48%"></colgroup>
+          <thead><tr><th class="c">#</th><th>动作</th><th>完成标志</th></tr></thead>
+          <tbody>
+            <tr><td class="c">1</td><td>把"一句话故事"写成三个版本，各发给你五个非同行朋友看</td><td>至少三个人能复述出其中一版，且没把它说成"智能水杯"</td></tr>
+            <tr><td class="c">2</td><td>用笔记本 + 摄像头跑通姿态判别，找 10 个人测误报</td><td>拿到一张"准确率 / 误报次数"的表，而不是一句"感觉还行"</td></tr>
+            <tr><td class="c">3</td><td>做 FTO 检索，确认"承重托盘 + 摄像头"是否已被占</td><td>拿到一页结论：能占哪一点、占不了哪一点</td></tr>
+            <tr><td class="c">4</td><td>下单打样物料（清单 A 里除结构件外的全部）</td><td>物料到货，能亮灯、能出声、能称重</td></tr>
+            <tr><td class="c">5</td><td>拍一条 15 秒的"被抓包"原始素材，不发，先给自己看</td><td>你自己看第三遍还会笑或还会心虚——这一条过了，传播才有戏</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="action">
+        <div class="action-k">最后<br>一句</div>
+        <p>这个项目真正稀缺的不是技术，是<b>"让人愿意为一件小事被管着"的那点幽默感</b>。技术方案可以外包，模具可以买，专利可以请人写；只有那个"它凭什么好笑"的判断，只能你自己做。先把这个判断验证了，剩下的都是采购问题。</p>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-title">数据来源 / 核验时间 2026-11-26</div>
+    <ol class="src">
+      <li>HidrateSpark 官网产品页与 Our Story：<a href="https://hidratespark.com/en-ca/pages/our-story">hidratespark.com</a></li>
+      <li>Apple 中国 HidrateSpark PRO 2 售价页：<a href="https://www.apple.com.cn/shop/product/hs442zm/a">apple.com.cn</a></li>
+      <li>HidrateSpark 融资数据（第三方数据库，仅供参考）：<a href="https://dureach.com/company/hidratespark">dureach.com</a></li>
+      <li>Ember 官网销量与门店数：<a href="https://ember.com/">ember.com</a>；融资与 E 轮：<a href="http://m.ennews.com/article-30580-1.html">亿恩网</a></li>
+      <li>Gululu 融资与发货量：<a href="https://www.donews.com/news/detail/2/3089339.html">DoNews</a>、<a href="http://m.toutiao.com/group/6753885561041191431/">环球网报道</a></li>
+      <li>UPRIGHT GO 2 价格与用户规模（厂商口径）：<a href="https://store.uprightpose.com/products/upright-go2">store.uprightpose.com</a></li>
+      <li>Lumo Bodytech 2018 年停运：<a href="https://www.sitsense.app/upright-go-2-vs-lumo-lift">SitSense 梳理</a>、<a href="https://www.gsb.stanford.edu/faculty-research/case-studies/lumo-bodytech-bumpy-journey">斯坦福案例</a>、<a href="https://www.americanspa.com/press-releases/superflex-rebrands-as-seismic-acquires-assets-lumo-bodytech">资产收购公告</a></li>
+      <li>Moikit 麦开产品线与 Indiegogo 数据：<a href="https://www.indiegogo.com/en/projects/moikitteam/gene-world-s-first-smart-sports-bottle">Indiegogo Gene</a>、<a href="https://wap.zol.com.cn/top/Intelligent-water-cup/brand/">ZOL 品牌页</a></li>
+      <li>国内智能水杯市场规模与渠道结构（第三方测算，口径不一）：<a href="https://survey.shangpu-china.com/uploadfile/202512/20abd5bd5f2951d.pdf">尚普咨询 2025 年 1–8 月洞察</a>、<a href="https://www.docin.com/touch_new/preview_new.do?id=4992915371">行业报告摘要</a></li>
+      <li>儿童指纹杯销量：<a href="http://jingji.cctv.com/2025/09/08/ARTIcj1qFSdvgxy2Nxz6XwCJ250908.shtml">央视网</a></li>
+      <li>大力智能学习灯 100 万台与停产：<a href="https://www.dalijiaoyu.com/zh/news/33">大力教育</a>、<a href="https://36kr.com/p/4076516081750916">36 氪</a></li>
+      <li>Kickstarter 费率与 2024 年数据：<a href="https://www.kickstarter.com/help/fees?c=20001">官方费用页</a>、<a href="https://blazonagency.com/post/crowdfunding-statistics-2026">年度统计梳理</a></li>
+      <li>京东众筹 2022-10-10 暂停运营：<a href="https://m.thepaper.cn/newsDetail_forward_20239061">澎湃新闻</a></li>
+      <li>摩点费率规则：<a href="https://www.modian.com/protocal/7/7">摩点结算与费率</a>；小米有品入驻资质：<a href="https://m.xiaomiyoupin.com/content/ewen/pageFromId?id=1f0bfq">有品商户平台</a></li>
+      <li>专利官费与费减：<a href="https://www.cnipa.gov.cn/jact/front/mailpubdetail.do?sysid=6&amp;transactId=61108">国知局答复</a>；代理费参考：<a href="http://www.ssme.sh.gov.cn/public/product!serviceDetail.do?productId=2c9e882a9eb5f5a8019f836a538c24bf">上海企业服务云</a>；周期口径：<a href="https://www.cnipa.gov.cn/jact/front/mailpubdetail.do?transactId=275427&amp;sysid=6">国知局答复</a></li>
+      <li>SRRC 型号核准：<a href="https://www.srrc.org.cn/article.aspx?id=21852">中国无线电管理</a>；检测费用与周期：<a href="https://95804560.b2b.11467.com/m/news/12468233.asp">第三方检测机构说明</a></li>
+      <li>《人脸识别技术应用安全管理办法》：<a href="https://www.gov.cn/zhengce/zhengceku/202503/content_7016075.htm">中国政府网</a>、<a href="https://www.cac.gov.cn/2025-05/30/c_1750315544241157.htm">备案公告</a></li>
+      <li>元件价格：ESP32-S3-WROOM-1：<a href="https://www.jlc-smt.com/lcsc/detail/C2913198.html">嘉立创</a>、<a href="https://www.espressif.com/zh-hans/products/modules/esp32/overview">乐鑫样品价</a>；RV1106：<a href="https://www.luckfox.com/Luckfox-Pico">Luckfox</a>；摄像头与 HX711：1688/淘宝公开报价；Tritan 杯出厂价：<a href="https://www.dillerbottle.com/ar/%D9%85%D8%B9%D9%84%D9%88%D9%85%D8%A7%D8%AA/how-much-does-a-water-bottle-cost-from-a-china-factory-2026-price-guide.html">Diller 价格指南</a></li>
+      <li>口碑六原则 STEPPS：<a href="https://jonahberger.com/the-secret-science-behind-big-data-and-word-of-mouth/">Jonah Berger</a>、<a href="https://executiveeducation.wharton.upenn.edu/wp-content/uploads/2018/03/1304-Crafting-Contagious.pdf">Wharton 课程材料</a></li>
+    </ol>
+    <p class="foot-note">说明：文中标注"估算""第三方测算"的数字均为区间推算，用于量级判断，不可作为采购或投资依据；所有元器件价格需在下单前重新询价。市场规模与销量数据来自不同机构与不同口径，不可相加或直接比较。本报告不构成投资、法律或合规意见，专利与认证事项请委托专业机构。</p>
+  </div>
+</footer>
+
+<script src="https://fastly.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
+<script>
+(function () {
+  var charts = [];
+  function has(id) { return document.getElementById(id); }
+
+  if (!window.echarts) {
+    ['chart-score', 'chart-bom'].forEach(function (id) {
+      var el = has(id);
+      if (el) {
+        el.innerHTML = '<div class="chart-fallback">图表库未加载（当前环境无网络）。评分与成本数据已在正文表格中完整给出。</div>';
+      }
+    });
+    return;
+  }
+
+  var ink = '#16211E', teal = '#0B6B76', orange = '#BE4626', grey = '#7C8681', hair = '#D6DBD5';
+
+  // ---- 图 1：六维评分 ----
+  var scoreEl = has('chart-score');
+  if (scoreEl) {
+    var dims = [
+      { name: '合规与隐私可控度', v: 45 },
+      { name: '单位经济性', v: 55 },
+      { name: '一个人 90 天可交付', v: 62 },
+      { name: '供应链成熟度', v: 78 },
+      { name: '技术可实现性', v: 82 },
+      { name: '传播潜力', v: 86 }
+    ];
+    var c1 = echarts.init(scoreEl);
+    c1.setOption({
+      animationDuration: 900,
+      grid: { left: 8, right: 56, top: 18, bottom: 12, containLabel: true },
+      tooltip: { trigger: 'axis', triggerOn: 'mousemove|click', renderMode: 'richText', confine: true },
+      xAxis: { type: 'value', max: 100, axisLine: { lineStyle: { color: hair } }, splitLine: { show: false }, axisLabel: { fontSize: 11, color: grey } },
+      yAxis: {
+        type: 'category',
+        data: dims.map(function (d) { return d.name; }),
+        axisLine: { lineStyle: { color: hair } },
+        axisTick: { show: false },
+        axisLabel: { fontSize: 12, color: ink }
+      },
+      series: [{
+        type: 'bar',
+        barWidth: 16,
+        data: dims.map(function (d) {
+          var col = d.v >= 70 ? teal : (d.v >= 60 ? '#8A6B1F' : orange);
+          return { value: d.v, itemStyle: { color: col } };
+        }),
+        label: { show: true, position: 'right', fontSize: 12, color: ink, formatter: '{c}' },
+        markLine: {
+          silent: true,
+          symbol: 'none',
+          lineStyle: { color: grey, type: 'dashed', width: 1 },
+          label: { show: false },
+          data: [{ xAxis: 60 }]
+        }
+      }]
+    });
+    charts.push(c1);
+  }
+
+  // ---- 图 2：打样 vs 量产 ----
+  var bomEl = has('chart-bom');
+  if (bomEl) {
+    var cats = ['主控与视觉', '结构件', '电池与电源', 'PCB·包装·杂项', '杯体', '称重', '语音'];
+    var proto = [259, 180, 32, 60, 15, 8.3, 9.5];
+    var mass = [135, 45, 20, 37, 18, 12, 10];
+    var c2 = echarts.init(bomEl);
+    c2.setOption({
+      animationDuration: 900,
+      grid: { left: 8, right: 78, top: 42, bottom: 10, containLabel: true },
+      tooltip: { trigger: 'axis', triggerOn: 'mousemove|click', renderMode: 'richText', confine: true },
+      legend: {
+        top: 6, left: 4, itemWidth: 12, itemHeight: 8,
+        textStyle: { fontSize: 11.5, color: ink },
+        data: ['打样版（10 台）', '量产版（3000 台）']
+      },
+      xAxis: {
+        type: 'value',
+        max: 280,
+        axisLine: { lineStyle: { color: hair } },
+        splitLine: { lineStyle: { color: '#F0F3F0' } },
+        axisLabel: { fontSize: 11, color: grey, formatter: '{value}' }
+      },
+      yAxis: {
+        type: 'category',
+        data: cats,
+        inverse: true,
+        axisLine: { lineStyle: { color: hair } },
+        axisTick: { show: false },
+        axisLabel: { fontSize: 12, color: ink }
+      },
+      series: [
+        {
+          name: '打样版（10 台）',
+          type: 'bar',
+          barWidth: 9,
+          data: proto,
+          itemStyle: { color: teal },
+          label: { show: true, position: 'right', fontSize: 11, color: ink, formatter: '{c}' }
+        },
+        {
+          name: '量产版（3000 台）',
+          type: 'bar',
+          barWidth: 9,
+          data: mass,
+          itemStyle: { color: '#9BB6B2' },
+          label: { show: true, position: 'right', fontSize: 11, color: grey, formatter: '{c}' }
+        }
+      ]
+    });
+    charts.push(c2);
+  }
+
+  var resizeTimer = null;
+  function resizeAll() { charts.forEach(function (c) { c.resize(); }); }
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resizeAll, 180);
+  });
+  window.addEventListener('beforeprint', function () { setTimeout(resizeAll, 0); resizeAll(); });
+  window.addEventListener('afterprint', resizeAll);
+  if (window.matchMedia) {
+    var mq = window.matchMedia('print');
+    if (mq.addEventListener) { mq.addEventListener('change', resizeAll); }
+  }
+})();
+</script>
+</body>
+</html>
+

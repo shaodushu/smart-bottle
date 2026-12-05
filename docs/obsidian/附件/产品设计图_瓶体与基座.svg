@@ -1,0 +1,73 @@
+<svg viewBox="0 0 680 480" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>产品设计剖面：两端分离 + 可拆检测底座</title>
+<desc>瓶体顶端为翻盖吸嘴饮水端，中段 Tritan 纯水区无任何电子件可整只洗，底端为可旋下检测底座装电池 MCU 与水质探头；基座负责称重、语音、摄像头与供电</desc>
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+<style>
+.t{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:12px;fill:#5F5E5A}
+.tk{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#888780}
+.th{font-family:"Songti SC","SimSun",serif;font-size:15px;fill:#2C2C2A}
+.tg{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#185FA5}
+.to{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#BA7517}
+</style>
+</defs>
+<text x="196" y="30" text-anchor="middle" class="th">瓶体 · 两端分离 + 可拆底座</text>
+
+<!-- 饮水端：标注移到瓶盖右侧，避免与标题叠字 -->
+<path d="M168 48 L224 48 L230 34 L162 34 Z" fill="#F1EFE8" stroke="#2C2C2A" stroke-width="0.8"/>
+<rect x="182" y="48" width="28" height="11" rx="3" fill="#FFFFFF" stroke="#2C2C2A" stroke-width="0.8"/>
+<path d="M230 44 L256 44" fill="none" stroke="#B4B2A9" stroke-width="0.6"/>
+<text x="260" y="48" class="tg">顶端饮水端 · 翻盖硅胶吸嘴</text>
+
+<!-- 瓶身：纯机械可整只洗 -->
+<rect x="136" y="59" width="120" height="282" rx="18" fill="#FFFFFF" stroke="#2C2C2A" stroke-width="1.1"/>
+<rect x="142" y="88" width="108" height="248" rx="6" fill="#185FA5" fill-opacity=".1"/>
+<line x1="142" y1="88" x2="250" y2="88" stroke="#185FA5" stroke-width="1" opacity=".7"/>
+<text x="196" y="128" text-anchor="middle" class="tg">纯水区</text>
+<text x="196" y="146" text-anchor="middle" class="tk">Tritan · 无任何电子件</text>
+<text x="196" y="162" text-anchor="middle" class="tk">可整只水洗</text>
+
+<!-- 探头自底座伸入 -->
+<line x1="166" y1="336" x2="166" y2="196" stroke="#185FA5" stroke-width="2"/>
+<line x1="210" y1="336" x2="210" y2="196" stroke="#185FA5" stroke-width="2"/>
+<line x1="248" y1="336" x2="248" y2="196" stroke="#185FA5" stroke-width="2"/>
+<rect x="158" y="190" width="98" height="13" rx="5" fill="#185FA5" fill-opacity=".8"/>
+<rect x="228" y="262" width="20" height="15" rx="3" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="196" y="174" text-anchor="middle" class="tk" font-size="10">探头组随底座拆下</text>
+
+<!-- 旋转密封界面：缩短文字并右移，防止左侧被裁 -->
+<line x1="136" y1="341" x2="256" y2="341" stroke="#BA7517" stroke-width="2.5" stroke-dasharray="4 2"/>
+<path d="M136 341 L124 318" fill="none" stroke="#B4B2A9" stroke-width="0.6" stroke-dasharray="3 2"/>
+<text x="122" y="314" text-anchor="end" class="tk">旋转密封 · 洗前旋下</text>
+
+<!-- 可拆检测底座 -->
+<rect x="136" y="343" width="120" height="72" rx="10" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<rect x="144" y="351" width="34" height="21" rx="3" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+<text x="161" y="365" text-anchor="middle" class="t" font-size="10">电池</text>
+<rect x="183" y="351" width="34" height="21" rx="3" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+<text x="200" y="365" text-anchor="middle" class="t" font-size="10">MCU</text>
+<rect x="222" y="351" width="28" height="21" rx="3" fill="#FBE4DC" stroke="#BA7517" stroke-width="0.5"/>
+<text x="236" y="365" text-anchor="middle" class="to" font-size="10">预留区</text>
+<ellipse cx="196" cy="384" rx="40" ry="5" fill="none" stroke="#BA7517" stroke-width="1.2" stroke-dasharray="3 2"/>
+<text x="196" y="404" text-anchor="middle" class="to" font-size="10">BLE / Wi-Fi + 无线充</text>
+<text x="196" y="432" text-anchor="middle" class="tk" font-size="10">底端设备舱 · 旋下后瓶身纯机械</text>
+
+<!-- 基座 -->
+<rect x="440" y="300" width="170" height="120" rx="12" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<ellipse cx="525" cy="300" rx="55" ry="9" fill="#FFFFFF" stroke="#888780" stroke-width="0.6"/>
+<circle cx="568" cy="296" r="6" fill="#185FA5"/>
+<rect x="450" y="318" width="44" height="20" rx="4" fill="#FFFFFF" stroke="#5F5E5A" stroke-width="0.6"/>
+<text x="472" y="332" text-anchor="middle" class="t" font-size="10">OLED</text>
+<text x="440" y="350" class="tk" font-size="10">称重：应变片 ×4 + HX711</text>
+<text x="440" y="366" class="tk" font-size="10">语音：功放 + 喇叭 + 闭嘴键</text>
+<text x="440" y="382" class="tk" font-size="10">标配：立板摄像头 + 物理滑盖</text>
+<ellipse cx="525" cy="400" rx="34" ry="6" fill="none" stroke="#BA7517" stroke-width="1.2" stroke-dasharray="3 2"/>
+<text x="525" y="432" text-anchor="middle" class="t">基座 · 称重 + 语音 + 供电</text>
+
+<!-- 链路 -->
+<path d="M282 392 C 340 392, 370 350, 438 330" fill="none" stroke="#185FA5" stroke-width="1.4" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="360" y="352" text-anchor="middle" class="tg">BLE / Wi-Fi</text>
+<text x="340" y="466" text-anchor="middle" class="tk">瓶顶只饮水、瓶底才拆洗、基座常驻供电，三段互不干扰</text>
+</svg>

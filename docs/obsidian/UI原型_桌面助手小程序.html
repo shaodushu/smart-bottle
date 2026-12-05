@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>桌面助手小程序 · UI 原型（极简版 / 互动版）</title>
+<style>
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:#e7ebf1; color:#111; padding:36px 40px 60px;
+  }
+  .head{ margin-bottom:26px; }
+  .head h1{ font-size:22px; font-weight:800; letter-spacing:.2px; }
+  .head .meta{ font-size:12.5px; color:#77828f; margin-top:8px; line-height:1.7; }
+  .legend{ display:flex; gap:22px; margin-top:14px; font-size:12px; color:#5b6674; }
+  .legend i{ display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; }
+
+  h2.sec{ font-size:15px; font-weight:800; margin:34px 0 4px; }
+  h2.sec span{ font-weight:400; font-size:12.5px; color:#77828f; margin-left:10px; }
+  .grid{ display:grid; grid-template-columns:repeat(4,375px); gap:26px 26px; margin-top:16px; }
+  .cell{ position:relative; }
+  .cell .tag{
+    font-size:11.5px; color:#5b6674; margin-bottom:8px; font-weight:600;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  .cell .tag em{ font-style:normal; color:#9aa4b0; font-weight:400; }
+
+  /* ========== 手机框 ========== */
+  .phone{
+    width:375px; height:812px; border-radius:40px; overflow:hidden; position:relative;
+    display:flex; flex-direction:column; border:9px solid #0f1522;
+    box-shadow:0 16px 40px rgba(15,23,42,.16);
+  }
+  .sb{ height:42px; flex-shrink:0; display:flex; align-items:center; justify-content:space-between;
+       padding:0 24px; font-size:13px; font-weight:700; }
+  .scr{ flex:1; overflow:hidden; padding:0 20px 12px; }
+  .phone[data-t="min"] .scr{ display:flex; flex-direction:column; }
+  .phone[data-t="min"] .scr > *{ flex-shrink:0; }
+  .tab{ height:64px; flex-shrink:0; display:flex; align-items:flex-start; padding-top:9px; }
+
+  /* ========== 极简版 ========== */
+  .phone[data-t="min"]{ --bg:#fff; --fg:#111; --sub:#9c9c9c; --line:#ededed; --card:#fff; }
+  .phone[data-t="min"] .sb{ background:#fff; color:#111; }
+  .phone[data-t="min"] .scr{ background:#fff; color:#111; }
+  .phone[data-t="min"] .tab{ background:#fff; border-top:1px solid #ededed; }
+
+  /* ========== 互动版 ========== */
+  .phone[data-t="vibe"]{
+    --bg:#f4f7fc; --fg:#131a26; --sub:#7d8899; --line:#e7edf6; --card:#fff;
+    --accent:#2f6bff; --good:#12b76a; --warn:#f79009; --bad:#f04438; --orange:#ff7a45;
+  }
+  .phone[data-t="vibe"] .sb{ background:#f4f7fc; color:#131a26; }
+  .phone[data-t="vibe"] .scr{ background:#f4f7fc; color:#131a26; }
+  .phone[data-t="vibe"] .tab{ background:#fff; border-top:1px solid #e7edf6; }
+
+  /* ========== 通用小件 ========== */
+  .nav{ display:flex; align-items:center; justify-content:space-between; height:40px; }
+  .nav .l{ font-size:13px; }
+  .nav .r{ font-size:12px; color:var(--sub); }
+  .nav .title{ font-size:15px; font-weight:700; }
+  .hr{ height:1px; background:var(--line); margin:0; }
+  .muted{ color:var(--sub); }
+  .tiny{ font-size:11.5px; line-height:1.65; color:var(--sub); }
+  .big{ font-size:70px; font-weight:800; letter-spacing:-2px; line-height:1; }
+  .unit{ font-size:15px; font-weight:600; margin-left:6px; }
+
+  /* ===== 极简版组件 ===== */
+  [data-t="min"] .kv{ display:flex; justify-content:space-between; align-items:baseline;
+    padding:22px 0; border-bottom:1px solid var(--line); font-size:14.5px; }
+  [data-t="min"] .kv:last-child{ border-bottom:none; }
+  [data-t="min"] .kv .k{ color:#111; }
+  [data-t="min"] .kv .v{ color:#111; font-variant-numeric:tabular-nums; }
+  [data-t="min"] .kv .v.s{ color:#9c9c9c; }
+  [data-t="min"] .btn{ display:flex; align-items:center; justify-content:center;
+    height:46px; border:1px solid #111; font-size:14.5px; font-weight:600; margin-top:18px; }
+  [data-t="min"] .btn.solid{ background:#111; color:#fff; }
+  [data-t="min"] .btn.ghost{ border-color:#e0e0e0; color:#111; }
+  [data-t="min"] .seg{ display:flex; gap:22px; font-size:14px; }
+  [data-t="min"] .seg b{ font-weight:700; border-bottom:2px solid #111; padding-bottom:5px; }
+  [data-t="min"] .seg span{ color:#9c9c9c; padding-bottom:5px; }
+  [data-t="min"] .sw{ width:42px; height:24px; border-radius:12px; background:#111; position:relative; flex-shrink:0; }
+  [data-t="min"] .sw::after{ content:""; position:absolute; width:18px; height:18px; border-radius:50%;
+    background:#fff; top:3px; right:3px; }
+  [data-t="min"] .sw.off{ background:#e2e2e2; }
+  [data-t="min"] .sw.off::after{ right:auto; left:3px; }
+  [data-t="min"] .tab-item{ flex:1; text-align:center; font-size:12px; color:#b5b5b5; padding-top:4px; }
+  [data-t="min"] .tab-item.on{ color:#111; font-weight:700; }
+  [data-t="min"] .lbl{ font-size:11px; letter-spacing:1.6px; color:#9c9c9c; text-transform:uppercase; }
+
+  /* ===== 互动版组件 ===== */
+  [data-t="vibe"] .card{ background:#fff; border-radius:18px; padding:16px;
+    box-shadow:0 6px 18px rgba(28,48,90,.06); }
+  [data-t="vibe"] .row{ display:flex; align-items:center; justify-content:space-between; }
+  [data-t="vibe"] .btn{ display:flex; align-items:center; justify-content:center; height:48px;
+    border-radius:16px; background:#2f6bff; color:#fff; font-size:15px; font-weight:700;
+    box-shadow:0 8px 20px rgba(47,107,255,.28); }
+  [data-t="vibe"] .btn.soft{ background:#eaf0ff; color:#2f6bff; box-shadow:none; }
+  [data-t="vibe"] .chip{ display:inline-flex; align-items:center; height:24px; padding:0 9px;
+    border-radius:12px; font-size:11.5px; font-weight:700; }
+  [data-t="vibe"] .chip.good{ background:#e7f8ef; color:#0b8f52; }
+  [data-t="vibe"] .chip.warn{ background:#fff3e2; color:#b25c00; }
+  [data-t="vibe"] .chip.bad{ background:#feeceb; color:#c0261c; }
+  [data-t="vibe"] .chip.blue{ background:#e9f0ff; color:#2f6bff; }
+  [data-t="vibe"] .chip.gray{ background:#f0f4fa; color:#7d8899; }
+  [data-t="vibe"] .tab-item{ flex:1; text-align:center; font-size:10.5px; color:#9aa4b4; }
+  [data-t="vibe"] .tab-item.on{ color:#2f6bff; font-weight:700; }
+  [data-t="vibe"] .tab-item svg{ display:block; margin:0 auto 3px; }
+  [data-t="vibe"] .lav{ background:rgba(255,255,255,.72); border-radius:14px; padding:10px 13px;
+    font-size:12.5px; line-height:1.6; color:#2b3547; }
+
+  /* 进度环 */
+  .ring{ position:relative; width:78px; height:78px; flex-shrink:0; }
+  .ring svg{ transform:rotate(-90deg); }
+  .ring .num{ position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; }
+  .ring .num b{ font-size:22px; font-weight:800; line-height:1; }
+  .ring .num i{ font-style:normal; font-size:9.5px; color:var(--sub); margin-top:2px; }
+
+  /* 迷你柱 */
+  .bars{ display:flex; align-items:flex-end; gap:5px; height:34px; }
+  .bars i{ width:8px; border-radius:3px; background:#dbe6fb; }
+  .bars i.on{ background:#2f6bff; }
+  .bars i.bad{ background:#f04438; }
+
+  .wave{ display:flex; align-items:center; gap:2.5px; height:22px; }
+  .wave i{ width:2.5px; border-radius:2px; background:#2f6bff; opacity:.75; }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <h1>桌面助手小程序 · UI 原型</h1>
+  <div class="meta">
+    8 个页面 × 2 套视觉 + 7 个状态稿，同一份信息架构与同一份样例数据。<br>
+    左四列为极简版（白底、细线、无彩色、无动效），右四列为互动版（卡片、角色、状态色）。
+  </div>
+  <div class="legend">
+    <span><i style="background:#111"></i>极简版：只用黑白灰与字重表达层级</span>
+    <span><i style="background:#2f6bff"></i>互动版：主色 #2F6BFF / 橙 #FF7A45</span>
+    <span><i style="background:#e7ebf1;border:1px solid #cfd6e0"></i>原型为静态稿，尺寸 375×812</span>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 class="sec">A　极简版 <span>一屏只放三个数；黑白灰；分隔用线不用卡片</span></h2>
+<div class="grid">
+
+  <!-- A0 添加设备 -->
+  <div class="cell">
+    <div class="tag"><span>P0　添加设备</span><em>第一次上电时用</em></div>
+    <div class="phone" data-t="min">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹ 返回</span><span class="title">添加设备</span><span class="r"></span></div>
+        <div class="tiny" style="margin-top:16px;letter-spacing:.5px">① 选择设备　·　② 自动连接</div>
+        <div class="lbl" style="margin-top:22px">附近的设备</div>
+        <div class="kv" style="margin-top:2px"><span class="k">托盘 demo-01</span><span class="v s">信号强</span></div>
+        <div class="btn solid">连接设备</div>
+        <div class="tiny" style="margin-top:20px;line-height:1.9">demo 固件已写死 Wi-Fi，开机自动连；<br>正式版再通过小程序下发网络。只支持 2.4G Wi-Fi。</div>
+        <div class="tiny" style="margin-top:26px">没搜到？让指示灯慢闪就是配网状态</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A1 首页 -->
+  <div class="cell">
+    <div class="tag"><span>P1　首页</span><em>今日三个数</em></div>
+    <div class="phone" data-t="min">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">12月3日 周四</span><span class="r">设备 · 设置</span></div>
+        <div style="margin-top:36px">
+          <div class="lbl">今日喝水</div>
+          <div style="display:flex;align-items:flex-end;margin-top:10px">
+            <div class="big">4</div><div class="unit" style="margin-bottom:9px">/ 8 次</div>
+          </div>
+          <div class="tiny" style="margin-top:12px">470 ml　最近 14:32</div>
+        </div>
+        <div class="hr" style="margin:26px 0 4px"></div>
+        <div class="kv"><span class="k">坐姿</span><span class="v">14:30　坐直 92</span></div>
+        <div class="kv"><span class="k">水质</span><span class="v">138 ppm　优</span></div>
+        <div class="kv"><span class="k">下次抽查</span><span class="v s">15:00</span></div>
+        <div class="btn">测一次水质</div>
+        <div class="tiny" style="margin-top:8px;padding-top:14px">设备在线 · 3 秒前心跳</div>
+      </div>
+      <div class="tab">
+        <div class="tab-item on">首页</div><div class="tab-item">喝水</div>
+        <div class="tab-item">坐姿</div><div class="tab-item">提醒</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A2 喝水 -->
+  <div class="cell">
+    <div class="tag"><span>P2　喝水记录</span><em>四种事件分开列</em></div>
+    <div class="phone" data-t="min">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹</span><span class="title">12月3日</span><span class="r">›</span></div>
+        <div style="margin-top:16px;display:flex;align-items:baseline;gap:8px;white-space:nowrap">
+          <div style="font-size:32px;font-weight:800">4</div>
+          <div class="tiny" style="font-size:11px">次 · 470 ml · 差 4 次</div>
+        </div>
+        <div class="hr" style="margin:18px 0 0"></div>
+        <div class="kv"><span class="k">14:32</span><span class="v">喝了 120 ml</span></div>
+        <div class="kv"><span class="k">13:05</span><span class="v">喝了 90 ml</span></div>
+        <div class="kv"><span class="k">12:20</span><span class="v s">没喝到</span></div>
+        <div class="kv"><span class="k">11:40</span><span class="v s">加了水</span></div>
+        <div class="kv"><span class="k">10:15</span><span class="v">喝了 120 ml</span></div>
+        <div class="kv"><span class="k">09:30</span><span class="v s">离开 34 分钟，不算</span></div>
+        <div class="kv"><span class="k">08:52</span><span class="v">喝了 140 ml</span></div>
+        <div class="tiny" style="margin-top:8px;padding-top:16px">本地保留最近 30 天</div>
+      </div>
+      <div class="tab">
+        <div class="tab-item">首页</div><div class="tab-item on">喝水</div>
+        <div class="tab-item">坐姿</div><div class="tab-item">提醒</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A3 水质 -->
+  <div class="cell">
+    <div class="tag"><span>P3　水质记录</span><em>只报趋势，不下结论</em></div>
+    <div class="phone" data-t="min">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹ 返回</span><span class="title">水质</span><span class="r"></span></div>
+        <div style="margin-top:22px;display:flex;align-items:flex-end">
+          <div class="big">138</div><div class="unit" style="margin-bottom:9px">ppm</div>
+        </div>
+        <div class="tiny" style="margin-top:10px">优　·　12-03 10:24</div>
+        <div class="btn">测一次</div>
+        <div class="hr" style="margin:22px 0 0"></div>
+        <div class="kv"><span class="k">12-03 10:24</span><span class="v">138　优</span></div>
+        <div class="kv"><span class="k">12-02 09:12</span><span class="v">412　偏高</span></div>
+        <div class="kv"><span class="k">12-01 08:40</span><span class="v">260　优</span></div>
+        <div class="kv"><span class="k">11-30 19:05</span><span class="v">305　一般</span></div>
+        <div class="tiny" style="margin-top:8px;padding-top:14px;border-top:1px solid #ededed">
+          读数反映水中溶解性总固体，仅作趋势参考，<br>不作为饮用水安全判定。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A4 坐姿 -->
+  <div class="cell">
+    <div class="tag"><span>P4　坐姿记录</span><em>无人的轮次不出现</em></div>
+    <div class="phone" data-t="min">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">12月3日</span><span class="r">下次 15:00</span></div>
+        <div style="margin-top:20px">
+          <div class="lbl">今日抽查</div>
+          <div style="font-size:16px;margin-top:10px">查 7 次　坐直 5 次</div>
+        </div>
+        <div class="hr" style="margin:20px 0 0"></div>
+        <div class="kv"><span class="k">14:30</span><span class="v">坐直</span></div>
+        <div class="kv"><span class="k">14:00</span><span class="v" style="border-bottom:1px solid #111">含胸 58</span></div>
+        <div class="kv"><span class="k">13:30</span><span class="v">坐直</span></div>
+        <div class="kv"><span class="k">13:00</span><span class="v">坐直</span></div>
+        <div class="kv"><span class="k">12:30</span><span class="v" style="border-bottom:1px solid #111">含胸 54</span></div>
+        <div class="kv"><span class="k">11:30</span><span class="v">坐直</span></div>
+        <div class="kv"><span class="k">11:00</span><span class="v">坐直</span></div>
+        <div class="tiny" style="margin-top:8px;padding-top:14px">只列有人在场的抽查，无人轮次不显示</div>
+      </div>
+      <div class="tab">
+        <div class="tab-item">首页</div><div class="tab-item">喝水</div>
+        <div class="tab-item on">坐姿</div><div class="tab-item">提醒</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A5 提醒 -->
+  <div class="cell">
+    <div class="tag"><span>P5　提醒与语音</span><em>两个场景，同一套结构</em></div>
+    <div class="phone" data-t="min">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">提醒</span><span class="r">恢复默认</span></div>
+        <div class="seg" style="margin-top:14px"><b>喝水</b><span>坐姿</span></div>
+        <div class="kv" style="margin-top:8px"><span class="k">提醒</span><span class="sw"></span></div>
+        <div class="kv"><span class="k">连续没喝</span><span class="v">60 分钟</span></div>
+        <div class="kv"><span class="k">时段</span><span class="v s">未设置 · 自定义</span></div>
+        <div style="margin-top:22px" class="lbl">当前语音</div>
+        <div class="kv" style="border-bottom:none"><span class="k">毒舌女声</span><span class="v s">内置 · 选中</span></div>
+        <div class="hr"></div>
+        <div class="kv" style="padding:13px 0"><span class="k">冷淡男声</span><span class="v s">内置</span></div>
+        <div class="kv" style="padding:13px 0"><span class="k">录音 12-03 14:20</span><span class="v s">录音</span></div>
+        <div class="kv" style="padding:13px 0"><span class="k">你昨天让我温柔点</span><span class="v s">TTS</span></div>
+        <div class="btn ghost">+ 新建语音</div>
+        <div class="tiny" style="margin-top:8px;padding-top:12px">每场景最多 5 条</div>
+      </div>
+      <div class="tab">
+        <div class="tab-item">首页</div><div class="tab-item">喝水</div>
+        <div class="tab-item">坐姿</div><div class="tab-item on">提醒</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A6 语音编辑 -->
+  <div class="cell">
+    <div class="tag"><span>P6　语音编辑</span><em>四条来源，共用骨架</em></div>
+    <div class="phone" data-t="min">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹ 返回</span><span class="title">新建语音</span><span class="r">保存</span></div>
+        <div class="seg" style="margin-top:14px;gap:16px;font-size:13px">
+          <span>内置</span><b>文字转语音</b><span>录音</span><span>上传</span>
+        </div>
+        <div style="margin-top:20px;border:1px solid #e6e6e6;padding:14px;min-height:96px;font-size:14px;line-height:1.7">
+          你已经两小时没喝水了，<br>再这样下去我就把杯子锁了。
+        </div>
+        <div class="tiny" style="margin-top:8px;text-align:right">24 / 60</div>
+        <div class="kv" style="margin-top:4px"><span class="k">音色</span><span class="v">毒舌女声　›</span></div>
+        <div class="kv"><span class="k">名称</span><span class="v s">你已经两小时没喝水…</span></div>
+        <div class="btn ghost" style="margin-top:16px">试听</div>
+        <div class="btn solid">保存为当前语音</div>
+        <div class="tiny" style="margin-top:8px;padding-top:14px">试听播的就是设备将来会播的文件</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A7 设备 -->
+  <div class="cell">
+    <div class="tag"><span>P7　设备</span><em>含演示模式开关</em></div>
+    <div class="phone" data-t="min">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹ 返回</span><span class="title">设备</span><span class="r"></span></div>
+        <div class="kv" style="margin-top:10px"><span class="k">状态</span><span class="v">在线 · 3 秒前</span></div>
+        <div class="kv"><span class="k">当前重量</span><span class="v">412 g</span></div>
+        <div class="kv"><span class="k">静音</span><span class="sw off"></span></div>
+        <div style="padding:16px 0;border-bottom:1px solid #ededed">
+          <div class="row" style="display:flex;justify-content:space-between;font-size:14.5px">
+            <span>音量</span><span>60</span>
+          </div>
+          <div style="margin-top:12px;height:2px;background:#eee;position:relative">
+            <div style="position:absolute;left:0;top:0;height:2px;width:60%;background:#111"></div>
+            <div style="position:absolute;left:60%;top:-5px;width:12px;height:12px;border-radius:50%;background:#111"></div>
+          </div>
+        </div>
+        <div class="kv"><span class="k">空杯归零</span><span class="v s">›</span></div>
+        <div class="kv"><span class="k">砝码校准</span><span class="v s">误差 1.2 g</span></div>
+        <div class="kv"><span class="k">演示模式</span><span class="sw"></span></div>
+        <div class="kv"><span class="k">抽查周期</span><span class="v">1 分钟</span></div>
+        <div style="margin-top:8px;padding-top:24px;font-size:13px;color:#9c9c9c">解绑设备　·　清空本地数据</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A8 设置 -->
+  <div class="cell">
+    <div class="tag"><span>P8　设置</span><em>主题、目标、阈值</em></div>
+    <div class="phone" data-t="min">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹ 返回</span><span class="title">设置</span><span class="r"></span></div>
+        <div class="lbl" style="margin-top:22px">外观</div>
+        <div class="kv"><span class="k">主题</span><span class="v">互动版　›</span></div>
+        <div class="lbl" style="margin-top:24px">目标</div>
+        <div class="kv"><span class="k">每天喝几次</span><span class="v">8 次　›</span></div>
+        <div class="lbl" style="margin-top:24px">提醒</div>
+        <div class="kv"><span class="k">多久没喝要提醒</span><span class="v">60 分钟　›</span></div>
+        <div class="kv"><span class="k">连续几轮含胸</span><span class="v">2 轮　›</span></div>
+        <div class="kv"><span class="k">免打扰</span><span class="v s">未设置　›</span></div>
+        <div class="lbl" style="margin-top:24px">数据</div>
+        <div class="kv"><span class="k">水质分级</span><span class="v">300 / 500　›</span></div>
+        <div class="kv"><span class="k">本地保留</span><span class="v s">30 天</span></div>
+        <div class="tiny" style="margin-top:6px;padding-top:10px">保留天数固定，不开放修改</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ============================================================ -->
+<h2 class="sec">B　互动版 <span>有角色、有气泡、有状态色；同样的数据，更低的阅读成本</span></h2>
+<div class="grid">
+
+  <!-- B0 添加设备 -->
+  <div class="cell">
+    <div class="tag"><span>P0　添加设备</span><em>搜到 → 输密码 → 连</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹ 返回</span><span class="title">添加设备</span><span class="r">帮助</span></div>
+        <div style="display:flex;gap:8px;margin-top:14px"><div style="flex:1;text-align:center;padding:8px 0;border-radius:11px;background:#2f6bff;color:#fff;font-size:11.5px;font-weight:700">① 选设备</div><div style="flex:1;text-align:center;padding:8px 0;border-radius:11px;background:#e9eff9;color:#7d8899;font-size:11.5px">② 自动连接</div></div>
+        <div class="card" style="margin-top:16px;display:flex;align-items:center;gap:12px;border:2px solid #2f6bff">
+          <div style="width:44px;height:44px;border-radius:14px;background:#eaf0ff;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2f6bff" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="15.5" width="18" height="4.5" rx="1.6"/><path d="M9.5 15.5V6.5h5v9"/></svg></div>
+          <div style="flex:1">
+            <div style="font-size:14px;font-weight:700">托盘 demo-01</div>
+            <div style="font-size:11px;color:#7d8899;margin-top:3px">附近 · 还没连接</div>
+          </div>
+          <span class="chip good">信号强</span>
+        </div>
+        <div class="btn" style="margin-top:18px">连接设备</div>
+        <div class="lav" style="margin-top:16px;font-size:11.5px;line-height:1.8">demo 固件已写死 Wi-Fi，开机自动连；正式版再通过小程序下发网络。<br>只支持 2.4G Wi-Fi，5G 那一路连不上。</div>
+        <div style="margin-top:26px;text-align:center;font-size:11.5px;color:#9aa4b4">没搜到设备？<span style="color:#2f6bff;font-weight:700">让它重新配网</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- B1 首页 -->
+  <div class="cell">
+    <div class="tag"><span>P1　首页</span><em>角色 + 环形进度</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l" style="font-size:12px;color:#7d8899">下午好，王鱼</span><span class="r">⚙</span></div>
+        <div style="display:flex;gap:12px;align-items:flex-start;margin-top:10px">
+          <svg width="62" height="62" viewBox="0 0 120 120">
+            <ellipse cx="60" cy="104" rx="34" ry="6" fill="#dfe8f8"/>
+            <path d="M28 30 h64 l-7 64 a11 11 0 0 1 -11 10 h-28 a11 11 0 0 1 -11 -10 z" fill="#fff" stroke="#2f6bff" stroke-width="4"/>
+            <path d="M33 30 h54 l-1.5 14 h-51 z" fill="#2f6bff" opacity=".14"/>
+            <ellipse cx="48" cy="62" rx="4.6" ry="6.4" fill="#131a26"/>
+            <ellipse cx="72" cy="62" rx="4.6" ry="6.4" fill="#131a26"/>
+            <path d="M52 80 q8 6 16 0" fill="none" stroke="#131a26" stroke-width="3.4" stroke-linecap="round"/>
+          </svg>
+          <div class="lav" style="flex:1">两小时没碰杯子了，水都凉透了。<br>你要是不喝，我可就自己说了。</div>
+        </div>
+        <div class="card" style="margin-top:16px;display:flex;align-items:center;gap:14px">
+          <div class="ring">
+            <svg width="78" height="78">
+              <circle cx="39" cy="39" r="32" fill="none" stroke="#e9eff9" stroke-width="8"/>
+              <circle cx="39" cy="39" r="32" fill="none" stroke="#2f6bff" stroke-width="8"
+                      stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="100"/>
+            </svg>
+            <div class="num"><b>4</b><i>/ 8 次</i></div>
+          </div>
+          <div style="flex:1">
+            <div style="font-size:13px;color:#7d8899">今日喝水</div>
+            <div style="font-size:22px;font-weight:800;margin-top:3px">470 <span style="font-size:12px;font-weight:600;color:#7d8899">ml</span></div>
+            <div style="margin-top:8px"><span class="chip good">完成 50%</span></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px;display:flex;align-items:center;justify-content:space-between">
+          <div>
+            <div style="font-size:11.5px;color:#7d8899">最近一次坐姿</div>
+            <div style="font-size:20px;font-weight:800;margin-top:2px">92 <span style="font-size:11px;color:#7d8899">分</span></div>
+            <div style="font-size:11.5px;color:#7d8899;margin-top:4px">14:30 抽查</div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+            <span class="chip good">坐直</span>
+            <div class="bars"><i style="height:16px"></i><i style="height:22px" class="on"></i><i style="height:26px" class="on"></i><i class="bad" style="height:12px"></i><i style="height:24px" class="on"></i><i style="height:28px" class="on"></i></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;padding:13px 16px">
+          <div style="display:flex;align-items:center;gap:10px">
+            <div style="width:34px;height:34px;border-radius:12px;background:#e9f0ff;display:flex;align-items:center;justify-content:center;font-size:15px">💧</div>
+            <div><div style="font-size:13.5px;font-weight:700">水质 138 ppm</div>
+              <div style="font-size:11px;color:#7d8899;margin-top:2px">12-03 10:24</div></div>
+          </div>
+          <span class="chip good">优</span>
+        </div>
+        <div class="card" style="margin-top:12px;display:flex;align-items:center;gap:12px;padding:13px 16px">
+          <div style="width:36px;height:36px;border-radius:12px;background:#fff3e2;display:flex;align-items:center;justify-content:center;font-size:15px">🔔</div>
+          <div style="flex:1">
+            <div style="font-size:13px;font-weight:700">今天提醒过 2 次</div>
+            <div style="font-size:11px;color:#7d8899;margin-top:2px">上次 14:02 · 喝水</div>
+          </div>
+          <span class="chip warn">下次 15:00</span>
+        </div>
+        <div class="btn" style="margin-top:14px">测一次水质</div>
+        <div style="text-align:center;font-size:11px;color:#9aa4b4;margin-top:12px">托盘在线 · 音量 60 · 3 秒前同步</div>
+      </div>
+      <div class="tab">
+        <div class="tab-item on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>首页</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>喝水</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="6" r="3"/><path d="M6 21v-4a6 6 0 0 1 12 0v4"/></svg>坐姿</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/></svg>提醒</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- B2 喝水 -->
+  <div class="cell">
+    <div class="tag"><span>P2　喝水记录</span><em>7 日柱状 + 时间轴</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹</span><span class="title">12月3日</span><span class="r">›</span></div>
+        <div class="card" style="margin-top:14px">
+          <div class="row"><div style="font-size:12px;color:#7d8899">本周</div><span class="chip blue">较上周 +2 次</span></div>
+          <div style="display:flex;align-items:flex-end;justify-content:space-between;height:76px;margin-top:14px">
+            <div style="text-align:center"><div style="width:16px;height:38px;border-radius:6px;background:#dbe6fb"></div><div style="font-size:10px;color:#9aa4b4;margin-top:6px">一</div></div>
+            <div style="text-align:center"><div style="width:16px;height:52px;border-radius:6px;background:#dbe6fb"></div><div style="font-size:10px;color:#9aa4b4;margin-top:6px">二</div></div>
+            <div style="text-align:center"><div style="width:16px;height:34px;border-radius:6px;background:#dbe6fb"></div><div style="font-size:10px;color:#9aa4b4;margin-top:6px">三</div></div>
+            <div style="text-align:center"><div style="width:16px;height:64px;border-radius:6px;background:#2f6bff"></div><div style="font-size:10px;color:#2f6bff;font-weight:700;margin-top:6px">四</div></div>
+            <div style="text-align:center"><div style="width:16px;height:20px;border-radius:6px;background:#eef2f9"></div><div style="font-size:10px;color:#c3cbd8;margin-top:6px">五</div></div>
+            <div style="text-align:center"><div style="width:16px;height:20px;border-radius:6px;background:#eef2f9"></div><div style="font-size:10px;color:#c3cbd8;margin-top:6px">六</div></div>
+            <div style="text-align:center"><div style="width:16px;height:20px;border-radius:6px;background:#eef2f9"></div><div style="font-size:10px;color:#c3cbd8;margin-top:6px">日</div></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:12px">
+          <div class="card" style="flex:1;padding:13px 14px">
+            <div style="font-size:11.5px;color:#7d8899">次数</div>
+            <div style="font-size:26px;font-weight:800;margin-top:2px">4</div>
+          </div>
+          <div class="card" style="flex:1;padding:13px 14px">
+            <div style="font-size:11.5px;color:#7d8899">总量</div>
+            <div style="font-size:26px;font-weight:800;margin-top:2px">470<span style="font-size:11px;font-weight:600;color:#7d8899"> ml</span></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:6px 16px">
+          <div style="display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #f0f4fa">
+            <div style="width:8px;height:8px;border-radius:50%;background:#2f6bff;margin-top:6px"></div>
+            <div style="flex:1"><div style="font-size:13.5px;font-weight:700">14:32　喝了 120 ml</div></div>
+            <span class="chip good">计次</span>
+          </div>
+          <div style="display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #f0f4fa">
+            <div style="width:8px;height:8px;border-radius:50%;background:#2f6bff;margin-top:6px"></div>
+            <div style="flex:1"><div style="font-size:13.5px;font-weight:700">13:05　喝了 90 ml</div></div>
+            <span class="chip good">计次</span>
+          </div>
+          <div style="display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #f0f4fa">
+            <div style="width:8px;height:8px;border-radius:50%;background:#2f6bff;margin-top:6px"></div>
+            <div style="flex:1"><div style="font-size:13.5px;font-weight:700;color:#7d8899">12:20　没喝到</div></div>
+            <span class="chip gray">不计</span>
+          </div>
+          <div style="display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #f0f4fa">
+            <div style="width:8px;height:8px;border-radius:50%;background:#2f6bff;margin-top:6px"></div>
+            <div style="flex:1"><div style="font-size:13.5px;font-weight:700">11:40　加了水</div></div>
+            <span class="chip blue">不计</span>
+          </div>
+          <div style="display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #f0f4fa">
+            <div style="width:8px;height:8px;border-radius:50%;background:#2f6bff;margin-top:6px"></div>
+            <div style="flex:1"><div style="font-size:13.5px;font-weight:700">10:15　喝了 120 ml</div></div>
+            <span class="chip good">计次</span>
+          </div>
+          <div style="display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #f0f4fa">
+            <div style="width:8px;height:8px;border-radius:50%;background:#2f6bff;margin-top:6px"></div>
+            <div style="flex:1"><div style="font-size:13.5px;font-weight:700">08:52　喝了 140 ml</div></div>
+            <span class="chip good">计次</span>
+          </div>
+        </div>
+      </div>
+      <div class="tab">
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>首页</div>
+        <div class="tab-item on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>喝水</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="6" r="3"/><path d="M6 21v-4a6 6 0 0 1 12 0v4"/></svg>坐姿</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/></svg>提醒</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- B3 水质 -->
+  <div class="cell">
+    <div class="tag"><span>P3　水质记录</span><em>趋势优先于单点</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹ 返回</span><span class="title">水质</span><span class="r"></span></div>
+        <div class="card" style="margin-top:12px;text-align:center;padding-top:22px">
+          <div style="font-size:44px;font-weight:800;line-height:1">138<span style="font-size:13px;font-weight:600;color:#7d8899;margin-left:5px">ppm</span></div>
+          <div style="margin-top:10px"><span class="chip good">优</span></div>
+          <div style="font-size:11.5px;color:#7d8899;margin-top:10px">12-03 10:24　第 4 次测量</div>
+          <svg width="100%" height="66" viewBox="0 0 300 66" preserveAspectRatio="none" style="margin-top:14px">
+            <polyline points="10,44 85,20 160,30 235,14 290,26" fill="none" stroke="#2f6bff" stroke-width="2.5"
+                      stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="290" cy="26" r="4" fill="#2f6bff"/>
+          </svg>
+          <div class="btn" style="margin:6px 4px 0">测一次</div>
+        </div>
+        <div style="font-size:12px;color:#7d8899;margin:16px 0 8px 2px">最近记录</div>
+        <div class="card" style="padding:4px 16px">
+          <div class="row" style="padding:12px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13.5px;font-weight:700">12-03 10:24</div><div style="display:flex;align-items:center;gap:10px"><span style="font-size:13.5px;font-weight:700">138</span><span class="chip good">优</span></div></div>
+          <div class="row" style="padding:12px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13.5px;font-weight:700">12-02 09:12</div><div style="display:flex;align-items:center;gap:10px"><span style="font-size:13.5px;font-weight:700">412</span><span class="chip bad">偏高</span></div></div>
+          <div class="row" style="padding:12px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13.5px;font-weight:700">12-01 08:40</div><div style="display:flex;align-items:center;gap:10px"><span style="font-size:13.5px;font-weight:700">260</span><span class="chip good">优</span></div></div>
+          <div class="row" style="padding:12px 0"><div style="font-size:13.5px;font-weight:700">11-30 19:05</div><div style="display:flex;align-items:center;gap:10px"><span style="font-size:13.5px;font-weight:700">305</span><span class="chip warn">一般</span></div></div>
+        </div>
+        <div class="lav" style="margin-top:12px;font-size:11px;color:#7d8899">读数反映水中溶解性总固体，仅作趋势参考，不作为饮用水安全判定。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- B4 坐姿 -->
+  <div class="cell">
+    <div class="tag"><span>P4　坐姿记录</span><em>评分做成高度</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">12月3日</span><span class="r">下次 15:00</span></div>
+        <div class="card" style="margin-top:12px;display:flex;text-align:center;padding:16px 0">
+          <div style="flex:1;border-right:1px solid #f0f4fa"><div style="font-size:11.5px;color:#7d8899">抽查</div><div style="font-size:22px;font-weight:800;margin-top:3px">7</div></div>
+          <div style="flex:1;border-right:1px solid #f0f4fa"><div style="font-size:11.5px;color:#7d8899">坐直</div><div style="font-size:22px;font-weight:800;margin-top:3px">5</div></div>
+          <div style="flex:1"><div style="font-size:11.5px;color:#7d8899">平均分</div><div style="font-size:22px;font-weight:800;margin-top:3px">79</div></div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:14px 16px">
+          <div class="row" style="margin-bottom:10px"><div style="font-size:12px;color:#7d8899">最近 10 次</div><span class="chip warn">2 次含胸</span></div>
+          <div style="display:flex;gap:12px;padding:9px 0;border-bottom:1px solid #f0f4fa;align-items:center">
+            <div style="font-size:12.5px;font-weight:700;width:42px">14:30</div>
+            <div style="flex:1;font-size:12.5px;color:#131a26">坐直</div><span class="chip good">92</span>
+          </div>
+          <div style="display:flex;gap:12px;padding:9px 0;border-bottom:1px solid #f0f4fa;align-items:center">
+            <div style="font-size:12.5px;font-weight:700;width:42px">14:00</div>
+            <div style="flex:1;font-size:12.5px;color:#f04438;font-weight:700">含胸</div><span style="font-size:12px;color:#7d8899">📷</span><span class="chip bad">58</span>
+          </div>
+          <div style="display:flex;gap:12px;padding:9px 0;border-bottom:1px solid #f0f4fa;align-items:center">
+            <div style="font-size:12.5px;font-weight:700;width:42px">13:30</div>
+            <div style="flex:1;font-size:12.5px">坐直</div><span class="chip good">88</span>
+          </div>
+          <div style="display:flex;gap:12px;padding:9px 0;border-bottom:1px solid #f0f4fa;align-items:center">
+            <div style="font-size:12.5px;font-weight:700;width:42px">13:00</div>
+            <div style="flex:1;font-size:12.5px">坐直</div><span class="chip good">85</span>
+          </div>
+          <div style="display:flex;gap:12px;padding:9px 0;align-items:center">
+            <div style="font-size:12.5px;font-weight:700;width:42px">12:30</div>
+            <div style="flex:1;font-size:12.5px;color:#f04438;font-weight:700">含胸</div><span style="font-size:12px;color:#7d8899">📷</span><span class="chip bad">54</span>
+          </div>
+        </div>
+        <div class="lav" style="margin-top:12px">你现在这个姿势，像在跟屏幕道歉。</div>
+      </div>
+      <div class="tab">
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>首页</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>喝水</div>
+        <div class="tab-item on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="6" r="3"/><path d="M6 21v-4a6 6 0 0 1 12 0v4"/></svg>坐姿</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/></svg>提醒</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- B5 提醒 -->
+  <div class="cell">
+    <div class="tag"><span>P5　提醒与语音</span><em>当前语音带波形</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">提醒</span><span class="r">恢复默认</span></div>
+        <div style="display:flex;background:#e9eff9;border-radius:12px;padding:3px;margin-top:12px">
+          <div style="flex:1;text-align:center;padding:7px 0;font-size:13px;font-weight:700;background:#fff;border-radius:10px;box-shadow:0 2px 6px rgba(28,48,90,.08)">喝水</div>
+          <div style="flex:1;text-align:center;padding:7px 0;font-size:13px;color:#7d8899">坐姿</div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:6px 16px">
+          <div class="row" style="padding:11px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13.5px;font-weight:700">提醒</div><div style="width:46px;height:26px;border-radius:13px;background:#2f6bff;position:relative"><div style="position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;right:3px"></div></div></div>
+          <div class="row" style="padding:11px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13.5px">连续没喝</div><div style="font-size:13.5px;font-weight:700;color:#7d8899">60 分钟</div></div>
+          <div class="row" style="padding:11px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13.5px">时段</div><div style="font-size:13.5px;font-weight:700;color:#7d8899">未设置 · 自定义 ›</div></div>
+          <div class="row" style="padding:11px 0"><div style="font-size:13.5px">每日上限</div><div style="font-size:13.5px;font-weight:700;color:#7d8899">8 次</div></div>
+        </div>
+        <div style="font-size:12px;color:#7d8899;margin:16px 0 8px 2px">当前语音</div>
+        <div class="card" style="display:flex;align-items:center;gap:12px;border:2px solid #2f6bff">
+          <div style="width:38px;height:38px;border-radius:50%;background:#2f6bff;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px">▶</div>
+          <div style="flex:1">
+            <div style="font-size:13.5px;font-weight:700">毒舌女声</div>
+            <div class="wave" style="margin-top:5px">
+              <i style="height:8px"></i><i style="height:14px"></i><i style="height:20px"></i><i style="height:11px"></i>
+              <i style="height:18px"></i><i style="height:7px"></i><i style="height:15px"></i><i style="height:9px"></i>
+              <i style="height:17px"></i><i style="height:6px"></i><i style="height:13px"></i>
+            </div>
+          </div>
+          <span class="chip blue">内置</span>
+        </div>
+        <div class="card" style="margin-top:10px;padding:4px 16px">
+          <div class="row" style="padding:10px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13px">冷淡男声</div><span class="chip blue">内置</span></div>
+          <div class="row" style="padding:10px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13px">录音 12-03 14:20</div><span class="chip warn">录音</span></div>
+          <div class="row" style="padding:10px 0"><div style="font-size:13px">你昨天让我温柔点</div><span class="chip good">TTS</span></div>
+        </div>
+        <div class="btn soft" style="margin-top:12px">+ 新建语音</div>
+      </div>
+      <div class="tab">
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>首页</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>喝水</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="6" r="3"/><path d="M6 21v-4a6 6 0 0 1 12 0v4"/></svg>坐姿</div>
+        <div class="tab-item on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/></svg>提醒</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- B6 语音编辑 -->
+  <div class="cell">
+    <div class="tag"><span>P6　语音编辑</span><em>四宫格选来源</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹ 返回</span><span class="title">新建语音</span><span class="r" style="color:#2f6bff;font-weight:700">保存</span></div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px">
+          <div style="text-align:center;padding:12px 0;border-radius:14px;background:#fff;font-size:11.5px;color:#7d8899">内置<div style="font-size:18px;margin-bottom:4px">🔊</div></div>
+          <div style="text-align:center;padding:12px 0;border-radius:14px;background:#2f6bff;color:#fff;font-size:11.5px;font-weight:700">文字<div style="font-size:18px;margin-bottom:4px">✍</div></div>
+          <div style="text-align:center;padding:12px 0;border-radius:14px;background:#fff;font-size:11.5px;color:#7d8899">录音<div style="font-size:18px;margin-bottom:4px">🎙</div></div>
+          <div style="text-align:center;padding:12px 0;border-radius:14px;background:#fff;font-size:11.5px;color:#7d8899">上传<div style="font-size:18px;margin-bottom:4px">📁</div></div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:16px">
+          <div style="font-size:13px;line-height:1.85">你已经两小时没喝水了，再这样下去我就把杯子锁了。</div>
+          <div class="row" style="margin-top:10px"><span style="font-size:11px;color:#9aa4b4">24 / 60 字</span><span class="chip blue">毒舌女声</span></div>
+        </div>
+        <div class="card" style="margin-top:10px;display:flex;align-items:center;gap:12px">
+          <div style="width:36px;height:36px;border-radius:50%;background:#eaf0ff;display:flex;align-items:center;justify-content:center;color:#2f6bff">▶</div>
+          <div style="flex:1"><div style="font-size:13px;font-weight:700">试听</div><div style="font-size:11px;color:#7d8899;margin-top:2px">16 kHz · 单声道 · 8.2 s</div></div>
+        </div>
+        <div class="card" style="margin-top:10px;padding:6px 16px">
+          <div class="row" style="padding:10px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13px">音色</div><div style="font-size:13px;color:#7d8899">毒舌女声 ›</div></div>
+          <div class="row" style="padding:10px 0"><div style="font-size:13px">名称</div><div style="font-size:13px;color:#7d8899">你已经两小时没喝水…</div></div>
+        </div>
+        <div class="btn" style="margin-top:14px">保存为当前语音</div>
+        <div class="card" style="margin-top:12px;padding:13px 16px">
+          <div style="font-size:12.5px;font-weight:700">这句话什么时候会响</div>
+          <div style="font-size:11.5px;color:#7d8899;margin-top:5px;line-height:1.65">连续 60 分钟没喝水时播放，一天最多 8 次<br>免打扰时段内只记录，不播放</div>
+        </div>
+        <div style="font-size:11px;color:#9aa4b4;margin-top:10px;text-align:center">试听播的就是设备将来会播的文件</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- B7 设备 -->
+  <div class="cell">
+    <div class="tag"><span>P7　设备</span><em>校准与演示模式</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹ 返回</span><span class="title">设备</span><span class="r"></span></div>
+        <div class="card" style="margin-top:12px;display:flex;align-items:center;gap:12px;padding:14px 16px">
+          <div style="width:10px;height:10px;border-radius:50%;background:#12b76a"></div>
+          <div style="flex:1"><div style="font-size:13.5px;font-weight:700">在线</div><div style="font-size:11px;color:#7d8899;margin-top:2px">托盘 · demo-01 · 3 秒前心跳</div></div>
+          <span class="chip good">信号强</span>
+        </div>
+        <div class="card" style="margin-top:12px;padding:16px">
+          <div class="row"><div style="font-size:11.5px;color:#7d8899">台面重量</div><span class="chip blue">稳定</span></div>
+          <div style="font-size:38px;font-weight:800;margin-top:6px">412<span style="font-size:13px;font-weight:600;color:#7d8899;margin-left:4px">g</span></div>
+          <div style="height:6px;border-radius:3px;background:#eef2f9;margin-top:12px"><div style="width:41%;height:6px;border-radius:3px;background:#2f6bff"></div></div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:14px 16px">
+          <div class="row"><div style="font-size:13.5px;font-weight:700">音量</div><div style="font-size:13.5px;font-weight:700;color:#2f6bff">60</div></div>
+          <div style="margin-top:12px;height:6px;border-radius:3px;background:#eef2f9;position:relative">
+            <div style="position:absolute;left:0;top:0;height:6px;width:60%;background:#2f6bff;border-radius:3px"></div>
+            <div style="position:absolute;left:60%;top:-5px;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #2f6bff"></div>
+          </div>
+          <div class="row" style="margin-top:14px;padding-top:12px;border-top:1px solid #f0f4fa">
+            <div style="font-size:13.5px;font-weight:700">静音</div>
+            <div style="width:46px;height:26px;border-radius:13px;background:#e3e9f3;position:relative"><div style="position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;left:3px"></div></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:4px 16px">
+          <div class="row" style="padding:11px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13px">空杯归零</div><div style="font-size:12px;color:#7d8899">›</div></div>
+          <div class="row" style="padding:11px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13px">砝码校准</div><div style="font-size:12px;color:#12b76a;font-weight:700">误差 1.2 g</div></div>
+          <div class="row" style="padding:11px 0"><div style="font-size:13px">演示模式</div><span class="chip warn">1 分钟 / 轮</span></div>
+        </div>
+        <div style="text-align:center;font-size:12px;color:#c0261c;margin-top:14px">解绑设备</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- B8 设置 -->
+  <div class="cell">
+    <div class="tag"><span>P8　设置</span><em>改完立刻生效，不需要保存</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹ 返回</span><span class="title">设置</span><span class="r"></span></div>
+        <div class="card" style="margin-top:12px;padding:14px 16px">
+          <div style="font-size:13.5px;font-weight:700;margin-bottom:10px">外观</div>
+          <div style="display:flex;background:#e9eff9;border-radius:12px;padding:3px">
+            <div style="flex:1;text-align:center;padding:7px 0;font-size:12.5px;color:#7d8899">极简版</div>
+            <div style="flex:1;text-align:center;padding:7px 0;font-size:12.5px;font-weight:700;background:#fff;border-radius:10px;box-shadow:0 2px 6px rgba(28,48,90,.08)">互动版</div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;padding:14px 16px">
+          <div><div style="font-size:13.5px;font-weight:700">每天喝几次</div><div style="font-size:11px;color:#7d8899;margin-top:3px">达标判断用这个数</div></div>
+          <div style="display:flex;align-items:center;gap:12px">
+            <div style="width:30px;height:30px;border-radius:10px;background:#eef2f9;display:flex;align-items:center;justify-content:center;font-size:17px;color:#7d8899">−</div>
+            <div style="font-size:19px;font-weight:800">8</div>
+            <div style="width:30px;height:30px;border-radius:10px;background:#eaf0ff;display:flex;align-items:center;justify-content:center;font-size:17px;color:#2f6bff">+</div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:6px 16px">
+          <div class="row" style="padding:11px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13px">多久没喝要提醒</div><div style="font-size:13px;color:#7d8899">60 分钟 ›</div></div>
+          <div class="row" style="padding:11px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13px">连续几轮含胸要提醒</div><div style="font-size:13px;color:#7d8899">2 轮 ›</div></div>
+          <div class="row" style="padding:11px 0"><div style="font-size:13px">免打扰</div><div style="font-size:13px;color:#9aa4b4">未设置 ›</div></div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:6px 16px">
+          <div class="row" style="padding:11px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13px">水质分级</div><div style="font-size:13px;color:#7d8899">300 / 500 ›</div></div>
+          <div class="row" style="padding:11px 0"><div style="font-size:13px">本地保留</div><div style="font-size:13px;color:#9aa4b4">30 天</div></div>
+        </div>
+        <div style="text-align:center;font-size:11px;color:#9aa4b4;margin-top:14px">改完立刻生效，不用点保存</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+
+<!-- ============================================================ -->
+<h2 class="sec">C　状态稿 <span>正常态只有一张，出事时才是常态；这四屏是评审时必须过一遍的</span></h2>
+<div class="grid">
+
+  <!-- S1 空状态 -->
+  <div class="cell">
+    <div class="tag"><span>S1　首日空状态</span><em>今天还没开始</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l" style="font-size:12px;color:#7d8899">下午好，王鱼</span><span class="r">⚙</span></div>
+        <div style="display:flex;gap:12px;align-items:center;margin-top:14px">
+          <svg width="54" height="54" viewBox="0 0 120 120">
+            <ellipse cx="60" cy="104" rx="34" ry="6" fill="#dfe8f8"/>
+            <path d="M28 30 h64 l-7 64 a11 11 0 0 1 -11 10 h-28 a11 11 0 0 1 -11 -10 z" fill="#fff" stroke="#c3cbd8" stroke-width="4"/>
+            <ellipse cx="48" cy="62" rx="4.6" ry="4.6" fill="#c3cbd8"/>
+            <ellipse cx="72" cy="62" rx="4.6" ry="4.6" fill="#c3cbd8"/>
+            <path d="M52 80 h16" fill="none" stroke="#c3cbd8" stroke-width="3.4" stroke-linecap="round"/>
+          </svg>
+          <div class="lav" style="flex:1;background:#fff">今天我们还没认识。<br>放个杯子上来，我就开工。</div>
+        </div>
+        <div class="card" style="margin-top:16px;display:flex;align-items:center;gap:14px">
+          <div class="ring">
+            <svg width="78" height="78">
+              <circle cx="39" cy="39" r="32" fill="none" stroke="#e9eff9" stroke-width="8"/>
+            </svg>
+            <div class="num"><b>0</b><i>/ 8 次</i></div>
+          </div>
+          <div style="flex:1">
+            <div style="font-size:13px;color:#7d8899">今日喝水</div>
+            <div style="font-size:22px;font-weight:800;margin-top:3px">0 <span style="font-size:12px;font-weight:600;color:#7d8899">ml</span></div>
+            <div style="margin-top:8px"><span class="chip blue">还没开始</span></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:14px 16px">
+          <div class="row"><div style="font-size:13px;color:#7d8899">坐姿</div><span class="chip blue">15:00 第一次</span></div>
+          <div style="font-size:12.5px;margin-top:8px">今天还没查过。到点我自己看，你不用管。</div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:14px 16px">
+          <div class="row"><div style="font-size:13px;color:#7d8899">水质</div><span class="chip blue">未测</span></div>
+          <div style="font-size:12.5px;margin-top:8px">还没测过。把探头放进水里，点下面这个按钮。</div>
+        </div>
+        <div class="btn" style="margin-top:14px">测一次水质</div>
+      </div>
+      <div class="tab">
+        <div class="tab-item on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>首页</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>喝水</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="6" r="3"/><path d="M6 21v-4a6 6 0 0 1 12 0v4"/></svg>坐姿</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/></svg>提醒</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- S2 设备离线 -->
+  <div class="cell">
+    <div class="tag"><span>S2　设备离线</span><em>顶部黄条，能点的变灰</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div style="background:#fff3e2;color:#b25c00;font-size:11.5px;font-weight:700;padding:9px 16px;text-align:center">设备离线，显示的是最后一次数据</div>
+      <div class="scr">
+        <div class="nav"><span class="l" style="font-size:12px;color:#7d8899">下午好，王鱼</span><span class="r">⚙</span></div>
+        <div class="card" style="margin-top:12px;display:flex;align-items:center;gap:14px">
+          <div class="ring">
+            <svg width="78" height="78">
+              <circle cx="39" cy="39" r="32" fill="none" stroke="#e9eff9" stroke-width="8"/>
+              <circle cx="39" cy="39" r="32" fill="none" stroke="#c3cbd8" stroke-width="8"
+                      stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="100"/>
+            </svg>
+            <div class="num"><b style="color:#7d8899">4</b><i>/ 8 次</i></div>
+          </div>
+          <div style="flex:1">
+            <div style="font-size:13px;color:#7d8899">今日喝水</div>
+            <div style="font-size:22px;font-weight:800;margin-top:3px;color:#7d8899">470 <span style="font-size:12px;font-weight:600">ml</span></div>
+            <div style="margin-top:8px"><span class="chip warn">5 分钟前同步</span></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:14px 16px;opacity:.6">
+          <div class="row"><div style="font-size:13px;color:#7d8899">最近一次坐姿</div><span class="chip">92 分</span></div>
+          <div style="font-size:12px;color:#7d8899;margin-top:6px">14:30 抽查 · 之后再没连上</div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:14px 16px;opacity:.6">
+          <div class="row"><div style="font-size:13px;color:#7d8899">水质</div><span class="chip">138 ppm</span></div>
+          <div style="font-size:12px;color:#7d8899;margin-top:6px">12-03 10:24</div>
+        </div>
+        <div style="text-align:center;font-size:12px;color:#9aa4b4;margin-top:14px">拔掉电源再插一次，或者检查路由器</div>
+        <div class="btn" style="margin-top:16px;background:#e3e9f3;color:#9aa4b4;box-shadow:none">测一次水质</div>
+      </div>
+      <div class="tab">
+        <div class="tab-item on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>首页</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>喝水</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="6" r="3"/><path d="M6 21v-4a6 6 0 0 1 12 0v4"/></svg>坐姿</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/></svg>提醒</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- S3 演示模式 -->
+  <div class="cell">
+    <div class="tag"><span>S3　演示模式</span><em>顶部橙带，周期变短</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div style="background:#ff7a45;color:#fff;font-size:11.5px;font-weight:700;padding:9px 16px;text-align:center">演示模式 · 抽查 1 分钟 / 提醒 2 分钟</div>
+      <div class="scr">
+        <div class="nav"><span class="l" style="font-size:12px;color:#7d8899">下午好，王鱼</span><span class="r">⚙</span></div>
+        <div class="card" style="margin-top:12px;display:flex;align-items:center;gap:14px">
+          <div class="ring">
+            <svg width="78" height="78">
+              <circle cx="39" cy="39" r="32" fill="none" stroke="#e9eff9" stroke-width="8"/>
+              <circle cx="39" cy="39" r="32" fill="none" stroke="#2f6bff" stroke-width="8"
+                      stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="100"/>
+            </svg>
+            <div class="num"><b>4</b><i>/ 8 次</i></div>
+          </div>
+          <div style="flex:1">
+            <div style="font-size:13px;color:#7d8899">今日喝水</div>
+            <div style="font-size:22px;font-weight:800;margin-top:3px">470 <span style="font-size:12px;font-weight:600;color:#7d8899">ml</span></div>
+            <div style="margin-top:8px"><span class="chip good">完成 50%</span></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:14px 16px">
+          <div class="row"><div style="font-size:13px;color:#7d8899">最近一次坐姿</div><span class="chip warn">下次 15:01</span></div>
+          <div style="font-size:20px;font-weight:800;margin-top:6px">58 <span style="font-size:11px;color:#7d8899">含胸</span></div>
+          <div style="font-size:12px;color:#7d8899;margin-top:4px">14:58 抽查 · 连续 2 轮</div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:14px 16px">
+          <div class="row"><div style="font-size:13px;color:#7d8899">提醒</div><span class="chip warn">1 分钟后</span></div>
+          <div style="font-size:12.5px;margin-top:8px">今天第 3 次，上限 8 次</div>
+        </div>
+        <div class="btn soft" style="margin-top:14px">退出演示模式</div>
+      </div>
+      <div class="tab">
+        <div class="tab-item on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>首页</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>喝水</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="6" r="3"/><path d="M6 21v-4a6 6 0 0 1 12 0v4"/></svg>坐姿</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/></svg>提醒</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- S4 测量中 -->
+  <div class="cell">
+    <div class="tag"><span>S4　测量中</span><em>超时换「设备没有响应」</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹ 返回</span><span class="title">水质</span><span class="r"></span></div>
+        <div class="card" style="margin-top:12px;text-align:center;padding-top:24px">
+          <div style="font-size:26px;font-weight:800">测量中<span style="font-size:14px;color:#7d8899">…</span></div>
+          <div style="font-size:11.5px;color:#7d8899;margin-top:10px">探头别离开水，还有 12 秒</div>
+          <div style="height:6px;border-radius:3px;background:#eef2f9;margin:16px 20px 22px">
+            <div style="width:20%;height:6px;border-radius:3px;background:#2f6bff"></div>
+          </div>
+          <div class="btn" style="margin:0 4px;background:#e3e9f3;color:#9aa4b4;box-shadow:none">测量中，请稍等</div>
+        </div>
+        <div style="font-size:12px;color:#7d8899;margin:16px 0 8px 2px">最近记录</div>
+        <div class="card" style="padding:4px 16px">
+          <div class="row" style="padding:12px 0;border-bottom:1px solid #f0f4fa"><div style="font-size:13.5px;font-weight:700">12-03 10:24</div><div style="display:flex;align-items:center;gap:10px"><span style="font-size:13.5px;font-weight:700">138</span><span class="chip good">优</span></div></div>
+          <div class="row" style="padding:12px 0"><div style="font-size:13.5px;font-weight:700">12-02 09:12</div><div style="display:flex;align-items:center;gap:10px"><span style="font-size:13.5px;font-weight:700">412</span><span class="chip bad">偏高</span></div></div>
+        </div>
+        <div class="lav" style="margin-top:14px;font-size:11px;color:#7d8899">15 秒还没回值，这里换成「设备没有响应，靠近一点再试」。<br>探头没接或数值离谱，换成「读数无效」，不进列表。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- S5 配网失败 -->
+  <div class="cell">
+    <div class="tag"><span>S5　配网失败</span><em>密码错 / 超时，可重试</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div style="background:#feeceb;color:#c0261c;font-size:11.5px;font-weight:700;padding:9px 16px;text-align:center">连接失败：路由器不可用，或设备超时</div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹ 返回</span><span class="title">添加设备</span><span class="r">帮助</span></div>
+        <div class="card" style="margin-top:16px;display:flex;align-items:center;gap:12px;border:2px solid #f04438">
+          <div style="width:44px;height:44px;border-radius:14px;background:#feeceb;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f04438" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="15.5" width="18" height="4.5" rx="1.6"/><path d="M9.5 15.5V6.5h5v9"/></svg></div>
+          <div style="flex:1">
+            <div style="font-size:14px;font-weight:700">托盘 demo-01</div>
+            <div style="font-size:11px;color:#7d8899;margin-top:3px">附近 · 等待重新连接</div>
+          </div>
+          <span class="chip bad">未连上</span>
+        </div>
+        <div style="font-size:12px;color:#7d8899;margin:20px 0 8px 2px">家里 Wi-Fi</div>
+        <div class="card" style="padding:4px 16px">
+          <div class="row" style="padding:14px 0;border-bottom:1px solid #f0f4fa"><span style="font-size:13.5px">名称</span><span style="font-size:13.5px;font-weight:700">WangHome</span></div>
+          <div class="row" style="padding:14px 0"><span style="font-size:13.5px">密码</span><span style="font-size:14px;font-weight:700;letter-spacing:3px">••••••••</span></div>
+        </div>
+        <div class="lav" style="margin-top:16px;font-size:11.5px;line-height:1.8">demo 固件已写死网络；确认路由器没断电、没隔太远。<br>设备指示灯慢闪时才处于可配网状态。</div>
+        <div class="btn" style="margin-top:16px">重试连接</div>
+        <div class="btn soft" style="margin-top:10px">让设备重新进入配网</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- S6 语音审核失败 -->
+  <div class="cell">
+    <div class="tag"><span>S6　语音审核失败</span><em>输入保留，不丢文字</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹ 返回</span><span class="title">新建语音</span><span class="r" style="color:#9aa4b4">保存</span></div>
+        <div style="display:flex;background:#e9eff9;border-radius:12px;padding:3px;margin-top:12px">
+          <div style="flex:1;text-align:center;padding:7px 0;font-size:13px;color:#7d8899">内置</div>
+          <div style="flex:1;text-align:center;padding:7px 0;font-size:13px;font-weight:700;background:#fff;border-radius:10px;box-shadow:0 2px 6px rgba(28,48,90,.08)">文字</div>
+          <div style="flex:1;text-align:center;padding:7px 0;font-size:13px;color:#7d8899">录音</div>
+          <div style="flex:1;text-align:center;padding:7px 0;font-size:13px;color:#7d8899">上传</div>
+        </div>
+        <div class="card" style="margin-top:12px;padding:16px;border:1.5px solid #f04438">
+          <div style="font-size:13px;line-height:1.85">你已经两小时没喝水了，再这样下去我就把杯子锁了。</div>
+          <div class="row" style="margin-top:10px"><span style="font-size:11px;color:#9aa4b4">24 / 60 字</span><span class="chip blue">毒舌女声</span></div>
+        </div>
+        <div class="lav" style="margin-top:10px;background:#feeceb;color:#c0261c;font-size:12px">这句话没通过内容审核，请修改后再保存；已输入的文字不会清空。</div>
+        <div class="card" style="margin-top:12px;display:flex;align-items:center;gap:12px">
+          <div style="width:36px;height:36px;border-radius:50%;background:#eef2f9;display:flex;align-items:center;justify-content:center;color:#9aa4b4">▶</div>
+          <div style="flex:1"><div style="font-size:13px;color:#7d8899">试听</div><div style="font-size:11px;color:#9aa4b4;margin-top:2px">未通过审核，不能试听</div></div>
+        </div>
+        <div class="btn soft" style="margin-top:14px;background:#e3e9f3;color:#9aa4b4;box-shadow:none">保存为当前语音</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- S7 喝水空态 -->
+  <div class="cell">
+    <div class="tag"><span>S7　喝水空态</span><em>今天还没记录</em></div>
+    <div class="phone" data-t="vibe">
+      <div class="sb"><span>9:41</span><span>5G ▪</span></div>
+      <div class="scr">
+        <div class="nav"><span class="l">‹</span><span class="title">12月3日</span><span class="r">›</span></div>
+        <div class="card" style="margin-top:14px;display:flex;gap:10px">
+          <div class="card" style="flex:1;padding:13px 14px">
+            <div style="font-size:11.5px;color:#7d8899">次数</div>
+            <div style="font-size:26px;font-weight:800;margin-top:2px">0</div>
+          </div>
+          <div class="card" style="flex:1;padding:13px 14px">
+            <div style="font-size:11.5px;color:#7d8899">总量</div>
+            <div style="font-size:26px;font-weight:800;margin-top:2px">0<span style="font-size:11px;font-weight:600;color:#7d8899"> ml</span></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px;text-align:center;padding:34px 20px">
+          <div style="font-size:30px;opacity:.5">🥛</div>
+          <div style="font-size:13.5px;font-weight:700;margin-top:10px">今天还没喝水记录</div>
+          <div style="font-size:11.5px;color:#7d8899;margin-top:6px;line-height:1.7">拿起杯子喝完再放回，<br>这里会自动记上一次。</div>
+        </div>
+        <div class="lav" style="margin-top:12px">拿起又放回但没喝到，不会算次数。</div>
+      </div>
+      <div class="tab">
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>首页</div>
+        <div class="tab-item on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>喝水</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="6" r="3"/><path d="M6 21v-4a6 6 0 0 1 12 0v4"/></svg>坐姿</div>
+        <div class="tab-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/></svg>提醒</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div style="max-width:1560px;margin:44px 0 0;font-size:12px;color:#77828f;line-height:1.9">
+  <b style="color:#111">说明</b>　① 20 分钟内放回且减重达到阈值才算一次；重量几乎没变记「没喝到」，不计次也不计水量（P2 里 12:20 那条）。<br>
+  ② 坐姿「无人」轮次不进任何列表；一轮最多重试 6 次，仍无人就放弃本轮，等下一个周期。含胸轮次只存分数，不存图（隐私口径，见需求文档 Q6）。<br>
+  ③ 提醒时段不设默认，由用户自行设置；极简版禁止出现彩色，靠字重与下划线表达优先级，评审按此卡。<br>
+  <b style="color:#111">样例数据</b>　全稿统一：12 月 3 日，喝水 4 次 / 470 ml，另有 1 次没喝到不计次；坐姿抽查 7 次 / 坐直 5 次 / 平均 79，2 次含胸只存分数；水质 138 ppm 优。改一处就要改全部，别让文档和图对不上。
+</div>
+
+</body>
+</html>

@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>桌面健康助手 · 可操作原型（极简版 / 互动版）</title>
+<style>
+/* ============================================================
+   设计令牌：两套主题只靠 body[data-theme] 切换变量与少量组件形态。
+   组件用同一份 class，视觉差异由下面 token + [data-theme] 覆盖实现。
+   ============================================================ */
+*{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+html,body{ height:100%; }
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Segoe UI,sans-serif;
+  background:var(--app-bg); color:var(--fg);
+  display:flex; flex-direction:column; align-items:center; gap:18px;
+  padding:26px 18px 60px; min-height:100%;
+  transition:background .25s;
+}
+
+/* ---------- 主题变量 ---------- */
+body[data-theme="vibe"]{
+  --app-bg:#e9eef6; --scr-bg:#f4f7fc; --fg:#131a26; --sub:#7d8899; --line:#e7edf6;
+  --card:#ffffff; --card-shadow:0 6px 18px rgba(28,48,90,.07); --radius:18px;
+  --accent:#2f6bff; --accent-ink:#ffffff; --accent-soft:#eaf0ff; --orange:#ff7a45;
+  --good:#12b76a; --good-bg:#e7f8ef; --warn:#f79009; --warn-bg:#fff3e2;
+  --bad:#f04438; --bad-bg:#feeceb; --gray-bg:#f0f4fa;
+  --btn-h:50px; --btn-shadow:0 8px 20px rgba(47,107,255,.28);
+}
+body[data-theme="min"]{
+  --app-bg:#d9dee6; --scr-bg:#ffffff; --fg:#111111; --sub:#9a9a9a; --line:#ededed;
+  --card:#ffffff; --card-shadow:none; --radius:0;
+  --accent:#111111; --accent-ink:#ffffff; --accent-soft:#f3f3f3; --orange:#111111;
+  --good:#111111; --good-bg:#f3f3f3; --warn:#111111; --warn-bg:#f3f3f3;
+  --bad:#111111; --bad-bg:#f3f3f3; --gray-bg:#f3f3f3;
+  --btn-h:46px; --btn-shadow:none;
+}
+
+/* ---------- 顶部说明条 ---------- */
+.bar{ width:375px; max-width:100%; display:flex; flex-direction:column; gap:10px; }
+.bar h1{ font-size:18px; font-weight:800; letter-spacing:.2px; }
+.bar .cap{ font-size:12px; color:#5b6674; line-height:1.6; }
+.themeToggle{ display:inline-flex; align-self:flex-start; background:#fff; border-radius:999px; padding:4px;
+  box-shadow:0 4px 14px rgba(15,23,42,.1); }
+.themeToggle button{ border:0; background:transparent; padding:8px 18px; border-radius:999px;
+  font-size:13px; font-weight:700; color:#7d8899; cursor:pointer; }
+.themeToggle button.on{ background:#131a26; color:#fff; }
+.hint{ font-size:11.5px; color:#77828f; }
+.hint b{ color:#2f6bff; }
+
+/* ---------- 手机框 ---------- */
+.phone{ width:375px; height:812px; border-radius:42px; overflow:hidden; position:relative;
+  display:flex; flex-direction:column; border:9px solid #0f1522; background:var(--scr-bg);
+  box-shadow:0 22px 54px rgba(15,23,42,.22); }
+.sb{ height:42px; flex-shrink:0; display:flex; align-items:center; justify-content:space-between;
+  padding:0 24px; font-size:13px; font-weight:700; color:var(--fg); }
+.screen{ flex:1; overflow-y:auto; overflow-x:hidden; padding:0 18px 16px; background:var(--scr-bg); color:var(--fg); }
+.screen::-webkit-scrollbar{ width:0; }
+
+/* ---------- 通用件 ---------- */
+.nav{ display:flex; align-items:center; justify-content:space-between; height:42px; }
+.nav .back{ font-size:13.5px; color:var(--sub); cursor:pointer; min-width:56px; }
+.nav .title{ font-size:15.5px; font-weight:800; }
+.nav .act{ font-size:12.5px; color:var(--sub); text-align:right; min-width:56px; cursor:pointer; }
+.nav .act.a{ color:var(--accent); font-weight:700; }
+.divider{ height:1px; background:var(--line); }
+.sub{ color:var(--sub); }
+.tiny{ font-size:11.5px; line-height:1.6; color:var(--sub); }
+.bignum{ font-size:74px; font-weight:800; letter-spacing:-2px; line-height:1; }
+.mt8{margin-top:8px}.mt12{margin-top:12px}.mt16{margin-top:16px}.mt20{margin-top:20px}.mt26{margin-top:26px}
+
+/* 卡片：互动=圆角阴影；极简=无背景无线条（用列表行分隔） */
+.card{ background:var(--card); border-radius:var(--radius); box-shadow:var(--card-shadow); padding:16px; }
+body[data-theme="min"] .card{ border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding-left:0; padding-right:0; }
+body[data-theme="min"] .card.flat{ border:0; padding:0; }
+.row{ display:flex; align-items:center; justify-content:space-between; }
+
+/* 列表 */
+.list{ background:var(--card); border-radius:var(--radius); box-shadow:var(--card-shadow); padding:0 16px; }
+body[data-theme="min"] .list{ background:transparent; box-shadow:none; border-radius:0; padding:0; }
+.item{ display:flex; align-items:center; justify-content:space-between; padding:13px 0; font-size:13.5px;
+  border-bottom:1px solid var(--gray-bg); }
+body[data-theme="min"] .item{ border-bottom:1px solid var(--line); padding:20px 0; }
+.item:last-child{ border-bottom:0; }
+.item .k{ font-weight:600; }
+.item .v{ color:var(--sub); font-variant-numeric:tabular-nums; }
+.item .v.ink{ color:var(--fg); font-weight:700; }
+
+/* chip 胶囊 */
+.chip{ display:inline-flex; align-items:center; height:24px; padding:0 10px; border-radius:999px; font-size:11.5px; font-weight:700; }
+body[data-theme="min"] .chip{ border-radius:0; border:1px solid var(--line); background:#fff !important; color:var(--fg) !important; padding:0 8px; }
+.chip.good{ background:var(--good-bg); color:var(--good); }
+.chip.warn{ background:var(--warn-bg); color:var(--warn); }
+.chip.bad{ background:var(--bad-bg); color:var(--bad); }
+.chip.blue{ background:var(--accent-soft); color:var(--accent); }
+.chip.gray{ background:var(--gray-bg); color:var(--sub); }
+body[data-theme="vibe"] .chip.good{ color:#0b8f52; }
+body[data-theme="vibe"] .chip.warn{ color:#b25c00; }
+body[data-theme="vibe"] .chip.bad{ color:#c0261c; }
+
+/* 按钮 */
+.btn{ display:flex; align-items:center; justify-content:center; height:var(--btn-h); cursor:pointer;
+  border-radius:var(--radius); background:var(--accent); color:var(--accent-ink); font-size:15px; font-weight:700;
+  box-shadow:var(--btn-shadow); border:1px solid var(--accent); }
+body[data-theme="min"] .btn{ border-radius:0; }
+.btn.ghost{ background:transparent; color:var(--fg); border:1px solid var(--line); box-shadow:none; }
+body[data-theme="min"] .btn.solid{ background:#111; color:#fff; border-color:#111; }
+.btn.soft{ background:var(--accent-soft); color:var(--accent); border:0; box-shadow:none; }
+body[data-theme="min"] .btn.soft{ background:#f3f3f3; color:#111; }
+
+/* 分段控件 */
+.seg{ display:flex; background:var(--gray-bg); border-radius:12px; padding:3px; }
+.seg button{ flex:1; border:0; background:transparent; padding:8px 0; font-size:13px; color:var(--sub);
+  border-radius:9px; cursor:pointer; font-weight:600; }
+.seg button.on{ background:var(--card); color:var(--fg); font-weight:800; box-shadow:0 2px 6px rgba(28,48,90,.08); }
+body[data-theme="min"] .seg{ background:transparent; border-bottom:1px solid var(--line); border-radius:0; padding:0; gap:22px; justify-content:flex-start; }
+body[data-theme="min"] .seg button{ flex:0 0 auto; border-radius:0; }
+body[data-theme="min"] .seg button.on{ background:transparent; box-shadow:none; border-bottom:2px solid #111; color:#111; }
+
+/* 开关 */
+.sw{ width:46px; height:26px; border-radius:13px; background:var(--gray-bg); position:relative; flex-shrink:0; cursor:pointer; transition:.2s; }
+.sw::after{ content:""; position:absolute; width:20px; height:20px; border-radius:50%; background:#fff; top:3px; left:3px; transition:.2s; box-shadow:0 1px 3px rgba(0,0,0,.2); }
+.sw.on{ background:var(--accent); }
+.sw.on::after{ left:23px; }
+body[data-theme="min"] .sw{ border-radius:13px; background:#e2e2e2; }
+body[data-theme="min"] .sw.on{ background:#111; }
+
+/* 滑杆（音量） */
+.slider{ -webkit-appearance:none; appearance:none; width:100%; height:6px; border-radius:3px; background:var(--gray-bg); outline:none; }
+.slider::-webkit-slider-thumb{ -webkit-appearance:none; width:20px; height:20px; border-radius:50%; background:var(--accent); cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.2); }
+body[data-theme="min"] .slider{ height:2px; border-radius:0; background:#e6e6e6; }
+body[data-theme="min"] .slider::-webkit-slider-thumb{ border-radius:0; width:3px; height:18px; }
+
+/* 进度环 / 进度条 */
+.ring{ position:relative; width:74px; height:74px; flex-shrink:0; }
+.ring svg{ transform:rotate(-90deg); }
+.ring .num{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.ring .num b{ font-size:22px; font-weight:800; line-height:1; }
+.ring .num i{ font-style:normal; font-size:9.5px; color:var(--sub); margin-top:2px; }
+.pbar{ height:8px; border-radius:999px; background:var(--gray-bg); overflow:hidden; }
+.pbar > i{ display:block; height:100%; background:var(--accent); }
+body[data-theme="min"] .pbar{ height:2px; border-radius:0; }
+
+/* 吐槽气泡（仅互动） */
+.roast{ background:rgba(255,255,255,.78); border-radius:16px; border-top-left-radius:5px; padding:11px 13px;
+  font-size:12.5px; line-height:1.65; color:#2b3547; }
+body[data-theme="min"] .roast{ background:transparent; border:0; border-left:2px solid #111; border-radius:0;
+  padding:2px 0 2px 12px; color:var(--fg); }
+
+/* 迷你柱 / 波形 */
+.bars{ display:flex; align-items:flex-end; gap:5px; height:34px; }
+.bars i{ width:8px; border-radius:3px; background:var(--gray-bg); }
+.bars i.on{ background:var(--accent); } .bars i.bad{ background:var(--bad); }
+.wave{ display:flex; align-items:center; gap:2.5px; height:22px; }
+.wave i{ width:2.5px; border-radius:2px; background:var(--accent); opacity:.75; }
+.mascot{ flex-shrink:0; }
+body[data-theme="min"] .mascot{ display:none; }
+
+/* 底部 tab */
+.tab{ height:64px; flex-shrink:0; display:flex; align-items:flex-start; padding-top:9px;
+  background:var(--scr-bg); border-top:1px solid var(--line); }
+.tab button{ flex:1; border:0; background:transparent; cursor:pointer; text-align:center;
+  font-size:10.5px; color:var(--sub); display:flex; flex-direction:column; align-items:center; gap:3px; }
+.tab button svg{ width:21px; height:21px; }
+.tab button.on{ color:var(--accent); font-weight:800; }
+body[data-theme="min"] .tab button.on{ color:#111; }
+.tab[hidden]{ display:none; }
+
+/* toast */
+.toast{ position:absolute; left:50%; bottom:96px; transform:translateX(-50%) translateY(16px);
+  background:#131a26; color:#fff; font-size:12.5px; padding:10px 16px; border-radius:999px;
+  opacity:0; pointer-events:none; transition:.28s; max-width:80%; text-align:center; z-index:30; }
+.toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+/* 状态点 */
+.dot{ width:9px; height:9px; border-radius:50%; display:inline-block; }
+.pill{ display:inline-flex; align-items:center; gap:6px; }
+
+/* 首页 hero */
+.hero{ display:flex; gap:12px; align-items:flex-start; margin-top:12px; }
+.hero .lav{ flex:1; }
+</style>
+</head>
+<body data-theme="vibe">
+
+  <div class="bar">
+    <h1>桌面健康助手 · 可操作原型</h1>
+    <div class="themeToggle" id="themeToggle">
+      <button data-theme="vibe">互动版（默认）</button>
+      <button data-theme="min">极简版</button>
+    </div>
+    <div class="cap">同一份信息架构与数据，<b style="color:#2f6bff">点顶部切换两套视觉</b>。手机内可点：底部切换四个主页、卡片进入子页、开关/滑杆/测水质/做语音都能真操作。</div>
+  </div>
+
+  <div class="phone">
+    <div class="sb"><span id="sbTime">9:41</span><span>5G ▪</span></div>
+    <div class="screen" id="screen"></div>
+    <div class="tab" id="tab"></div>
+    <div class="toast" id="toast"></div>
+  </div>
+
+<script>
+/* ============================================================
+   状态：页面、主题、各模块 mock 数据与可交互开关
+   ============================================================ */
+const S = {
+  theme: 'vibe',
+  page: 'home',
+  hist: [],
+  drinkOn: true, postureOn: true,
+  muted: false, volume: 60, demo: false,
+  scene: 'drink',                 // 提醒页当前编辑的场景
+  voiceSrc: 'tts',                // 语音编辑页来源
+  voiceText: '你已经两小时没喝水了，再这样下去我就把杯子锁了。',
+  today: { date:'12月3日 周四', greet:'下午好', name:'王鱼',
+    drink:{ count:4, target:8, total:470, last:'14:32',
+      events:[
+        {t:'14:32', r:'喝了', ml:120}, {t:'13:05', r:'喝了', ml:90},
+        {t:'12:20', r:'没喝到'}, {t:'11:40', r:'加了水'},
+        {t:'10:15', r:'喝了', ml:120}, {t:'09:30', r:'离开', min:34},
+        {t:'08:52', r:'喝了', ml:140},
+      ]},
+    posture:{ checks:7, upright:5, avg:79, next:'15:00',
+      list:[
+        {t:'14:30', r:'坐直', s:92}, {t:'14:00', r:'含胸', s:58},
+        {t:'13:30', r:'坐直', s:88}, {t:'13:00', r:'坐直', s:85},
+        {t:'12:30', r:'含胸', s:54}, {t:'11:30', r:'坐直', s:90}, {t:'11:00', r:'坐直', s:86},
+      ]},
+    water:{ cur:138, curAt:'12-03 10:24', hi:500, lo:300,
+      list:[ {d:'12-03 10:24',v:138},{d:'12-02 09:12',v:412},{d:'12-01 08:40',v:260},{d:'11-30 19:05',v:305} ]},
+    remind:{ today:2, last:'14:02 · 喝水', next:'15:00',
+      active:[{s:'09:00',e:'21:00'}], dnd:'' },
+    voices:[
+      {n:'毒舌女声', src:'内置', on:true},
+      {n:'冷淡男声', src:'内置'},
+      {n:'录音 12-03 14:20', src:'录音'},
+      {n:'你昨天让我温柔点', src:'文字'},
+    ],
+    device:{ online:true, weight:412, last:'3 秒前' },
+  },
+};
+const PUSH = new Set(['water','voice','device','settings']);
+
+/* ---------- 水质分级（好/中/差，阈值 300/500，可调） ---------- */
+function grade(v){ return v < S.today.water.lo ? '好' : (v <= S.today.water.hi ? '中' : '差'); }
+function gcls(g){ return g==='好'?'good':(g==='中'?'warn':'bad'); }
+
+/* ---------- 导航 ---------- */
+function go(p){ if(p===S.page) return; S.hist.push(S.page); S.page=p; render(); document.getElementById('screen').scrollTop=0; }
+function back(){ S.page = S.hist.pop() || 'home'; render(); document.getElementById('screen').scrollTop=0; }
+
+/* ---------- toast ---------- */
+let _tt;
+function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.classList.add('show');
+  clearTimeout(_tt); _tt=setTimeout(()=>t.classList.remove('show'),1900); }
+
+/* ============================================================
+   图标
+   ============================================================ */
+const IC = {
+  home:'<path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  drink:'<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  posture:'<circle cx="12" cy="6" r="3"/><path d="M6 21v-4a6 6 0 0 1 12 0v4"/>',
+  remind:'<path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/>',
+};
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
+
+/* ---------- 底部 tab（主页显示，push 页隐藏） ---------- */
+function renderTab(){
+  const tab=document.getElementById('tab');
+  if(PUSH.has(S.page)){ tab.hidden=true; return; }
+  tab.hidden=false;
+  const map=[['home','首页'],['drink','喝水'],['posture','坐姿'],['remind','提醒']];
+  tab.innerHTML = map.map(([k,l])=>`<button data-nav="${k}" class="${S.page===k?'on':''}">${svg(k)}<span>${l}</span></button>`).join('');
+}
+
+/* ---------- 顶部导航（push 页带返回） ---------- */
+function nav({title, back:showBack=false, act, actA, onact}){
+  return `<div class="nav">
+    <div class="back">${showBack?'‹ 返回':''}</div>
+    <div class="title">${title}</div>
+    <div class="act ${actA?'a':''}" ${onact?`data-act="${onact}"`:''}>${act||''}</div>
+  </div>`;
+}
+
+/* ============================================================
+   页面渲染
+   ============================================================ */
+function mascot(size=62){
+  return `<svg class="mascot" width="${size}" height="${size}" viewBox="0 0 120 120">
+    <ellipse cx="60" cy="104" rx="34" ry="6" fill="#dfe8f8"/>
+    <path d="M28 30 h64 l-7 64 a11 11 0 0 1 -11 10 h-28 a11 11 0 0 1 -11 -10 z" fill="#fff" stroke="#2f6bff" stroke-width="4"/>
+    <path d="M33 30 h54 l-1.5 14 h-51 z" fill="#2f6bff" opacity=".14"/>
+    <ellipse cx="48" cy="62" rx="4.6" ry="6.4" fill="#131a26"/><ellipse cx="72" cy="62" rx="4.6" ry="6.4" fill="#131a26"/>
+    <path d="M52 80 q8 6 16 0" fill="none" stroke="#131a26" stroke-width="3.4" stroke-linecap="round"/></svg>`;
+}
+function ring(v,target){
+  const pct=Math.min(v/target,1), c=2*Math.PI*32;
+  return `<div class="ring"><svg width="74" height="74">
+    <circle cx="37" cy="37" r="32" fill="none" stroke="var(--gray-bg)" stroke-width="8"/>
+    <circle cx="37" cy="37" r="32" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"
+      stroke-dasharray="${c.toFixed(0)}" stroke-dashoffset="${(c*(1-pct)).toFixed(0)}"/></svg>
+    <div class="num"><b>${v}</b><i>/ ${target} 次</i></div></div>`;
+}
+function pbar(v,target){ const pct=Math.min(v/target,1)*100; return `<div class="pbar"><i style="width:${pct}%"></i></div>`; }
+
+const PAGES = {
+  /* ---------------- 首页 ---------------- */
+  home(){
+    const d=S.today.drink, po=S.today.posture, w=S.today.water;
+    const pct=Math.round(d.count/d.target*100);
+    const progress = S.theme==='vibe'
+      ? `<div class="card row mt16" style="gap:14px">${ring(d.count,d.target)}
+          <div style="flex:1"><div class="sub" style="font-size:12px">今日喝水</div>
+          <div style="font-size:22px;font-weight:800;margin-top:2px">${d.total} <span style="font-size:12px;font-weight:600" class="sub">ml</span></div>
+          <div class="mt8"><span class="chip good">完成 ${pct}%</span></div></div></div>`
+      : `<div class="mt26"><div class="row"><div class="bignum" style="font-size:70px">${d.count}</div><div class="sub" style="font-size:15px;font-weight:600;margin-bottom:9px">/ ${d.target} 次</div></div>
+          <div class="tiny mt8">${d.total} ml · 最近 ${d.last} · 完成 ${pct}%</div>
+          <div class="mt12">${pbar(d.count,d.target)}</div></div>`;
+    const hero = S.theme==='vibe'
+      ? `<div class="nav"><div class="back" style="font-size:12px;color:var(--sub)">${S.today.greet}，${S.today.name}</div>
+          <div class="act" data-nav="settings">⚙</div></div>
+          <div class="hero">${mascot()}<div class="roast">两小时没碰杯子了，水都凉透了。<br>你要是不喝，我可就自己说了。</div></div>`
+      : `<div class="nav"><div class="back" style="font-size:12px;color:var(--sub)">${S.today.date}</div>
+          <div class="act" data-nav="settings">设置 · 设备 ›</div></div>
+          <div class="lbl sub mt26" style="font-size:11px;letter-spacing:1.4px">今日喝水</div>`;
+    return `
+      ${hero}
+      ${progress}
+      <div class="${S.theme==='vibe'?'card':'list'} mt12" style="${S.theme==='min'?'padding:0':''}">
+        <div class="item" data-nav="posture"><span class="k">坐姿 · 最近抽查</span>
+          <span class="v ink">${po.list[0].s} 分 · ${po.list[0].r}　›</span></div>
+        <div class="item" data-nav="water"><span class="k">水质 · 最近读数</span>
+          <span class="v ink">${w.cur} ppm · ${grade(w.cur)}　›</span></div>
+        <div class="item" data-nav="remind"><span class="k">今天提醒</span>
+          <span class="v ink">${S.today.remind.today} 次 · 下次 ${S.today.remind.next}　›</span></div>
+      </div>
+      <div class="btn solid mt16" data-act="measure">测一次水质</div>
+      <div class="tiny mt12" style="text-align:center">${S.today.device.online?'托盘在线':'托盘离线'} · 音量 ${S.muted?'已静音':S.volume} · ${S.today.device.last}同步</div>`;
+  },
+
+  /* ---------------- 喝水 ---------------- */
+  drink(){
+    const d=S.today.drink;
+    const evs=d.events.map(e=>{
+      const ink = e.r==='喝了';
+      const chip = ink?`<span class="chip good">计次 ${e.ml}ml</span>`
+        : e.r==='加了水'?`<span class="chip blue">不计</span>`
+        : e.r==='离开'?`<span class="chip gray">离开${e.min}分</span>`
+        : `<span class="chip gray">不计</span>`;
+      const label = ink? `${e.r} ${e.ml}ml` : (e.r==='离开'? `${e.r}太久` : e.r);
+      return `<div class="item"><span class="k" style="${ink?'':'color:var(--sub)'}">${e.t}　${label}</span>${chip}</div>`;
+    }).join('');
+    const bar = S.theme==='vibe'?`<div class="card mt16"><div class="row"><span class="sub" style="font-size:12px">本周</span><span class="chip blue">较上周 +2 次</span></div>
+      <div class="row mt12" style="align-items:flex-end;justify-content:space-between;height:72px">
+      ${[['一',38,'#dbe6fb'],['二',52,'#dbe6fb'],['三',34,'#dbe6fb'],['四',64,'#2f6bff'],['五',18,'#eef2f9'],['六',18,'#eef2f9'],['日',18,'#eef2f9']]
+        .map(([d,h,c])=>`<div style="text-align:center"><div style="width:16px;height:${h}px;border-radius:6px;background:${c}"></div><div class="tiny" style="margin-top:6px">${d}</div></div>`).join('')}
+      </div></div>`:'';
+    return `
+      ${nav({title:S.today.date, act:'›'})}
+      <div class="row mt12" style="align-items:baseline;gap:8px">
+        <div style="font-size:32px;font-weight:800">${d.count}</div>
+        <div class="tiny">次 · ${d.total}ml · 目标 ${d.target} 次</div>
+      </div>
+      ${bar}
+      <div class="list mt16">${evs}</div>
+      <div class="tiny mt12">达标口径：完成度 = 今天「喝了」次数 ÷ ${d.target}。「没喝到 / 加水 / 离开」都不计次，所以端起来很多次、进度也可能不动。</div>`;
+  },
+
+  /* ---------------- 坐姿 ---------------- */
+  posture(){
+    const po=S.today.posture;
+    const rows=po.list.map(x=>`<div class="item">
+      <span class="k">${x.t}</span>
+      <span class="row" style="gap:10px"><span style="${x.r==='含胸'?'color:var(--bad);font-weight:700':''}">${x.r}</span><span class="chip ${x.r==='坐直'?'good':'bad'}">${x.s}</span></span>
+    </div>`).join('');
+    const roast = S.theme==='vibe'?`<div class="roast mt12">你现在这个姿势，像在跟屏幕道歉。</div>`:'';
+    return `
+      ${nav({title:S.today.date, act:'下次 '+po.next, onact:'checknow'})}
+      <div class="${S.theme==='vibe'?'card':'list'} mt12" style="${S.theme==='min'?'padding:0':''}">
+        <div class="item"><span class="k">今日抽查</span><span class="v ink">${po.checks} 次</span></div>
+        <div class="item"><span class="k">坐直</span><span class="v ink">${po.upright} 次</span></div>
+        <div class="item"><span class="k">平均分</span><span class="v ink">${po.avg}</span></div>
+      </div>
+      <div class="sub mt16" style="font-size:12px;margin-bottom:2px">最近 ${po.list.length} 次有效抽查</div>
+      <div class="list">${rows}</div>
+      ${roast}
+      <div class="tiny mt12">只列有人在场的抽查，无人轮次不显示。记录≠提醒：含胸会写进记录，但只有「连续两轮含胸」才出声。</div>`;
+  },
+
+  /* ---------------- 水质 ---------------- */
+  water(){
+    const w=S.today.water;
+    const rows=w.list.map((x,i)=>`<div class="item"><span class="k">${x.d}</span>
+      <span class="row" style="gap:10px"><span class="v ink">${x.v}</span><span class="chip ${gcls(grade(x.v))}">${grade(x.v)}</span></span></div>`).join('');
+    const spark=`<svg width="100%" height="58" viewBox="0 0 300 58" preserveAspectRatio="none" style="margin-top:12px">
+      <polyline points="10,40 85,18 160,28 235,12 290,22" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="290" cy="22" r="4" fill="var(--accent)"/></svg>`;
+    const hero = S.theme==='vibe'
+      ? `<div class="card mt12" style="text-align:center;padding-top:20px">
+          <div style="font-size:44px;font-weight:800">${w.cur}<span style="font-size:13px;font-weight:600" class="sub"> ppm</span></div>
+          <div class="mt8"><span class="chip ${gcls(grade(w.cur))}">${grade(w.cur)}</span></div>
+          <div class="tiny mt8">${w.curAt} · 第 ${w.list.length} 次测量</div>${spark}
+          <div class="btn solid" style="margin:14px 0 0" data-act="measure">测一次</div></div>`
+      : `<div class="mt16"><div class="bignum">${w.cur}<span class="unit">ppm</span></div>
+          <div class="tiny mt8">${grade(w.cur)} · ${w.curAt}</div>${spark}
+          <div class="btn solid" style="margin-top:16px" data-act="measure">测一次</div></div>`;
+    return `${nav({title:'水质', back:true})}
+      ${hero}
+      <div class="sub mt16" style="font-size:12px;margin-bottom:2px">最近记录</div>
+      <div class="list">${rows}</div>
+      <div class="tiny mt12">读数反映水中溶解性总固体（TDS），仅作趋势参考，不作为饮用水安全判定。分级：${w.lo} 以下好，${w.lo}–${w.hi} 中，${w.hi} 以上差。</div>`;
+  },
+
+  /* ---------------- 提醒与语音 ---------------- */
+  remind(){
+    const r=S.today.remind;
+    const isDrink=S.scene==='drink';
+    const on=isDrink?S.drinkOn:S.postureOn;
+    const segs=r.active.map(x=>`${x.s}–${x.e}`).join('、')||'未设置';
+    const cur=S.today.voices.find(v=>v.on);
+    const list=S.today.voices.map(v=>`<div class="item"><span class="k">${v.n}</span>
+      <span class="row" style="gap:10px"><span class="chip ${v.src==='内置'?'blue':(v.src==='录音'?'warn':'good')}">${v.src}</span>
+      ${v.on?'<span class="chip good">当前</span>':`<span class="sub" style="font-size:12px;cursor:pointer" data-act="usevoice" data-n="${v.n}">选用</span>`}</span></div>`).join('');
+    return `${nav({title:'提醒', act:'恢复默认', onact:'resetvoice'})}
+      <div class="seg mt12" style="margin-top:12px">
+        <button data-act="scene" data-scene="drink" class="${isDrink?'on':''}">喝水</button>
+        <button data-act="scene" data-scene="posture" class="${!isDrink?'on':''}">坐姿</button>
+      </div>
+      <div class="list mt12">
+        <div class="item"><span class="k"><b>${isDrink?'喝水':'坐姿'}提醒</b><div class="tiny" style="margin-top:2px">关掉=不再出声，记录照常</div></span>
+          <div class="sw ${on?'on':''}" data-act="sceneto"></div></div>
+        <div class="item"><span class="k">${isDrink?'连续没喝':'连续含胸'}</span><span class="v ink">${isDrink?'60 分钟':'2 轮'}</span></div>
+        <div class="item"><span class="k">生效时段</span><span class="v ink">${segs}　›</span></div>
+        <div class="item"><span class="k">免打扰</span><span class="v">${r.dnd||'未设置'}　›</span></div>
+        <div class="item"><span class="k">每日上限</span><span class="v ink">${isDrink?'8':'10'} 次</span></div>
+      </div>
+      <div class="sub mt16" style="font-size:12px;margin-bottom:2px">当前语音 · ${cur?cur.n:'—'}</div>
+      ${S.theme==='vibe'
+        ? `<div class="card row" style="gap:12px;border:2px solid var(--accent)">
+            <div style="width:38px;height:38px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer" data-act="preview">▶</div>
+            <div style="flex:1"><div style="font-size:13.5px;font-weight:700">${cur?cur.n:''}</div>
+              <div class="wave mt8"><i style="height:8px"></i><i style="height:14px"></i><i style="height:20px"></i><i style="height:11px"></i><i style="height:18px"></i><i style="height:7px"></i><i style="height:15px"></i><i style="height:9px"></i><i style="height:17px"></i></div></div>
+            <span class="chip blue">${cur?cur.src:''}</span></div>`
+        : `<div class="card flat"><div class="item" style="border:0;padding-top:0"><span class="k">${cur?cur.n:''}</span><span class="sub" style="font-size:12px;cursor:pointer" data-act="preview">▶ 试听</span></div></div>`}
+      <div class="list mt12" style="margin-top:12px">${list}</div>
+      <div class="btn soft mt12" data-nav="voice">+ 新建语音</div>
+      <div class="tiny mt12">每个场景最多 5 条。「恢复默认」只切回内置第一条，不删你自制的语音。</div>`;
+  },
+
+  /* ---------------- 语音编辑 ---------------- */
+  voice(){
+    const src=[['built','内置','🔊'],['tts','文字','✍'],['rec','录音','🎙'],['up','上传','📁']];
+    const cards=src.map(([k,l,e])=>`<button data-act="vsrc" data-v="${k}" class="${S.voiceSrc===k?'on':''}" style="text-align:center;padding:11px 0;border-radius:14px;border:0;cursor:pointer;font-size:11.5px;
+      background:${S.voiceSrc===k?'var(--accent)':'var(--card)'};color:${S.voiceSrc===k?'var(--accent-ink)':'var(--sub)'};box-shadow:${S.theme==='vibe'?'var(--card-shadow)':'none'}">
+      <div style="font-size:18px;margin-bottom:3px">${e}</div>${l}</button>`).join('');
+    let body='';
+    if(S.voiceSrc==='built'){ body=`<div class="list mt12">${S.today.voices.filter(v=>v.src==='内置').map(v=>`<div class="item"><span class="k">${v.n}</span><span class="chip blue">内置</span></div>`).join('')}</div>`; }
+    else if(S.voiceSrc==='tts'){ body=`<div class="card mt12"><textarea id="vta" data-in="text" rows="3" style="width:100%;border:0;outline:none;font:inherit;font-size:14px;line-height:1.7;color:var(--fg);background:transparent;resize:none">${S.voiceText}</textarea>
+        <div class="row mt8"><span class="tiny" id="charCount">${S.voiceText.length} / 60 字</span><span class="chip blue">毒舌女声 ›</span></div></div>`; }
+    else if(S.voiceSrc==='rec'){ body=`<div class="card mt12" style="text-align:center;padding:26px"><div style="font-size:34px">🎙</div><div class="mt8" style="font-weight:700">按住说话</div><div class="tiny mt8">十几秒内，松手自动转成设备能播的格式</div><div class="btn soft mt16" data-act="fakevoice">录一段示例</div></div>`; }
+    else { body=`<div class="card mt12" style="text-align:center;padding:26px"><div style="font-size:34px">📁</div><div class="mt8" style="font-weight:700">从手机选一个音频</div><div class="tiny mt8">常见格式、有体积与时长上限；上传后统一转码再用</div><div class="btn soft mt16" data-act="fakevoice">选一个示例</div></div>`; }
+    return `${nav({title:'新建语音', back:true, act:'保存', actA:true, onact:'savevoice'})}
+      <div class="row mt12" style="gap:8px;justify-content:space-between">${cards}</div>
+      ${body}
+      <div class="card mt12 row" style="gap:12px">
+        <div style="width:36px;height:36px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;cursor:pointer" data-act="preview">▶</div>
+        <div style="flex:1"><div style="font-size:13px;font-weight:700">试听</div><div class="tiny mt8">16 kHz · 单声道 · 8.2s · 播的就是设备将来会播的文件</div></div></div>
+      <div class="card mt12"><div style="font-size:12.5px;font-weight:700">这句话什么时候响</div>
+        <div class="tiny mt8">${S.scene==='drink'?'连续 60 分钟没喝水时播放':'连续两轮含胸时播放'}，每日最多 ${S.scene==='drink'?'8':'10'} 次；静音或不在生效时段内只记录不播放。</div></div>
+      <div class="tiny mt12" style="text-align:center">任一环节失败都不会清空你已输入的内容。</div>`;
+  },
+
+  /* ---------------- 设备 ---------------- */
+  device(){
+    return `${nav({title:'设备', back:true})}
+      <div class="${S.theme==='vibe'?'card':'list'} mt12" style="${S.theme==='min'?'padding:0':''}">
+        <div class="item"><span class="k"><span class="pill"><span class="dot" style="background:${S.today.device.online?'var(--good)':'var(--bad)'}"></span>${S.today.device.online?'在线':'离线'}</span></span><span class="v">demo-01 · ${S.today.device.last}心跳</span></div>
+        <div class="item"><span class="k">台面重量</span><span class="v ink">${S.today.device.weight} g</span></div>
+      </div>
+      <div class="card mt12">
+        <div class="row"><span style="font-size:13.5px;font-weight:700">音量</span><span style="font-size:13.5px;font-weight:800;color:var(--accent)" id="volLabel">${S.muted?'静音':S.volume}</span></div>
+        <input class="slider mt12" type="range" min="0" max="100" value="${S.volume}" data-in="vol" ${S.muted?'disabled':''}>
+        <div class="item mt12" style="border:0;padding:12px 0 0"><span class="k">一键静音</span><div class="sw ${S.muted?'on':''}" data-act="mute"></div></div>
+      </div>
+      <div class="list mt12">
+        <div class="item"><span class="k">空杯归零</span><span class="v ink">›</span></div>
+        <div class="item"><span class="k">砝码校准</span><span class="v">误差 1.2 g ›</span></div>
+        <div class="item"><span class="k">演示模式<div class="tiny">压缩时间便于验收演示</div></span><div class="sw ${S.demo?'on':''}" data-act="demo"></div></div>
+        <div class="item"><span class="k">抽查周期</span><span class="v ink">${S.demo?'1 分钟':'30 分钟'}</span></div>
+      </div>
+      <div class="tiny mt16" style="color:var(--bad);text-align:center;cursor:pointer" data-act="unbind">解绑设备 · 清空本地数据</div>`;
+  },
+
+  /* ---------------- 设置 ---------------- */
+  settings(){
+    const r=S.today.remind;
+    const segs=r.active.map(x=>`${x.s}–${x.e}`).join('、')||'未设置';
+    const row=(k,v,ink)=>`<div class="item"><span class="k">${k}</span><span class="v ${ink?'ink':''}">${v}　›</span></div>`;
+    return `${nav({title:'设置', back:true})}
+      <div class="sub mt12" style="font-size:12px;margin-bottom:2px">外观</div>
+      <div class="list">
+        <div class="item" data-act="theme"><span class="k">主题</span><span class="v ink">${S.theme==='vibe'?'互动版 · 点切极简':'极简版 · 点切互动'}　›</span></div>
+      </div>
+      <div class="sub mt16" style="font-size:12px;margin-bottom:2px">目标与提醒</div>
+      <div class="list">
+        ${row('每天喝几次（目标）',S.today.drink.target+' 次',1)}
+        ${row('多久没喝提醒',S.today.drink?'60 分钟':'',1)}
+        ${row('连续几轮含胸提醒','2 轮',1)}
+        ${row('喝水 / 坐姿场景开关',(S.drinkOn?'喝水开':'喝水关')+' · '+(S.postureOn?'坐姿开':'坐姿关'),1)}
+        ${row('生效时段（喝水）',segs,1)}
+        ${row('免打扰',r.dnd||'未设置')}
+      </div>
+      <div class="sub mt16" style="font-size:12px;margin-bottom:2px">数据</div>
+      <div class="list">
+        ${row('水质分级阈值',S.today.water.lo+' / '+S.today.water.hi,1)}
+        ${row('本地保留','30 天')}
+      </div>
+      ${rowCard()}
+      <div class="tiny mt16">改完即生效、没有保存按钮；改目标当天按新值算、历史不回溯。</div>`;
+    function rowCard(){return '';}
+  },
+};
+
+/* ============================================================
+   交互
+   ============================================================ */
+function act(name, el){
+  switch(name){
+    case 'measure': measureWater(); break;
+    case 'checknow': checkPosture(); break;
+    case 'sceneto': toggleScene(); break;
+    case 'scene': S.scene=el.dataset.scene; render(); break;
+    case 'mute': S.muted=!S.muted; toast(S.muted?'已静音，提醒不会出声':'已取消静音'); render(); break;
+    case 'demo': S.demo=!S.demo; toast(S.demo?'演示模式开：抽查压到 1 分钟':'演示模式关'); render(); break;
+    case 'vsrc': S.voiceSrc=el.dataset.v; render(); break;
+    case 'preview': toast('试听：这就是设备会播的声音'); break;
+    case 'usevoice': useVoice(el.dataset.n); break;
+    case 'resetvoice': resetVoice(); break;
+    case 'savevoice': saveVoice(); break;
+    case 'fakevoice': S.voiceSrc='tts'; S.voiceText='示例：该喝水啦，别硬扛。'; render(); toast('已生成一段示例语音'); break;
+    case 'unbind': toast('Demo：暂不解绑'); break;
+    case 'theme': S.theme = S.theme==='vibe'?'min':'vibe'; render(); break;
+  }
+}
+function toggleScene(){
+  if(S.scene==='drink'){ S.drinkOn=!S.drinkOn; toast(S.drinkOn?'喝水提醒已开':'喝水提醒已关，记录继续'); }
+  else { S.postureOn=!S.postureOn; toast(S.postureOn?'坐姿提醒已开':'坐姿提醒已关，记录继续'); }
+  render();
+}
+function measureWater(){
+  if(!S.today.device.online){ toast('设备离线，测不了'); return; }
+  const v=Math.floor(120+Math.random()*430);
+  const now=new Date(); const d='12-03 '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  S.today.water.cur=v; S.today.water.curAt=d; S.today.water.list.unshift({d,v});
+  S.today.water.list=S.today.water.list.slice(0,6);
+  const g=grade(v); toast(`测得 ${v} ppm · ${g}${g==='差'?'　这水……你悠着点':''}`); render();
+}
+function checkPosture(){
+  const roll=Math.random(); let r,s;
+  if(roll<0.12){ toast('这一轮没人，10 分钟后再看'); return; }   // 无人：不记录
+  else if(roll<0.5){ r='含胸'; s=Math.floor(50+Math.random()*14); }
+  else { r='坐直'; s=Math.floor(82+Math.random()*14); }
+  const now=new Date(); const t=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  S.today.posture.list.unshift({t,r,s}); S.today.posture.list=S.today.posture.list.slice(0,10);
+  S.today.posture.checks++; if(r==='坐直')S.today.posture.upright++;
+  S.today.posture.avg=Math.round(S.today.posture.list.reduce((a,b)=>a+b.s,0)/S.today.posture.list.length);
+  toast(`抽查：${r} ${s} 分`); render();
+}
+function useVoice(n){ S.today.voices.forEach(v=>v.on=(v.n===n)); toast('已设为当前语音'); render(); }
+function resetVoice(){ S.today.voices.forEach((v,i)=>v.on=(i===0)); toast('已恢复默认语音（未删除自制）'); render(); }
+function saveVoice(){
+  if(S.today.voices.length>=5){ toast('每个场景最多 5 条'); return; }
+  const nm = S.voiceSrc==='built'?'新内置语音':(S.voiceSrc==='rec'?'我的录音':(S.voiceSrc==='up'?'我上传的':'（'+S.voiceText.slice(0,8)+'…）'));
+  const srcLabel={built:'内置',tts:'文字',rec:'录音',up:'上传'}[S.voiceSrc];
+  S.today.voices.forEach(v=>v.on=false);
+  S.today.voices.unshift({n:nm, src:srcLabel, on:true});
+  toast('已保存并设为当前语音'); S.page='remind'; S.hist=['home']; render();
+}
+function onInput(name, el){
+  // 连续输入类操作只就地更新，绝不整页重渲染（否则输入框失焦 / 滑杆拖不动）
+  if(name==='text'){
+    let v=el.value; if(v.length>60){ v=v.slice(0,60); el.value=v; }
+    S.voiceText=v; const c=document.getElementById('charCount'); if(c) c.textContent=v.length+' / 60 字';
+  } else if(name==='vol'){
+    S.volume=+el.value; const l=document.getElementById('volLabel'); if(l) l.textContent=S.muted?'静音':S.volume;
+  }
+}
+
+/* ============================================================
+   渲染主流程
+   ============================================================ */
+function render(){
+  document.body.dataset.theme=S.theme;
+  document.querySelectorAll('#themeToggle button').forEach(b=>b.classList.toggle('on',b.dataset.theme===S.theme));
+  document.getElementById('screen').innerHTML = PAGES[S.page]();
+  renderTab();
+  // 重新绑定后聚焦文本框（若在编辑文字）
+  if(S.page==='voice' && S.voiceSrc==='tts'){
+    const ta=document.querySelector('textarea[data-in="text"]');
+    if(ta && document.activeElement!==ta){ /* 不强制抢焦点 */ }
+  }
+}
+
+/* ---------- 事件委托 ---------- */
+document.addEventListener('click', e=>{
+  const nav=e.target.closest('[data-nav]'); if(nav){ go(nav.dataset.nav); return; }
+  const bt=e.target.closest('.nav .back'); if(bt && PUSH.has(S.page) && S.hist.length){ back(); return; }
+  const a=e.target.closest('[data-act]'); if(a){ act(a.dataset.act, a); return; }
+  const tb=e.target.closest('#themeToggle button'); if(tb){ S.theme=tb.dataset.theme; render(); return; }
+});
+document.addEventListener('input', e=>{
+  const el=e.target.closest('[data-in]'); if(el){ onInput(el.dataset.in, el); }
+});
+
+/* 演示：让状态栏时钟随时间 */
+setInterval(()=>{ const d=new Date(); document.getElementById('sbTime').textContent=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0'); },30000);
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+import 'package:flutter/foundation.dart';
+
+enum PostureResult {
+  upright,
+  slouch;
+
+  String get label => this == PostureResult.upright ? '坐直' : '含胸';
+}
+
+@immutable
+class PostureRecord {
+  const PostureRecord({
+    required this.time,
+    required this.result,
+    required this.score,
+    required this.confidence,
+  });
+
+  final DateTime time;
+  final PostureResult result;
+  final int score;
+  final double confidence;
+
+  bool get isReliable => confidence >= 0.6;
+
+  bool get countsForUpright => isReliable && result == PostureResult.upright;
+
+  String get timeLabel =>
+      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+
+  PostureRecord copyWith({
+    DateTime? time,
+    PostureResult? result,
+    int? score,
+    double? confidence,
+  }) {
+    return PostureRecord(
+      time: time ?? this.time,
+      result: result ?? this.result,
+      score: score ?? this.score,
+      confidence: confidence ?? this.confidence,
+    );
+  }
+}
+
+@immutable
+class PostureDay {
+  const PostureDay({required this.date, required this.records});
+
+  final DateTime date;
+  final List<PostureRecord> records;
+
+  factory PostureDay.empty(DateTime date) =>
+      PostureDay(date: date, records: const []);
+
+  int get checks => records.length;
+
+  int get uprightCount =>
+      records.where((record) => record.countsForUpright).length;
+
+  int get avgScore {
+    if (records.isEmpty) return 0;
+    final total = records.fold<int>(0, (sum, record) => sum + record.score);
+    return (total / records.length).round();
+  }
+
+  List<PostureRecord> recent([int limit = 10]) {
+    final list = [...records]..sort((a, b) => b.time.compareTo(a.time));
+    return list.take(limit).toList();
+  }
+
+  PostureDay addRecord(PostureRecord record) {
+    final list = [...records, record]..sort((a, b) => b.time.compareTo(a.time));
+    return PostureDay(date: date, records: list.take(10).toList());
+  }
+
+  PostureDay copyWith({DateTime? date, List<PostureRecord>? records}) {
+    return PostureDay(
+      date: date ?? this.date,
+      records: records ?? this.records,
+    );
+  }
+}

@@ -1,0 +1,21 @@
+### Footprint positions - created on 2026-12-03T09:13:29 ###
+### Printed by KiCad version 10.0.8
+## Unit = inches, Angle = deg.
+## Side : All
+# Ref     Val                  Package                                PosX       PosY       Rot  Side
+C1        100nF                C0603                                4.1339    -3.0709    0.0000  top
+C2        10uF                 C0603                                4.5669    -3.0709   90.0000  top
+J1        USB-C_5V/2A          USB-C-SMD_TYPE-C-16PIN-2MD-073       3.9370    -2.8441    0.0000  top
+J2        应变片×4                HDR-TH_4P-P2.54-V-M                  3.0709    -4.5669    0.0000  top
+J3        麦克风                  HDR-TH_4P-P2.54-V-M                  4.8031    -4.5669    0.0000  top
+J4        OLED_I2C             HDR-TH_4P-P2.54-V-M                  4.8819    -3.5433   90.0000  top
+J5        摄像头(Pro)             HDR-TH_6P-P2.54-V-M                  3.0113    -3.7595   90.0000  top
+LS1       4Ω_3W                HDR-TH_4P-P2.54-V-M                  4.5477    -4.8913    0.0000  top
+R1        10k                  R0603                                4.7244    -4.0945    0.0000  top
+SW1       配网/闭嘴键               HDR-TH_4P-P2.54-V-M                  5.0264    -4.2483   90.0000  top
+U1        ME6211-3.3           SOT-23-5                             4.3307    -3.2283    0.0000  top
+U2        5W_TX_模块             HDR-TH_4P-P2.54-V-M                  3.4646    -4.9213    0.0000  top
+U3        HX711                SOP-16_L10.0-W3.9-P1.27-LS6.0-BL     3.2384    -3.4513   90.0000  top
+U4        ESP32-S3-WROOM-1-N8  WIFIM-SMD_ESP32-S3-WROOM-1-N8        3.9370    -3.9370    0.0000  top
+U5        MAX98357A            TQFN-16_L3.0-W3.0-P0.50-BL-EP1.5     4.4882    -4.3307    0.0000  top
+## End

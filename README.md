@@ -1,0 +1,198 @@
+# 喝一杯水 · 桌面健康助手
+
+> 以水杯为入口的桌面健康助手：自动记录喝水、坐姿抽查、水质筛查，并用一句有性格的话提醒你。
+> 本仓库是 **Flutter App**，由 Obsidian 项目「智能饮水瓶 / 桌面健康助手」的 PRD、HTML 原型与硬件材料实现而来。
+
+当前版本是 **可运行的 UI 原型**：
+- P0 配网 + P1–P8 八个业务页
+- S1–S7 状态稿（首日空态、离线、演示模式、测量中/超时、配网失败、语音审核失败、喝水空态）
+- 互动版 / 极简版两套视觉，一键切换
+- Mock 数据跑通全部页面；真实服务器 API 与设备链路留好接口，等待端口与契约
+
+## 截图
+
+| 互动版首页 | 极简版首页 |
+| --- | --- |
+| ![互动版首页](docs/screenshots/02-home-vibe.png) | ![极简版首页](docs/screenshots/11-home-minimal.png) |
+
+| 喝水记录 | 水质 |
+| --- | --- |
+| ![喝水记录](docs/screenshots/03-drink.png) | ![水质](docs/screenshots/06-water.png) |
+
+| 提醒与语音 | 新建语音 |
+| --- | --- |
+| ![提醒与语音](docs/screenshots/05-remind.png) | ![新建语音](docs/screenshots/07-voice.png) |
+
+| 设备 | 设置 |
+| --- | --- |
+| ![设备](docs/screenshots/08-device.png) | ![设置](docs/screenshots/09-settings.png) |
+
+更多截图（配网、坐姿、状态预览、极简版喝水/设置）在 [`docs/screenshots/`](docs/screenshots/)。
+
+## 快速开始
+
+环境：Flutter 3.44.2 / Dart 3.12.2；iOS 验证使用 Xcode 27.2 的 iOS 26.5/27.0 模拟器。
+
+```bash
+cd /Users/baymax/Code/smart-bottle
+/Users/baymax/flutter/flutter/bin/flutter pub get
+```
+
+启动 iOS 模拟器（`flutter emulators` 列不出 iOS 模拟器，直接用 UDID）：
+
+```bash
+xcrun simctl boot 5D6064EB-2EEC-4576-8F88-1B4E37CBD38A || true
+xcrun simctl bootstatus 5D6064EB-2EEC-4576-8F88-1B4E37CBD38A -b
+/Users/baymax/flutter/flutter/bin/flutter run -d 5D6064EB-2EEC-4576-8F88-1B4E37CBD38A
+```
+
+首次启动会进 P0 配网页；可以点「跳过，先看演示数据」直接进入首页。
+
+开发验收参数（不输密码、直接看某个页面）：
+
+```bash
+flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true
+flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROUTE=/drink
+flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_THEME=minimal
+```
+
+静态检查与测试：
+
+```bash
+flutter analyze
+flutter test
+```
+
+### iOS 模拟器构建说明
+
+`flutter build ios --simulator` 在当前工具链（Flutter 3.44.2 + Xcode 27）会因 `lipo -verify_arch` 只接受单架构而失败；这是 Flutter 工具与 Xcode 27 的兼容问题，不是 App 代码问题。当前用 `flutter run -d <UDID>` 在模拟器上验证。
+项目已在 `ios/Flutter/Debug.xcconfig` / `Release.xcconfig` 里加 `EXCLUDED_ARCHS[sdk=iphonesimulator*]=x86_64`。需要命令行构建产物时，用 `xcodebuild` 显式指定 arm64（已实测通过）：
+
+```bash
+flutter build ios --config-only --simulator
+xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner \
+  -configuration Debug -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' \
+  ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+```
+
+Android 平台目录已生成，但本机没有 Android 模拟器，且 `maven.google.com` 不可达，未做 Android 构建验证。
+
+## 页面与交互
+
+| 页面 | 内容 |
+| --- | --- |
+| P0 添加设备 `/add-device` | SoftAP 引导、Wi-Fi 表单、2.4G 校验、连接中/成功/失败、重试、重新进入配网、跳过 |
+| P1 首页 `/home` | 问候、mascot 吐槽、喝水环、坐姿/水质/提醒三行、测一次水质、设备状态脚注 |
+| P2 喝水记录 `/drink` | 日期回看、7 日柱状、次数/总量、四类事件（喝了/没喝到/加水/离开）、空态 |
+| P3 水质 `/water` | 当前读数、分级、趋势、测一次、测量中/超时/无效/离线、历史记录 |
+| P4 坐姿 `/posture` | 下次抽查、三格统计、最近 10 条、含胸/坐直、抽查动作 |
+| P5 提醒 `/remind` | 喝水/坐姿分段、场景开关、间隔/轮数、生效时段、免打扰、每日上限、当前语音、语音库 |
+| P6 语音 `/voice` | 内置/文字/录音/上传四来源、60 字上限、试听前置、保存审核、失败保留输入 |
+| P7 设备 `/device` | 在线/心跳、重量、音量、静音、空杯归零、砝码校准、演示模式、重新配网、解绑 |
+| P8 设置 `/settings` | 主题、目标、间隔、含胸轮数、场景开关、生效时段、免打扰、水质阈值、设备、状态预览 |
+| 状态预览 `/debug/states` | S1–S7 与失败路径一键进入；调试覆盖不持久化 |
+
+底部 4 Tab：首页 / 喝水 / 坐姿 / 提醒。水质从首页水质行进入，设备与设置从首页右上进入，语音编辑从提醒页进入。
+
+## 架构
+
+```text
+lib/
+├── main.dart / app.dart          # 启动、MaterialApp.router、主题切换
+├── config/                       # AppConfig、ApiConfig（Mock/API 开关）
+├── router/                       # go_router：4 Tab Shell + push 页面
+├── theme/                        # AppTokens（ThemeExtension）+ 两套 ThemeData
+├── models/                       # 设置、时段、设备、喝水、坐姿、水质、语音、提醒
+├── services/
+│   ├── repositories/             # SmartBottleRepository + Mock/API 实现
+│   ├── provisioning/             # SoftAP 配网客户端（Mock + HTTP 骨架）
+│   ├── voice/                    # 试听/审核 Mock 接口
+│   ├── storage/                  # SharedPreferences
+│   └── mock/                     # 原型种子数据
+├── providers/                    # Riverpod StateNotifier 按域拆分
+├── screens/                      # P0–P8 + 状态预览 + AppShell
+└── widgets/                      # 卡片/按钮/chip/分段/开关/滑杆/环/柱/折线/波形等
+```
+
+- 状态管理：`flutter_riverpod 2.6.1`，手写 `StateNotifierProvider`，不生成代码。
+- 路由：`go_router 14.8.1`，`StatefulShellRoute.indexedStack` 管 4 Tab；push 页隐藏底栏。
+- 主题：`AppTokens extends ThemeExtension`，颜色与形态 token 一起切换；互动版默认，极简版无彩色/无阴影/卡片用线、隐藏 mascot。
+- 数据：UI 只依赖 `SmartBottleRepository`；默认注入 `MockSmartBottleRepository`，`ApiSmartBottleRepository` 是等待真实契约的骨架。
+- 持久化：`sb.settings.v1`、`sb.voices.v1`、`sb.device.v1` 存 SharedPreferences；喝水/坐姿/水质历史每次启动按 Clock 重新生成种子。
+
+### Mock 与真实 API
+
+`ApiConfig` 用 dart-define 切换：
+
+```bash
+flutter run --dart-define=USE_MOCK=false \
+  --dart-define=API_HOST=<host> --dart-define=API_PORT=<port>
+```
+
+- 真实公网 IP 不写进 `lib/`、README 或提交信息，只存在于 `docs/obsidian/` 的材料原文。
+- 配网地址单独配置：`PROVISIONING_BASE_URL`，默认 `http://192.168.4.1`。
+- 当前 `ApiSmartBottleRepository` 只保留接口，真实 endpoint/字段/鉴权确定后替换。
+- 语音的录音、上传、试听、审核为 Mock 动画，不接麦克风/文件/音频插件；`VoiceProcessor` 接口已留好。
+- 喝水判定、坐姿判定、提醒调度不在 App 内实现；App 只展示结果，符合 PRD「设备本地判定、云端判定坐姿、App 薄客户端」的分工。
+
+## Mock 数据
+
+- 用户王鱼；设备「托盘 demo-01」；今日 4/8 次、470 ml；坐姿 7 次 / 坐直 5 / 平均 79；水质 138 ppm；今天提醒 2 次；Wi-Fi WangHome。
+- 喝水 7 条事件（喝了 120/90/120/140 ml、没喝到、加了水、离开 34 分）；昨天为空，左箭头即可看到 S7 空态。
+- 水质 4 条历史（138/412/260/305 ppm）；语音喝水 4 条 + 坐姿 2 条内置，两场景独立。
+- 日期与事件时间相对当前 Clock 生成，不会因为归档日期过期。
+
+## 状态稿与演示路径
+
+设置 → 演示与调试 → 状态预览，可直接进入 S1–S7：
+
+- S1 首日空态：首页 0/8、坐姿/水质空态、灰色 mascot。
+- S2 设备离线：全局黄条、数据灰显、测量/抽查禁用。
+- S3 演示模式：全局橙条；抽查 1 分钟 / 提醒 2 分钟。
+- S4 测量中/超时：进入水质页自动测量，3 秒后按强制路径显示超时。
+- S5 配网失败：进入配网页，连接后 2.5 秒失败，表单保留可重试。
+- S6 语音审核失败：进入语音页，试听后保存，审核失败但文字保留。
+- S7 喝水空态：喝水页 0 次 / 0 ml。
+
+调试覆盖不持久化；「重置演示数据与覆盖」可恢复。
+
+## 材料归档
+
+完整 Obsidian 项目在 [`docs/obsidian/`](docs/obsidian/)，索引与敏感信息说明见 [`docs/README.md`](docs/README.md)。包含：
+
+- 主索引、方案与依据、硬件工程与制造、面包板验证、UI 原型说明、飞书核对、待评审清单
+- PRD / 市场调研 / 硬件清单 docx、项目跟踪 xlsx
+- 可行性报告、可操作 HTML 原型、静态 UI 原型
+- 方案报告 HTML/PDF、12+ 张 SVG、真原理图预览、BOM、KiCad ZIP、Gerber/钻孔/制造文件
+
+> **内部资料警告**：`docs/obsidian/` 含公网 IP、飞书内部链接、成员姓名和工作日志。默认仅本地/团队内部使用，不要公开或外发；公开前先脱敏并移除 `.workbuddy/`。
+
+## 已知口径与限制
+
+- **配网**：旧 PRD/原型写「固件写死 Wi-Fi、本期不做配网」；App 采用项目分工的新口径：**SoftAP 配网本期实做**，Wi-Fi 凭证由 App 直送设备，只支持 2.4G。
+- **前端形态**：旧文档写「小程序」；最终口径是 **Flutter App**。
+- **水质分级**：原型有「好/中/差」与「优/一般/偏高」两套叫法；App 统一为好/中/差，阈值默认 300/500 ppm。
+- **P7 设备入口**：可操作原型里 `device()` 没有入口；App 补了首页右上和设置页两个入口。
+- **语音**：PRD 要求真实录音/上传/转码/试听；当前 Demo 为 Mock 交互，接口预留，后续替换真实 `VoiceProcessor`。
+- **真实 API**：服务器端口与接口契约未定；当前默认 Mock，`flutter analyze` / `flutter test` 不依赖网络。
+- **iOS 构建**：`flutter build ios --simulator` 受 Flutter 3.44.2 + Xcode 27 的 `lipo` 多架构兼容问题影响；用 `flutter run -d <UDID>` 验证。
+- **Android**：已生成平台目录，未验证构建。
+- **不做**：账号/登录/多人/多设备、云端长期历史/导出、消息推送、摄像头实时预览、语音唤醒、真实设备 BLE/服务器链路。
+
+## 开发命令
+
+```bash
+flutter analyze                 # 0 issues
+flutter test                    # 20 项通过
+flutter run -d <UDID>           # iOS 模拟器
+flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROUTE=/settings
+```
+
+测试覆盖：模型边界（水质分级/时段合并/喝水计数/坐姿统计/语音库/提醒五道闸）、Mock 种子、设置校验与回滚、首开 P0、首页数据、4 Tab、主题切换、S7 空态、测量中/超时、配网失败保留表单、语音审核失败保留输入。
+
+## 版本
+
+`0.1.0` · Mock 数据版 · 2026-12-05
+
+内部资料，未授权公开。App 与材料默认仅本地/团队内部使用。

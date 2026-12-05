@@ -1,0 +1,95 @@
+<svg viewBox="0 0 680 560" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>基座电路原理图</title>
+<desc>桌面基座：ESP32-S3主控、HX711差分称重、语音链路、OLED、无线充发射与标配摄像头接口</desc>
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+<style>
+.t{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#5F5E5A}
+.tk{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:10px;fill:#888780}
+.th{font-family:"Songti SC","SimSun",serif;font-size:15px;fill:#2C2C2A}
+.tg{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#185FA5}
+.to{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#BA7517}
+.tb{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#2C2C2A;font-weight:600}
+</style>
+</defs>
+<text x="340" y="30" text-anchor="middle" class="th">桌面基座 · 电路原理</text>
+<text x="340" y="50" text-anchor="middle" class="tk">ESP32-S3-WROOM-1-N8 · 称重 + 语音 + 供电中心 · 全系标配立板摄像头</text>
+
+<!-- 左列：供电 -->
+<text x="25" y="82" class="to" font-weight="600">供电</text>
+<rect x="25" y="94" width="180" height="36" rx="5" fill="#F1EFE8" stroke="#BA7517" stroke-width="0.8"/>
+<text x="35" y="110" class="tb">USB-C 5V/2A</text>
+<text x="35" y="125" class="tk">基座常驻供电</text>
+<path d="M115 130 L115 140" fill="none" stroke="#BA7517" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="25" y="142" width="180" height="44" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="35" y="159" class="tb">DC-DC / LDO</text>
+<text x="35" y="176" class="tk">5V 系统 · 3V3 给 MCU</text>
+<path d="M115 186 L115 196" fill="none" stroke="#BA7517" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="25" y="198" width="180" height="44" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="35" y="215" class="tb">无线充 TX 发射</text>
+<text x="35" y="232" class="tk">5W · 经底座 RX 线圈</text>
+<path d="M115 242 L115 252" fill="none" stroke="#BA7517" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="25" y="254" width="180" height="36" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="35" y="270" class="tb">TX 线圈 + 异物检测</text>
+<text x="35" y="285" class="tk">底座放上即充</text>
+<text x="25" y="312" class="tk">基座不受电池限制，可常开 Wi-Fi 与音频</text>
+
+<!-- 中列：主控 -->
+<text x="235" y="82" class="tg" font-weight="600">主控</text>
+<rect x="235" y="94" width="200" height="268" rx="8" fill="#185FA5" fill-opacity=".06" stroke="#185FA5" stroke-width="1"/>
+<text x="247" y="118" class="tb">U1 · ESP32-S3-WROOM-1</text>
+<text x="247" y="137" class="tg">Wi-Fi + BLE · 双核 240MHz</text>
+<line x1="247" y1="149" x2="423" y2="149" stroke="#B4B2A9" stroke-width="0.6"/>
+<text x="247" y="170" class="t">SPI　　　← HX711（DT/SCK）</text>
+<text x="247" y="191" class="t">I2S　　　← 麦克风 / → 功放</text>
+<text x="247" y="212" class="t">I2C　　　→ OLED 0.96"</text>
+<text x="247" y="233" class="t">GPIO　　 → 配网 / 闭嘴键</text>
+<text x="247" y="254" class="t">USB　　　→ 烧录 / 调试</text>
+<text x="247" y="275" class="t">UART/SDIO ← 摄像头（标配）</text>
+<text x="247" y="296" class="t">esp-sr　　本地唤醒 + VAD</text>
+<text x="247" y="317" class="t">Opus　　　压缩后上云</text>
+<text x="247" y="344" class="tg">WebSocket over TLS → 云端</text>
+<rect x="235" y="374" width="200" height="48" rx="6" fill="#FFFFFF" stroke="#185FA5" stroke-width="0.8"/>
+<text x="245" y="392" class="tb">状态机</text>
+<text x="245" y="409" class="tk">离座 / 回座 → 除皮 → 静置 3s 采信</text>
+
+<!-- 右列：外设 -->
+<text x="465" y="82" class="to" font-weight="600">外设</text>
+<rect x="465" y="94" width="190" height="50" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="475" y="111" class="tb">称重 HX711</text>
+<text x="475" y="127" class="tk">应变片 ×4 惠斯通电桥</text>
+<text x="475" y="141" class="tk">±5g · 差分判饮水</text>
+<rect x="465" y="152" width="190" height="50" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="475" y="169" class="tb">语音链路</text>
+<text x="475" y="185" class="tk">麦克风 → MAX98357A</text>
+<text x="475" y="199" class="tk">4Ω3W 喇叭 · 闭嘴键</text>
+<rect x="465" y="210" width="190" height="38" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="475" y="226" class="tb">OLED 0.96" I2C</text>
+<text x="475" y="242" class="tk">状态 / 配网 / 电量</text>
+<rect x="465" y="256" width="190" height="50" rx="5" fill="#FBE4DC" stroke="#BA7517" stroke-width="0.8"/>
+<text x="475" y="273" class="tb">摄像头 · 标配</text>
+<text x="475" y="289" class="tk">立板安装 + 物理滑盖</text>
+<text x="475" y="303" class="tk">原始视频不出端</text>
+<rect x="465" y="314" width="190" height="50" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="475" y="331" class="tb">BLE 网关</text>
+<text x="475" y="347" class="tk">瓶体离座缓存 → 回座补传</text>
+<text x="475" y="361" class="tk">同时做手机配网通道</text>
+
+<!-- 供电连线 -->
+<path d="M205 164 L220 164 L220 330 L233 330" fill="none" stroke="#BA7517" stroke-width="1.4" marker-end="url(#ar)"/>
+
+<!-- 信号汇流 -->
+<line x1="452" y1="119" x2="452" y2="339" stroke="#185FA5" stroke-width="1.2"/>
+<path d="M465 119 L452 119 M465 177 L452 177 M465 229 L452 229 M465 281 L452 281 M465 339 L452 339" fill="none" stroke="#185FA5" stroke-width="1.1"/>
+<path d="M452 200 L435 200" fill="none" stroke="#185FA5" stroke-width="1.4" marker-end="url(#ar)"/>
+
+<!-- 底部约束 -->
+<line x1="25" y1="440" x2="655" y2="440" stroke="#B4B2A9" stroke-width="0.6"/>
+<text x="25" y="461" class="tg" font-weight="600">板级接口与设计约束</text>
+<text x="25" y="484" class="t">J1 应变片 ×4　·　J2 麦克风 / 喇叭　·　J3 OLED　·　J4 摄像头排针（标配）　·　J5 USB-C　·　J6 TX 线圈</text>
+<text x="25" y="506" class="t">HX711 模拟走线独立包地、远离 Wi-Fi 天线与开关电源；称重传感器屏蔽线单端接地。</text>
+<text x="25" y="528" class="t">天线置于板边净空区；摄像头接口做物理滑盖检测脚，全系焊接该排针。</text>
+<text x="25" y="550" class="tk">说明：原理框图用于方案评审，非生产级原理图；量产前需按选定器件补齐封装、网络表与 DRC。</text>
+</svg>

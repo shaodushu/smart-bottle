@@ -1,0 +1,92 @@
+<svg viewBox="0 0 680 560" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>检测底座电路原理图</title>
+<desc>瓶底可拆检测底座：无线充与电池双供、ESP32-C3主控、温度电导浊度三路水质前端与两路预留</desc>
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+<style>
+.t{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#5F5E5A}
+.tk{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:10px;fill:#888780}
+.th{font-family:"Songti SC","SimSun",serif;font-size:15px;fill:#2C2C2A}
+.tg{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#185FA5}
+.to{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#BA7517}
+.tb{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#2C2C2A;font-weight:600}
+</style>
+</defs>
+<text x="340" y="30" text-anchor="middle" class="th">检测底座 · 电路原理</text>
+<text x="340" y="50" text-anchor="middle" class="tk">ESP32-C3-MINI-1（Wi-Fi + BLE）· 电池 / 无线充双供 · 旋下底座后瓶身纯机械</text>
+
+<!-- 左列：电源树 -->
+<text x="25" y="82" class="to" font-weight="600">电源树</text>
+<rect x="25" y="94" width="180" height="36" rx="5" fill="#F1EFE8" stroke="#BA7517" stroke-width="0.8"/>
+<text x="35" y="110" class="tb">J3 无线充 RX 线圈</text>
+<text x="35" y="125" class="tk">5W · 底座底部密封</text>
+<path d="M115 130 L115 140" fill="none" stroke="#BA7517" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="25" y="142" width="180" height="36" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="35" y="158" class="tb">同步整流 + 滤波</text>
+<text x="35" y="173" class="tk">5V / 1A 输出</text>
+<path d="M115 178 L115 188" fill="none" stroke="#BA7517" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="25" y="190" width="180" height="44" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="35" y="207" class="tb">IP5306 充放电管理</text>
+<text x="35" y="224" class="tk">1500mAh 锂电 · 电量指示</text>
+<path d="M115 234 L115 244" fill="none" stroke="#BA7517" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="25" y="246" width="180" height="36" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="35" y="262" class="tb">LDO → 3V3</text>
+<text x="35" y="277" class="tk">ME6211-3.3 / 500mA</text>
+<text x="25" y="304" class="tk">无线充与电池并联，充电时优先外部供电</text>
+
+<!-- 中列：主控 -->
+<text x="235" y="82" class="tg" font-weight="600">主控</text>
+<rect x="235" y="94" width="200" height="268" rx="8" fill="#185FA5" fill-opacity=".06" stroke="#185FA5" stroke-width="1"/>
+<text x="247" y="118" class="tb">U1 · ESP32-C3-MINI-1</text>
+<text x="247" y="137" class="tg">Wi-Fi 2.4G + BLE 5.0</text>
+<line x1="247" y1="149" x2="423" y2="149" stroke="#B4B2A9" stroke-width="0.6"/>
+<text x="247" y="170" class="t">ADC1_CH0　← EC / TDS</text>
+<text x="247" y="191" class="t">ADC1_CH1　← 浊度</text>
+<text x="247" y="212" class="t">ADC1_CH2　← pH（预留）</text>
+<text x="247" y="233" class="t">ADC1_CH3　← 余氯（预留）</text>
+<text x="247" y="254" class="t">GPIO　　　 ← 1-Wire 温度</text>
+<text x="247" y="275" class="t">GPIO　　　 → LED 驱动 / 排液阀</text>
+<text x="247" y="296" class="t">I2C / UART　预留调试</text>
+<text x="247" y="317" class="t">NVS　　　　存校准系数</text>
+<text x="247" y="344" class="tg">板载 PCB 天线 · 净空区禁覆铜</text>
+<rect x="235" y="374" width="200" height="48" rx="6" fill="#FFFFFF" stroke="#185FA5" stroke-width="0.8"/>
+<text x="245" y="392" class="tb">采样状态机</text>
+<text x="245" y="409" class="tk">判稳 → 采样 → 本地缓存 → 回座补传</text>
+
+<!-- 右列：水质前端 -->
+<text x="465" y="82" class="to" font-weight="600">水质前端</text>
+<rect x="465" y="94" width="190" height="38" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="475" y="110" class="tb">DS18B20 温度</text>
+<text x="475" y="126" class="tk">1-Wire + 4.7k 上拉</text>
+<rect x="465" y="140" width="190" height="38" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="475" y="156" class="tb">SEN0244 电导 / TDS</text>
+<text x="475" y="172" class="tk">交流激励 → 整流 → ADC1_CH0</text>
+<rect x="465" y="186" width="190" height="38" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="475" y="202" class="tb">SEN0189 浊度</text>
+<text x="475" y="218" class="tk">90° 散射 → ADC1_CH1</text>
+<rect x="465" y="232" width="190" height="44" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="475" y="249" class="tb">pH 预留 BNC（不装）</text>
+<text x="475" y="265" class="tk">高阻缓冲 → ADC1_CH2 · 水洗前取下</text>
+<rect x="465" y="284" width="190" height="54" rx="5" fill="#FBE4DC" stroke="#BA7517" stroke-width="0.8"/>
+<text x="475" y="301" class="tb">余氯光路预留</text>
+<text x="475" y="317" class="tk">预留：LED → 比色腔 → PD（本期不装）</text>
+<text x="475" y="332" class="tk">TIA → ADC1_CH3 · 每次空白调零</text>
+
+<!-- 电源连线 -->
+<path d="M205 264 L220 264 L220 330 L233 330" fill="none" stroke="#BA7517" stroke-width="1.4" marker-end="url(#ar)"/>
+
+<!-- 信号汇流 -->
+<line x1="452" y1="113" x2="452" y2="311" stroke="#185FA5" stroke-width="1.2"/>
+<path d="M465 113 L452 113 M465 159 L452 159 M465 205 L452 205 M465 254 L452 254 M465 311 L452 311" fill="none" stroke="#185FA5" stroke-width="1.1"/>
+<path d="M452 200 L435 200" fill="none" stroke="#185FA5" stroke-width="1.4" marker-end="url(#ar)"/>
+
+<!-- 底部约束 -->
+<line x1="25" y1="440" x2="655" y2="440" stroke="#B4B2A9" stroke-width="0.6"/>
+<text x="25" y="461" class="tg" font-weight="600">板级接口与设计约束</text>
+<text x="25" y="484" class="t">J1 探头排针 ×6　·　J2 pH 预留　·　J3 无线充 RX　·　J4 SWD 调试　·　J5 预留（不装）</text>
+<text x="25" y="506" class="t">模拟区与数字区单点接地；ADC 走线包地，远离天线与开关电源；电解电容靠近 LDO 输入输出。</text>
+<text x="25" y="528" class="t">pH / 余氯接口预留但不安装；灌封前做三防，探头接口做防反插。</text>
+<text x="25" y="550" class="tk">说明：原理框图用于方案评审，非生产级原理图；量产前需按选定器件补齐封装、网络表与 DRC。</text>
+</svg>

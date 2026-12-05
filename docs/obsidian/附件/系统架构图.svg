@@ -1,0 +1,82 @@
+<svg viewBox="0 0 680 526" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>系统四层架构图</title>
+<desc>感知层瓶体与基座称重、边缘层主控与语音、应用层小程序与 App、智能层云端，四层通过 BLE、Wi-Fi 与 WebSocket 连接</desc>
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+<style>
+.t{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#2C2C2A}
+.th{font-family:"Songti SC","SimSun",serif;font-size:14px;fill:#2C2C2A}
+.tg{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#185FA5;opacity:.8}
+.tk{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#888780}
+</style>
+</defs>
+<text x="40" y="32" class="th">系统四层架构 · 摄像头/TDS 标配</text>
+
+<!-- 感知层 -->
+<rect x="40" y="46" width="600" height="96" rx="10" fill="#185FA5" fill-opacity=".06" stroke="#185FA5" stroke-width="0.8"/>
+<text x="56" y="68" class="tg" font-weight="600">感知层 · 瓶体 + 基座</text>
+<text x="56" y="85" class="tk">可拆检测底座旋下后瓶身纯机械；基座常驻供电</text>
+<rect x="56" y="96" width="130" height="34" rx="6" fill="#FFFFFF" stroke="#185FA5" stroke-width="0.6"/>
+<text x="121" y="111" text-anchor="middle" class="t" font-size="10">温度 / EC / TDS</text>
+<text x="121" y="124" text-anchor="middle" class="tk" font-size="10">浊度（预留光路）</text>
+<rect x="196" y="96" width="130" height="34" rx="6" fill="#FFFFFF" stroke="#185FA5" stroke-width="0.6"/>
+<text x="261" y="111" text-anchor="middle" class="t" font-size="10">称重（基座）</text>
+<text x="261" y="124" text-anchor="middle" class="tk" font-size="10">应变片 ×4 + HX711</text>
+<rect x="336" y="96" width="130" height="34" rx="6" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.6"/>
+<text x="401" y="111" text-anchor="middle" class="t" font-size="10">立板摄像头 · 标配</text>
+<text x="401" y="124" text-anchor="middle" class="to" font-size="10" fill="#BA7517">物理滑盖 · 不认人</text>
+<rect x="476" y="96" width="148" height="34" rx="6" fill="#FFFFFF" stroke="#185FA5" stroke-width="0.6"/>
+<text x="550" y="111" text-anchor="middle" class="t" font-size="10">BLE + Wi-Fi 双模</text>
+<text x="550" y="124" text-anchor="middle" class="tk" font-size="10">离座缓存 · 回座补传</text>
+
+<path d="M340 142 L340 174" fill="none" stroke="#185FA5" stroke-width="1.4" marker-end="url(#ar)"/>
+<text x="352" y="164" class="tg" font-size="10">BLE / Wi-Fi</text>
+
+<!-- 边缘层 -->
+<rect x="40" y="176" width="600" height="96" rx="10" fill="#FFFFFF" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="56" y="198" class="th" font-size="13">边缘层 · 主控与语音</text>
+<text x="56" y="215" class="tk">全自研 ESP-IDF + FreeRTOS；参考小智 AI 分工但不刷其固件</text>
+<rect x="56" y="226" width="130" height="34" rx="6" fill="#F7F8F4" stroke="#5F5E5A" stroke-width="0.6"/>
+<text x="121" y="241" text-anchor="middle" class="t" font-size="10">ESP32-S3</text>
+<text x="121" y="254" text-anchor="middle" class="tk" font-size="10">称重 / 音频 / 联网</text>
+<rect x="196" y="226" width="130" height="34" rx="6" fill="#F7F8F4" stroke="#5F5E5A" stroke-width="0.6"/>
+<text x="261" y="241" text-anchor="middle" class="t" font-size="10">唤醒 + VAD + Opus</text>
+<text x="261" y="254" text-anchor="middle" class="tk" font-size="10">断网本地规则</text>
+<rect x="336" y="226" width="130" height="34" rx="6" fill="#F7F8F4" stroke="#5F5E5A" stroke-width="0.6"/>
+<text x="401" y="241" text-anchor="middle" class="t" font-size="10">语音播放 + 闭嘴键</text>
+<text x="401" y="254" text-anchor="middle" class="tk" font-size="10">MAX98357A + 喇叭</text>
+<rect x="476" y="226" width="148" height="34" rx="6" fill="#F7F8F4" stroke="#5F5E5A" stroke-width="0.6"/>
+<text x="550" y="241" text-anchor="middle" class="t" font-size="10">命令注册表 / NVS</text>
+<text x="550" y="254" text-anchor="middle" class="tk" font-size="10">校准系数断电不丢</text>
+
+<path d="M340 272 L340 304" fill="none" stroke="#185FA5" stroke-width="1.4" marker-end="url(#ar)"/>
+<text x="352" y="294" class="tg" font-size="10">Wi-Fi / BLE</text>
+
+<!-- 应用层 -->
+<rect x="40" y="306" width="600" height="96" rx="10" fill="#FFFFFF" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="56" y="328" class="th" font-size="13">应用层 · 小程序先行 → App（坐姿）</text>
+<text x="56" y="345" class="tk">不用下载、分享成本为零、传播链短；App 只在需要常驻推流时才做</text>
+<rect x="56" y="356" width="130" height="34" rx="6" fill="#F7F8F4" stroke="#5F5E5A" stroke-width="0.6"/>
+<text x="121" y="371" text-anchor="middle" class="t" font-size="10">BLE 配网 + 标定</text>
+<text x="121" y="384" text-anchor="middle" class="tk" font-size="10">水洗后空白校验</text>
+<rect x="196" y="356" width="130" height="34" rx="6" fill="#F7F8F4" stroke="#5F5E5A" stroke-width="0.6"/>
+<text x="261" y="371" text-anchor="middle" class="t" font-size="10">饮水 / 水质看板</text>
+<text x="261" y="384" text-anchor="middle" class="tk" font-size="10">两条曲线 + 事件</text>
+<rect x="336" y="356" width="130" height="34" rx="6" fill="#F7F8F4" stroke="#5F5E5A" stroke-width="0.6"/>
+<text x="401" y="371" text-anchor="middle" class="t" font-size="10">姿态分析 · App</text>
+<text x="401" y="384" text-anchor="middle" class="tk" font-size="10">MediaPipe 在手机算</text>
+<rect x="476" y="356" width="148" height="34" rx="6" fill="#F7F8F4" stroke="#5F5E5A" stroke-width="0.6"/>
+<text x="550" y="371" text-anchor="middle" class="t" font-size="10">台词包 + 送检导出</text>
+<text x="550" y="384" text-anchor="middle" class="tk" font-size="10">SQLite 本地存储</text>
+
+<path d="M340 402 L340 434" fill="none" stroke="#185FA5" stroke-width="1.4" marker-end="url(#ar)"/>
+<text x="352" y="424" class="tg" font-size="10">WebSocket over TLS</text>
+
+<!-- 智能层 -->
+<rect x="40" y="436" width="600" height="72" rx="10" fill="#BA7517" fill-opacity=".05" stroke="#BA7517" stroke-width="0.8"/>
+<text x="56" y="458" class="th" font-size="13">智能层 · 云端（可替换）</text>
+<text x="56" y="476" class="tk">统一适配层：ASR（阿里云 / 讯飞 / Whisper）/ OpenAI 兼容 LLM / TTS / OTA</text>
+<text x="56" y="493" class="tk">只收事件级结果，原始视频与音频不上云；换供应商只改配置</text>
+</svg>

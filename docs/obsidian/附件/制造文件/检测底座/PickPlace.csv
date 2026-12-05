@@ -1,0 +1,21 @@
+### Footprint positions - created on 2026-12-03T09:13:27 ###
+### Printed by KiCad version 10.0.8
+## Unit = inches, Angle = deg.
+## Side : All
+# Ref     Val              Package                                  PosX       PosY       Rot  Side
+BT1       1500mAh_LiPo     HDR-TH_4P-P2.54-V-M                    3.9156    -3.0996    0.0000  top
+C1        100nF            C0603                                  3.8260    -3.3604    0.0000  top
+C2        10uF             C0603                                  4.1554    -3.2419   90.0000  top
+C3        100nF            C0603                                  4.4578    -3.7078    0.0000  top
+D1        SS34             MBS_L4.7-W3.8-P2.40-LS7.0-TL           3.6354    -3.4761   90.0000  top
+J1        无线充RX输入          USB-C-SMD_TYPE-C-16PIN-2MD-073         3.3459    -3.4015   90.0000  top
+J2        探头排针             HDR-TH_6P-P2.54-V-M                    3.8786    -4.5816    0.0000  top
+J3        pH_BNC           HDR-TH_4P-P2.54-V-M                    3.0993    -3.9370   90.0000  top
+J4        SWD+UART         HDR-TH_5P-P2.54-V-M                    4.6827    -3.9370   90.0000  top
+J5        排液阀/光源           HDR-TH_4P-P2.54-V-M                    4.5124    -4.5458    0.0000  top
+R1        4.7k             R0603                                  3.4187    -4.4779   90.0000  top
+U1        IP5306           ESOP-8_L4.9-W3.9-P1.27-LS6.0-BL-EP     4.5338    -3.4596   90.0000  top
+U2        ME6211-3.3       SOT-23-5                               4.2993    -3.6440    0.0000  top
+U3        ESP32-C3-MINI-1  WIFIM-SMD_ESP32-C3-MINI-1              3.9251    -4.0154    0.0000  top
+U4        DS18B20          TO-92-3_L4.9-W3.7-P1.27-L              3.5183    -4.2693    0.0000  top
+## End

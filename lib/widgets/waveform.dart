@@ -1,0 +1,48 @@
+import 'package:flutter/material.dart';
+
+import '../theme/app_tokens.dart';
+
+class Waveform extends StatelessWidget {
+  const Waveform({
+    super.key,
+    this.active = true,
+    this.height = 28,
+    this.bars = 9,
+  });
+
+  final bool active;
+  final double height;
+  final int bars;
+
+  static const _pattern = [0.35, 0.7, 0.5, 0.9, 0.6, 0.8, 0.4, 0.65, 0.5];
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final color = active
+        ? (tokens.isMinimal ? tokens.fg : tokens.accent)
+        : tokens.line;
+
+    return SizedBox(
+      height: height,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: List.generate(bars, (index) {
+          final scale = _pattern[index % _pattern.length];
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 1.5),
+            child: Container(
+              width: 3,
+              height: height * scale,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+}

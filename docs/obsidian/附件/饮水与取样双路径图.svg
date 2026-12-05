@@ -1,0 +1,57 @@
+<svg viewBox="0 0 680 420" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>饮水与取样双路径：试剂绝不入主水</title>
+<desc>饮水口在瓶顶直接出主水，取样在可拆检测底座完成，pH 与余氯接口预留但不安装</desc>
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+<style>
+.t{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:12px;fill:#5F5E5A}
+.tk{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:11px;fill:#888780}
+.th{font-family:"Songti SC","SimSun",serif;font-size:15px;fill:#2C2C2A}
+.tg{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:12px;fill:#185FA5}
+.to{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:12px;fill:#BA7517}
+</style>
+</defs>
+<text x="40" y="32" class="th">两端分离：饮水在瓶顶，取样在可拆底座</text>
+
+<!-- 左：饮水端 -->
+<rect x="40" y="54" width="290" height="330" rx="12" fill="#185FA5" fill-opacity=".06" stroke="#185FA5" stroke-width="0.8"/>
+<text x="56" y="78" class="tg" font-weight="600">顶端 · 饮水端</text>
+<text x="56" y="96" class="tk">翻盖硅胶吸嘴，直接喝主水</text>
+<path d="M150 124 L230 124 L236 110 L156 110 Z" fill="#F1EFE8" stroke="#2C2C2A" stroke-width="0.8"/>
+<rect x="172" y="124" width="36" height="12" rx="3" fill="#FFFFFF" stroke="#2C2C2A" stroke-width="0.8"/>
+<path d="M236 124 L244 124" fill="none" stroke="#B4B2A9" stroke-width="0.6"/>
+<text x="248" y="128" class="t" font-size="11">吸嘴</text>
+<path d="M190 136 L190 286" fill="none" stroke="#185FA5" stroke-width="12" stroke-linecap="round" opacity=".22"/>
+<path d="M190 150 L190 282" fill="none" stroke="#185FA5" stroke-width="1.5" marker-end="url(#ar)"/>
+<rect x="70" y="286" width="240" height="48" rx="6" fill="#FFFFFF" stroke="#185FA5" stroke-width="0.8"/>
+<text x="190" y="306" text-anchor="middle" class="t" font-weight="600">瓶内主水</text>
+<text x="190" y="324" text-anchor="middle" class="tg" font-size="11">全程不接触试剂</text>
+<text x="190" y="376" text-anchor="middle" class="tk">路径：主水 → 顶盖吸嘴 → 入口</text>
+
+<!-- 右：取样端 -->
+<rect x="350" y="54" width="290" height="330" rx="12" fill="#BA7517" fill-opacity=".05" stroke="#BA7517" stroke-width="0.8"/>
+<text x="366" y="78" class="to" font-weight="600">底端 · 可拆检测底座取样端</text>
+<text x="366" y="96" class="tk">取样 1–2 mL，测完排空不回瓶</text>
+<path d="M407 300 L407 200" fill="none" stroke="#BA7517" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+<rect x="372" y="166" width="70" height="30" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="407" y="185" text-anchor="middle" class="t" font-size="11">取样阀</text>
+<path d="M444 181 L462 181" fill="none" stroke="#BA7517" stroke-width="1.5" marker-end="url(#ar)"/>
+<rect x="470" y="158" width="150" height="46" rx="6" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="545" y="176" text-anchor="middle" class="t" font-size="11">水质取样区</text>
+<text x="545" y="192" text-anchor="middle" class="to" font-size="11">pH / 余氯接口预留</text>
+<path d="M545 204 L545 246" fill="none" stroke="#BA7517" stroke-width="1.5" marker-end="url(#ar)"/>
+<rect x="500" y="248" width="90" height="28" rx="5" fill="#FFFFFF" stroke="#BA7517" stroke-width="0.8"/>
+<text x="545" y="266" text-anchor="middle" class="t" font-size="11">排空 / 冲洗</text>
+<path d="M545 286 L545 316" fill="none" stroke="#BA7517" stroke-width="1.5" marker-end="url(#ar)"/>
+<text x="545" y="338" text-anchor="middle" class="tk">废液排出瓶外</text>
+<text x="545" y="356" text-anchor="middle" class="tk">试剂不进主水</text>
+<text x="545" y="374" text-anchor="middle" class="tk">电池 / MCU 也在底座</text>
+
+<!-- 隔离线 -->
+<line x1="330" y1="54" x2="330" y2="384" stroke="#5F5E5A" stroke-width="2" stroke-dasharray="5 4"/>
+<circle cx="330" cy="208" r="14" fill="#FFFFFF" stroke="#5F5E5A" stroke-width="1"/>
+<text x="330" y="212" text-anchor="middle" class="tk" font-size="10">隔离</text>
+<text x="340" y="404" text-anchor="middle" class="t">饮口不经过任何电子与试剂区；旋下底座后瓶身可整只洗</text>
+</svg>
