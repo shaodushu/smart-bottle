@@ -1,0 +1,178 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+TOPIC_PREFIX = "smartbottle/v1/devices"
+
+
+@dataclass(frozen=True)
+class DeviceProfile:
+    """Static identity of a simulated device model."""
+
+    model: str
+    chip: str
+    default_name: str
+    has_weight: bool
+    has_water: bool
+
+
+PROFILES: dict[str, DeviceProfile] = {
+    "desk-dock-s3": DeviceProfile(
+        model="desk-dock-s3",
+        chip="esp32s3",
+        default_name="模拟桌面基座",
+        has_weight=True,
+        has_water=False,
+    ),
+    "bottle-base-c3": DeviceProfile(
+        model="bottle-base-c3",
+        chip="esp32c3",
+        default_name="模拟检测底座",
+        has_weight=False,
+        has_water=True,
+    ),
+}
+
+
+def get_profile(model: str | None) -> DeviceProfile:
+    """Return a known profile, or a conservative fallback for unknown models."""
+
+    value = str(model or "").strip()
+    if value in PROFILES:
+        return PROFILES[value]
+    return DeviceProfile(
+        model=value or "unknown",
+        chip="unknown",
+        default_name=f"模拟设备 {value or 'unknown'}",
+        has_weight=False,
+        has_water=False,
+    )
+
+
+@dataclass
+class Telemetry:
+    """Values a simulated device reports. Units match the MQTT contract."""
+
+    weight_g: int = 412
+    calibration_error_g: float = 1.2
+    water_temp_c: float = 25.0
+    tds_ppm: int = 138
+    turbidity_ntu: float = 0.8
+    battery_pct: int = 86
+
+
+def iso_now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def build_hello(
+    *,
+    device_id: str,
+    profile: DeviceProfile,
+    firmware: str,
+    name: str | None,
+    mac: str,
+    ts: str | None = None,
+) -> dict:
+    return {
+        "v": 1,
+        "device_id": device_id,
+        "model": profile.model,
+        "fw_version": firmware,
+        "chip": profile.chip,
+        "mac": mac,
+        "name": name or profile.default_name,
+        "ts": ts or iso_now(),
+    }
+
+
+def build_status(
+    *,
+    device_id: str,
+    profile: DeviceProfile,
+    firmware: str,
+    online: bool,
+    ip: str,
+    ssid: str,
+    rssi_dbm: int,
+    uptime_s: int,
+    ts: str | None = None,
+    reason: str | None = None,
+) -> dict:
+    payload = {
+        "v": 1,
+        "device_id": device_id,
+        "online": online,
+        "model": profile.model,
+        "fw_version": firmware,
+        "ip": ip,
+        "ssid": ssid,
+        "rssi_dbm": rssi_dbm,
+        "uptime_s": uptime_s,
+        "ts": ts or iso_now(),
+    }
+    if reason:
+        payload["reason"] = reason
+    return payload
+
+
+def build_heartbeat(
+    *,
+    device_id: str,
+    profile: DeviceProfile,
+    firmware: str,
+    telemetry: Telemetry,
+    rssi_dbm: int,
+    uptime_s: int,
+    free_heap_bytes: int,
+    ip: str,
+    ssid: str,
+    ts: str | None = None,
+) -> dict:
+    payload = {
+        "v": 1,
+        "device_id": device_id,
+        "model": profile.model,
+        "fw_version": firmware,
+        "rssi_dbm": rssi_dbm,
+        "uptime_s": uptime_s,
+        "free_heap_bytes": free_heap_bytes,
+        "ip": ip,
+        "ssid": ssid,
+        "ts": ts or iso_now(),
+    }
+    if profile.has_weight:
+        payload["weight_g"] = telemetry.weight_g
+        payload["calibration_error_g"] = telemetry.calibration_error_g
+    if profile.has_water:
+        payload["water_temp_c"] = telemetry.water_temp_c
+        payload["tds_ppm"] = telemetry.tds_ppm
+        payload["turbidity_ntu"] = telemetry.turbidity_ntu
+        payload["battery_pct"] = telemetry.battery_pct
+    return payload
+
+
+def build_lab_telemetry(
+    *,
+    device_id: str,
+    profile: DeviceProfile,
+    telemetry: Telemetry,
+    ts: str | None = None,
+) -> dict:
+    readings: dict[str, int | float] = {}
+    if profile.has_weight:
+        readings["weight_g"] = telemetry.weight_g
+        readings["calibration_error_g"] = telemetry.calibration_error_g
+    if profile.has_water:
+        readings["water_temp_c"] = telemetry.water_temp_c
+        readings["tds_ppm"] = telemetry.tds_ppm
+        readings["turbidity_ntu"] = telemetry.turbidity_ntu
+        readings["battery_pct"] = telemetry.battery_pct
+    return {
+        "v": 1,
+        "device_id": device_id,
+        "model": profile.model,
+        "ts": ts or iso_now(),
+        "readings": readings,
+    }

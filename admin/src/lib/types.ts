@@ -44,6 +44,11 @@ export interface Device {
   ssid: string | null;
   weight_g: number | null;
   calibration_error_g: number | null;
+  water_temp_c: number | null;
+  tds_ppm: number | null;
+  turbidity_ntu: number | null;
+  battery_pct: number | null;
+  distance_cm: number | null;
   chip: string | null;
   mac: string | null;
   notes: string | null;
@@ -66,6 +71,12 @@ export interface Heartbeat {
   ip_address: string | null;
   ssid: string | null;
   weight_g: number | null;
+  calibration_error_g: number | null;
+  water_temp_c: number | null;
+  tds_ppm: number | null;
+  turbidity_ntu: number | null;
+  battery_pct: number | null;
+  distance_cm: number | null;
 }
 
 export interface UploadDeviceEvent {

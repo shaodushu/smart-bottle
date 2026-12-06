@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from sqlalchemy import event
+from sqlalchemy import event, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -49,3 +49,41 @@ async def init_db(engine: AsyncEngine) -> None:
 
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
+        await connection.run_sync(_ensure_sqlite_columns)
+
+
+def _ensure_sqlite_columns(sync_connection) -> None:  # noqa: ANN001
+    """Add newly introduced optional columns to an existing SQLite DB.
+
+    This demo has no Alembic. `create_all` only creates missing tables, so a
+    deployed volume from an earlier version needs explicit ALTER TABLE calls.
+    Fresh databases already have the columns and this function is a no-op.
+    """
+
+    if sync_connection.dialect.name != "sqlite":
+        return
+    additions: dict[str, dict[str, str]] = {
+        "devices": {
+            "water_temp_c": "FLOAT",
+            "tds_ppm": "INTEGER",
+            "turbidity_ntu": "FLOAT",
+            "battery_pct": "INTEGER",
+            "distance_cm": "FLOAT",
+        },
+        "device_heartbeats": {
+            "calibration_error_g": "FLOAT",
+            "water_temp_c": "FLOAT",
+            "tds_ppm": "INTEGER",
+            "turbidity_ntu": "FLOAT",
+            "battery_pct": "INTEGER",
+            "distance_cm": "FLOAT",
+        },
+    }
+    inspector = inspect(sync_connection)
+    for table, columns in additions.items():
+        existing = {column["name"] for column in inspector.get_columns(table)}
+        for name, ddl in columns.items():
+            if name not in existing:
+                sync_connection.execute(
+                    text(f'ALTER TABLE "{table}" ADD COLUMN "{name}" {ddl}')
+                )

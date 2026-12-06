@@ -35,6 +35,14 @@ class HeartbeatPayload(BasePayload):
     ssid: str | None = None
     weight_g: int | None = None
     calibration_error_g: float | None = None
+    # Optional hardware status. The bottle-base-c3 reports water quality;
+    # the desk dock reports distance. All fields are optional so both models
+    # can share one heartbeat schema.
+    water_temp_c: float | None = None
+    tds_ppm: int | None = None
+    turbidity_ntu: float | None = None
+    battery_pct: int | None = None
+    distance_cm: float | None = None
     ts: str | None = None
 
 

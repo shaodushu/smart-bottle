@@ -27,6 +27,7 @@ import {
   modelLabel,
   signalLabel,
   statusText,
+  waterGrade,
 } from "@/lib/format";
 import type { Device, Page } from "@/lib/types";
 
@@ -110,6 +111,24 @@ export default function DevicesPage() {
             <span className="muted mono">{device.rssi_dbm} dBm</span>
           </span>
         ),
+    },
+    {
+      title: "水质",
+      key: "water",
+      width: 150,
+      render: (_, device) => {
+        if (device.tds_ppm === null) return <span className="muted">—</span>;
+        const grade = waterGrade(device.tds_ppm);
+        return (
+          <Space size={4}>
+            <Tag color={grade.color}>{grade.label}</Tag>
+            <span>{device.tds_ppm} ppm</span>
+            {device.battery_pct !== null ? (
+              <span className="muted">{device.battery_pct}%</span>
+            ) : null}
+          </Space>
+        );
+      },
     },
     {
       title: "最后心跳",

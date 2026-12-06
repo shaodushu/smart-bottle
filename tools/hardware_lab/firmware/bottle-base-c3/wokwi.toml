@@ -1,0 +1,6 @@
+[wokwi]
+# 仅在使用 arduino-cli + wokwi-cli 时使用；浏览器导入不需要本文件。
+# 真板编译前先把 sketch.ino 重命名为 bottle-base-c3.ino（Arduino 要求同名）。
+version = 1
+firmware = "build/bottle-base-c3.ino.bin"
+elf = "build/bottle-base-c3.ino.elf"

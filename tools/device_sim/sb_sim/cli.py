@@ -15,7 +15,16 @@ from urllib.parse import urlparse, urlunparse
 import httpx
 import paho.mqtt.client as mqtt
 
-TOPIC_PREFIX = "smartbottle/v1/devices"
+from .bridge import run_bridge
+from .profiles import (
+    TOPIC_PREFIX,
+    Telemetry,
+    build_heartbeat,
+    build_hello,
+    build_lab_telemetry,
+    build_status,
+    get_profile,
+)
 
 
 def iso_now() -> str:
@@ -34,6 +43,16 @@ class Simulator:
         self.args = args
         self.device_id = args.device_id
         self.model = args.model
+        self.profile = get_profile(args.model)
+        self.name = args.name or self.profile.default_name
+        self.telemetry = Telemetry(
+            weight_g=args.weight_g,
+            calibration_error_g=args.calibration_error_g,
+            water_temp_c=args.water_temp_c,
+            tds_ppm=args.tds_ppm,
+            turbidity_ntu=args.turbidity_ntu,
+            battery_pct=args.battery_pct,
+        )
         self.firmware = args.firmware
         self.stop_event = threading.Event()
         self.announced = False
@@ -75,37 +94,37 @@ class Simulator:
         return int(time.monotonic() - self.started_at)
 
     def _status_payload(self, online: bool = True) -> dict:
-        payload = {
-            "v": 1,
-            "device_id": self.device_id,
-            "online": online,
-            "model": self.model,
-            "fw_version": self.firmware,
-            "ip": "127.0.0.1",
-            "ssid": "sim-wifi",
-            "rssi_dbm": -52,
-            "uptime_s": self._uptime(),
-            "ts": iso_now(),
-        }
-        if not online:
-            payload["reason"] = "shutdown"
-        return payload
+        return build_status(
+            device_id=self.device_id,
+            profile=self.profile,
+            firmware=self.firmware,
+            online=online,
+            ip="127.0.0.1",
+            ssid="sim-wifi",
+            rssi_dbm=-52,
+            uptime_s=self._uptime(),
+            reason=None if online else "shutdown",
+        )
 
     def _heartbeat_payload(self) -> dict:
-        return {
-            "v": 1,
-            "device_id": self.device_id,
-            "model": self.model,
-            "fw_version": self.firmware,
-            "rssi_dbm": -52,
-            "uptime_s": self._uptime(),
-            "free_heap_bytes": 142336,
-            "ip": "127.0.0.1",
-            "ssid": "sim-wifi",
-            "weight_g": 412,
-            "calibration_error_g": 1.2,
-            "ts": iso_now(),
-        }
+        return build_heartbeat(
+            device_id=self.device_id,
+            profile=self.profile,
+            firmware=self.firmware,
+            telemetry=self.telemetry,
+            rssi_dbm=-52,
+            uptime_s=self._uptime(),
+            free_heap_bytes=142336,
+            ip="127.0.0.1",
+            ssid="sim-wifi",
+        )
+
+    def _lab_payload(self) -> dict:
+        return build_lab_telemetry(
+            device_id=self.device_id,
+            profile=self.profile,
+            telemetry=self.telemetry,
+        )
 
     def publish(
         self,
@@ -143,16 +162,13 @@ class Simulator:
         self.announced = True
         self.publish(
             "hello",
-            {
-                "v": 1,
-                "device_id": self.device_id,
-                "model": self.model,
-                "fw_version": self.firmware,
-                "chip": "esp32s3",
-                "mac": "aa:bb:cc:dd:ee:ff",
-                "name": f"模拟基座 {self.device_id}",
-                "ts": iso_now(),
-            },
+            build_hello(
+                device_id=self.device_id,
+                profile=self.profile,
+                firmware=self.firmware,
+                name=self.name,
+                mac="aa:bb:cc:dd:ee:ff",
+            ),
         )
         self.publish("status", self._status_payload(True), retain=True)
         self.publish(
@@ -335,9 +351,19 @@ class Simulator:
             flush=True,
         )
         try:
+            last_lab = 0.0
             while not self.stop_event.is_set():
                 if self.connected:
                     self.publish("heartbeat", self._heartbeat_payload())
+                    wants_lab = self.args.lab_telemetry == "all" or (
+                        self.args.lab_telemetry == "water" and self.profile.has_water
+                    )
+                    if (
+                        wants_lab
+                        and time.monotonic() - last_lab >= self.args.lab_interval
+                    ):
+                        self.publish("lab/telemetry", self._lab_payload())
+                        last_lab = time.monotonic()
                 self.stop_event.wait(self.args.heartbeat_interval)
         except KeyboardInterrupt:
             pass
@@ -357,6 +383,20 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--device-id", required=True)
     run.add_argument("--model", default="desk-dock-s3")
     run.add_argument("--firmware", default="1.0.0")
+    run.add_argument("--name", default=None, help="hello.name 覆盖值")
+    run.add_argument("--weight-g", type=int, default=412)
+    run.add_argument("--calibration-error-g", type=float, default=1.2)
+    run.add_argument("--water-temp-c", type=float, default=25.0)
+    run.add_argument("--tds-ppm", type=int, default=138)
+    run.add_argument("--turbidity-ntu", type=float, default=0.8)
+    run.add_argument("--battery-pct", type=int, default=86)
+    run.add_argument(
+        "--lab-telemetry",
+        choices=["none", "water", "all"],
+        default="none",
+        help="额外发布 .../lab/telemetry（后端不入库，仅供实验室观察）",
+    )
+    run.add_argument("--lab-interval", type=float, default=5.0)
     run.add_argument("--mqtt-host", default=os.getenv("MQTT_HOST", "127.0.0.1"))
     run.add_argument("--mqtt-port", type=int, default=int(os.getenv("MQTT_PORT", "1883")))
     run.add_argument("--mqtt-username", default=os.getenv("MQTT_DEVICE_USER", "device"))
@@ -385,6 +425,66 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--download-delay-ms", type=int, default=0)
     run.add_argument("--exit-after-upgrade", action="store_true")
+
+    bridge = sub.add_parser(
+        "bridge", help="把串口/文件/Wokwi JSON lines 转成 MQTT 设备"
+    )
+    bridge.add_argument("--device-id", required=True)
+    bridge.add_argument("--model", default="desk-dock-s3")
+    bridge.add_argument("--name", default=None)
+    bridge.add_argument("--firmware", default="0.1.0")
+    bridge.add_argument(
+        "--source",
+        default="stdin",
+        help="stdin | file:/path/to/serial.log | serial:/dev/cu.usbmodemXXX",
+    )
+    bridge.add_argument(
+        "--format",
+        choices=["sbjson", "posture-events"],
+        default="sbjson",
+        help="sbjson：模拟器/Wokwi 串口 JSON；posture-events：posture_lab 事件 JSONL",
+    )
+    bridge.add_argument("--baud", type=int, default=115200)
+    bridge.add_argument("--follow", action="store_true", help="file 源持续 tail")
+    bridge.add_argument("--replay-delay-ms", type=int, default=0)
+    bridge.add_argument("--hold", action="store_true", help="输入结束后保持在线")
+    bridge.add_argument("--once", action="store_true", help="只回放一遍，不进入 hold")
+    bridge.add_argument("--jsonl", default=None, help="把归一化消息追加到 JSONL")
+    bridge.add_argument("--dry-run", action="store_true", help="只打印 topic/payload，不连 MQTT")
+    bridge.add_argument(
+        "--ota-policy",
+        choices=["reject", "ignore"],
+        default="reject",
+        help="bridge 不实现 OTA：默认快速回报 ota_unsupported",
+    )
+    bridge.add_argument(
+        "--presence",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="是否发布 status/hello（posture 模式默认关闭）",
+    )
+    bridge.add_argument(
+        "--synthesize-hello",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="连接后是否合成 hello（posture 模式默认关闭）",
+    )
+    bridge.add_argument("--heartbeat-interval", type=float, default=30.0)
+    bridge.add_argument("--mqtt-host", default=os.getenv("MQTT_HOST", "127.0.0.1"))
+    bridge.add_argument("--mqtt-port", type=int, default=int(os.getenv("MQTT_PORT", "1883")))
+    bridge.add_argument("--mqtt-username", default=os.getenv("MQTT_DEVICE_USER", "device"))
+    bridge.add_argument(
+        "--mqtt-password-env",
+        default="MQTT_DEVICE_PASSWORD",
+        help="从该环境变量读取 MQTT 密码（默认 MQTT_DEVICE_PASSWORD）",
+    )
+    bridge.add_argument(
+        "--mqtt-transport",
+        choices=["tcp", "websockets"],
+        default="tcp",
+        help="MQTT 传输：tcp（1883）或 websockets（网关 /mqtt）",
+    )
+    bridge.add_argument("--mqtt-ws-path", default="/mqtt")
 
     make = sub.add_parser("make-firmware", help="生成仅用于链路验证的假 ESP 镜像")
     make.add_argument("--version", required=True)
@@ -419,6 +519,9 @@ def main(argv: list[str] | None = None) -> None:
                 indent=2,
             )
         )
+        return
+    if args.command == "bridge":
+        run_bridge(args)
         return
     if args.command == "make-firmware":
         content = make_firmware_bytes(args.version, args.size)

@@ -48,6 +48,23 @@ export function modelLabel(model: string | null | undefined) {
   return "未知型号";
 }
 
+/** App 默认水质阈值：≤300 ppm 好，301–500 中，>500 差。 */
+export function waterGrade(tds: number | null | undefined) {
+  if (tds === null || tds === undefined) {
+    return { label: "—", color: "default" as const };
+  }
+  if (tds <= 300) return { label: "好", color: "success" as const };
+  if (tds <= 500) return { label: "中", color: "warning" as const };
+  return { label: "差", color: "error" as const };
+}
+
+export function batteryColor(pct: number | null | undefined) {
+  if (pct === null || pct === undefined) return "default" as const;
+  if (pct >= 50) return "success" as const;
+  if (pct >= 20) return "warning" as const;
+  return "error" as const;
+}
+
 const STATUS_TEXT: Record<string, string> = {
   pending: "待下发",
   sent: "已下发",

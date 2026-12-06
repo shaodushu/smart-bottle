@@ -29,6 +29,7 @@ import { Sparkline } from "@/components/Sparkline";
 import { StatusDot } from "@/components/StatusDot";
 import { apiGet, apiPatch } from "@/lib/api";
 import {
+  batteryColor,
   deviceStatusText,
   eventTypeColor,
   eventTypeLabel,
@@ -39,6 +40,7 @@ import {
   signalLabel,
   statusColor,
   statusText,
+  waterGrade,
 } from "@/lib/format";
 import type { DeviceDetail, Heartbeat, TaskBrief } from "@/lib/types";
 
@@ -93,9 +95,15 @@ export default function DeviceDetailPage() {
   }
 
   const data = device.data;
-  const rssiValues = [...data.heartbeats]
-    .reverse()
+  const orderedHeartbeats = [...data.heartbeats].reverse();
+  const rssiValues = orderedHeartbeats
     .map((item) => item.rssi_dbm)
+    .filter((value): value is number => value !== null);
+  const tdsValues = orderedHeartbeats
+    .map((item) => item.tds_ppm)
+    .filter((value): value is number => value !== null);
+  const turbidityValues = orderedHeartbeats
+    .map((item) => item.turbidity_ntu)
     .filter((value): value is number => value !== null);
 
   const heartbeatColumns = [
@@ -110,6 +118,28 @@ export default function DeviceDetailPage() {
     { title: "信号", dataIndex: "rssi_dbm", render: (value: number | null) => (value === null ? "—" : `${value} dBm`) },
     { title: "运行时长", dataIndex: "uptime_s", render: (value: number | null) => formatUptime(value) },
     { title: "重量", dataIndex: "weight_g", render: (value: number | null) => (value === null ? "—" : `${value} g`) },
+    { title: "水温", dataIndex: "water_temp_c", render: (value: number | null) => (value === null ? "—" : `${value.toFixed(1)} °C`) },
+    {
+      title: "TDS",
+      dataIndex: "tds_ppm",
+      render: (value: number | null) => {
+        if (value === null) return "—";
+        const grade = waterGrade(value);
+        return (
+          <Space size={4}>
+            <Tag color={grade.color}>{grade.label}</Tag>
+            {value} ppm
+          </Space>
+        );
+      },
+    },
+    { title: "浊度", dataIndex: "turbidity_ntu", render: (value: number | null) => (value === null ? "—" : `${value.toFixed(1)} NTU`) },
+    {
+      title: "电量",
+      dataIndex: "battery_pct",
+      render: (value: number | null) =>
+        value === null ? "—" : <Tag color={batteryColor(value)}>{value}%</Tag>,
+    },
     { title: "SSID", dataIndex: "ssid", render: (value: string | null) => value || "—" },
   ];
 
@@ -186,7 +216,7 @@ export default function DeviceDetailPage() {
 
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={14}>
-          <Card variant="borderless" title="设备信息">
+          <Card variant="borderless" title="设备信息与硬件状态">
             <Descriptions column={2} size="small" colon={false}>
               <Descriptions.Item label="在线状态">
                 <Tag color={data.online ? "success" : "default"}>{deviceStatusText(data)}</Tag>
@@ -204,6 +234,35 @@ export default function DeviceDetailPage() {
               <Descriptions.Item label="台面重量">
                 {data.weight_g === null ? "—" : `${data.weight_g} g`}
               </Descriptions.Item>
+              <Descriptions.Item label="校准误差">
+                {data.calibration_error_g === null ? "—" : `${data.calibration_error_g.toFixed(1)} g`}
+              </Descriptions.Item>
+              <Descriptions.Item label="水温">
+                {data.water_temp_c === null ? "—" : `${data.water_temp_c.toFixed(1)} °C`}
+              </Descriptions.Item>
+              <Descriptions.Item label="TDS">
+                {data.tds_ppm === null ? (
+                  "—"
+                ) : (
+                  <Space size={6}>
+                    <Tag color={waterGrade(data.tds_ppm).color}>{waterGrade(data.tds_ppm).label}</Tag>
+                    {data.tds_ppm} ppm
+                  </Space>
+                )}
+              </Descriptions.Item>
+              <Descriptions.Item label="浊度">
+                {data.turbidity_ntu === null ? "—" : `${data.turbidity_ntu.toFixed(1)} NTU`}
+              </Descriptions.Item>
+              <Descriptions.Item label="电量">
+                {data.battery_pct === null ? (
+                  "—"
+                ) : (
+                  <Tag color={batteryColor(data.battery_pct)}>{data.battery_pct}%</Tag>
+                )}
+              </Descriptions.Item>
+              <Descriptions.Item label="距离">
+                {data.distance_cm === null ? "—" : `${data.distance_cm.toFixed(1)} cm`}
+              </Descriptions.Item>
               <Descriptions.Item label="IP 地址">{data.ip_address || "—"}</Descriptions.Item>
               <Descriptions.Item label="Wi-Fi">{data.ssid || "—"}</Descriptions.Item>
               <Descriptions.Item label="芯片">{data.chip || "—"}</Descriptions.Item>
@@ -216,7 +275,36 @@ export default function DeviceDetailPage() {
             </Descriptions>
           </Card>
           <Card variant="borderless" title="信号趋势（最近心跳）" style={{ marginTop: 16 }}>
-            <Sparkline values={rssiValues} />
+            <Sparkline values={rssiValues} label="信号趋势" />
+          </Card>
+          <Card variant="borderless" title="水质趋势（最近心跳）" style={{ marginTop: 16 }}>
+            <Row gutter={[16, 16]}>
+              <Col xs={24} md={12}>
+                <Space size={6} align="center">
+                  <span className="muted" style={{ fontSize: 12 }}>TDS</span>
+                  <span style={{ fontSize: 18, fontWeight: 600 }}>
+                    {data.tds_ppm === null ? "—" : `${data.tds_ppm} ppm`}
+                  </span>
+                  {data.tds_ppm === null ? null : (
+                    <Tag color={waterGrade(data.tds_ppm).color}>
+                      {waterGrade(data.tds_ppm).label}
+                    </Tag>
+                  )}
+                </Space>
+                <Sparkline values={tdsValues} label="TDS 趋势" />
+              </Col>
+              <Col xs={24} md={12}>
+                <Space size={6} align="center">
+                  <span className="muted" style={{ fontSize: 12 }}>浊度</span>
+                  <span style={{ fontSize: 18, fontWeight: 600 }}>
+                    {data.turbidity_ntu === null
+                      ? "—"
+                      : `${data.turbidity_ntu.toFixed(1)} NTU`}
+                  </span>
+                </Space>
+                <Sparkline values={turbidityValues} color="#F59E0B" label="浊度趋势" />
+              </Col>
+            </Row>
           </Card>
         </Col>
         <Col xs={24} xl={10}>
@@ -270,6 +358,7 @@ export default function DeviceDetailPage() {
           columns={heartbeatColumns}
           dataSource={data.heartbeats}
           pagination={{ pageSize: 8, showSizeChanger: false }}
+          scroll={{ x: 1100 }}
           locale={{ emptyText: "还没有心跳" }}
         />
       </Card>

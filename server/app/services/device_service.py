@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 from datetime import datetime, timedelta
 
@@ -39,6 +40,24 @@ def _clamp_int(value, minimum: int | None = None, maximum: int | None = None) ->
     try:
         parsed = int(value)
     except (TypeError, ValueError):
+        return None
+    if minimum is not None:
+        parsed = max(minimum, parsed)
+    if maximum is not None:
+        parsed = min(maximum, parsed)
+    return parsed
+
+
+def _clamp_float(
+    value, minimum: float | None = None, maximum: float | None = None
+) -> float | None:
+    if value is None:
+        return None
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(parsed):
         return None
     if minimum is not None:
         parsed = max(minimum, parsed)
@@ -144,11 +163,25 @@ async def handle_heartbeat(
     device.ip_address = str(payload["ip"])[:64] if payload.get("ip") else device.ip_address
     device.ssid = str(payload["ssid"])[:64] if payload.get("ssid") else device.ssid
     device.weight_g = _clamp_int(payload.get("weight_g"), 0)
-    if payload.get("calibration_error_g") is not None:
-        try:
-            device.calibration_error_g = float(payload["calibration_error_g"])
-        except (TypeError, ValueError):
-            pass
+    calibration_error_g = _clamp_float(payload.get("calibration_error_g"), 0, 10000)
+    water_temp_c = _clamp_float(payload.get("water_temp_c"), -55, 125)
+    tds_ppm = _clamp_int(payload.get("tds_ppm"), 0, 5000)
+    turbidity_ntu = _clamp_float(payload.get("turbidity_ntu"), 0, 3000)
+    battery_pct = _clamp_int(payload.get("battery_pct"), 0, 100)
+    distance_cm = _clamp_float(payload.get("distance_cm"), 0, 500)
+
+    if calibration_error_g is not None:
+        device.calibration_error_g = calibration_error_g
+    if water_temp_c is not None:
+        device.water_temp_c = water_temp_c
+    if tds_ppm is not None:
+        device.tds_ppm = tds_ppm
+    if turbidity_ntu is not None:
+        device.turbidity_ntu = turbidity_ntu
+    if battery_pct is not None:
+        device.battery_pct = battery_pct
+    if distance_cm is not None:
+        device.distance_cm = distance_cm
 
     device.last_heartbeat_at = now
     if _mark_online(device, now):
@@ -167,6 +200,12 @@ async def handle_heartbeat(
             ip_address=device.ip_address,
             ssid=device.ssid,
             weight_g=device.weight_g,
+            calibration_error_g=calibration_error_g,
+            water_temp_c=water_temp_c,
+            tds_ppm=tds_ppm,
+            turbidity_ntu=turbidity_ntu,
+            battery_pct=battery_pct,
+            distance_cm=distance_cm,
         )
     )
     return device

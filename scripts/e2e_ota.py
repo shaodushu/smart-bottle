@@ -54,12 +54,18 @@ class AdminClient:
     def headers(self) -> dict[str, str]:
         return {"Origin": self.origin, "X-CSRF-Token": self.csrf}
 
-    def upload(self, version: str, notes: str = "e2e") -> dict:
+    def upload(
+        self,
+        version: str,
+        notes: str = "e2e",
+        *,
+        model: str = "desk-dock-s3",
+    ) -> dict:
         content = firmware_bytes(version)
         response = self.client.post(
             "/api/v1/admin/firmwares",
             files={"file": (f"e2e-{version}.bin", content)},
-            data={"model": "desk-dock-s3", "version": version, "notes": notes},
+            data={"model": model, "version": version, "notes": notes},
             headers=self.headers(),
         )
         if response.status_code == 409:
@@ -130,6 +136,7 @@ def start_simulator(
     download_base_url: str,
     fail_mode: str = "none",
     exit_after_upgrade: bool = True,
+    model: str = "desk-dock-s3",
 ) -> subprocess.Popen:
     env = os.environ.copy()
     env.pop("VIRTUAL_ENV", None)
@@ -143,7 +150,7 @@ def start_simulator(
         "--device-id",
         device_id,
         "--model",
-        "desk-dock-s3",
+        model,
         "--firmware",
         firmware,
         "--mqtt-host",
@@ -198,7 +205,8 @@ def main() -> int:
     parser.add_argument("--origin", default=os.getenv("E2E_ORIGIN", "http://localhost:3000"))
     parser.add_argument("--username", default=os.getenv("ADMIN_USERNAME", "admin"))
     parser.add_argument("--password", default=os.getenv("ADMIN_PASSWORD", ""))
-    parser.add_argument("--device-id", default="sim-dock-01")
+    parser.add_argument("--device-id", default=None)
+    parser.add_argument("--model", default="desk-dock-s3")
     parser.add_argument("--mqtt-host", default=os.getenv("MQTT_HOST", "127.0.0.1"))
     parser.add_argument("--mqtt-port", type=int, default=int(os.getenv("MQTT_PORT", "1883")))
     parser.add_argument(
@@ -212,6 +220,10 @@ def main() -> int:
     parser.add_argument("--download-base-url", default=os.getenv("E2E_DOWNLOAD_BASE", "http://127.0.0.1:8080"))
     parser.add_argument("--full", action="store_true", help="also test failure + retry")
     args = parser.parse_args()
+    if not args.device_id:
+        args.device_id = (
+            "sim-base-01" if args.model == "bottle-base-c3" else "sim-dock-01"
+        )
     if not args.password:
         raise SystemExit("ADMIN_PASSWORD is required")
 
@@ -220,7 +232,7 @@ def main() -> int:
 
     sim = None
     try:
-        fw_110 = admin.upload("1.1.0")
+        fw_110 = admin.upload("1.1.0", model=args.model)
         log(f"uploaded firmware 1.1.0 ({fw_110['sha256'][:12]}…)")
 
         sim = start_simulator(
@@ -232,6 +244,7 @@ def main() -> int:
             mqtt_ws_path=args.mqtt_ws_path,
             password_env=args.password_env,
             download_base_url=args.download_base_url,
+            model=args.model,
         )
         device = admin.wait_device(args.device_id, online=True)
         assert device["fw_version"] == "1.0.0", device
@@ -249,7 +262,7 @@ def main() -> int:
         device = admin.wait_device(args.device_id, online=False)
         log(f"device offline: reason={device['offline_reason']}")
 
-        fw_120 = admin.upload("1.2.0")
+        fw_120 = admin.upload("1.2.0", model=args.model)
         deployment_id = admin.create_deployment(fw_120["id"], [args.device_id])
         pending = admin.deployment(deployment_id)
         assert pending["pending_count"] == 1, pending
@@ -264,6 +277,7 @@ def main() -> int:
             mqtt_ws_path=args.mqtt_ws_path,
             password_env=args.password_env,
             download_base_url=args.download_base_url,
+            model=args.model,
         )
         admin.wait_device(args.device_id, online=True)
         deployment = admin.wait_deployment(deployment_id, {"success", "partial", "failed"})
@@ -275,7 +289,7 @@ def main() -> int:
         sim = None
 
         if args.full:
-            fw_130 = admin.upload("1.3.0")
+            fw_130 = admin.upload("1.3.0", model=args.model)
             sim = start_simulator(
                 device_id=args.device_id,
                 firmware="1.2.0",
@@ -285,6 +299,7 @@ def main() -> int:
                 mqtt_ws_path=args.mqtt_ws_path,
                 password_env=args.password_env,
                 download_base_url=args.download_base_url,
+                model=args.model,
                 fail_mode="sha256",
             )
             admin.wait_device(args.device_id, online=True)
@@ -311,6 +326,7 @@ def main() -> int:
                 mqtt_ws_path=args.mqtt_ws_path,
                 password_env=args.password_env,
                 download_base_url=args.download_base_url,
+                model=args.model,
             )
             admin.wait_device(args.device_id, online=True)
             deployment = admin.wait_deployment(deployment_id, {"success", "partial", "failed"})
