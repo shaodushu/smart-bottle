@@ -228,6 +228,24 @@ flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROU
 - 默认只记录关键点/角度/标签，不保存图像、不上传；`--record-video` / `--save-error-frames` 为显式 opt-in。
 - 笔记本视角的结论只代表「笔记本视角」；产品立板需按 200 mm / 40–60 cm / 0–10° 机位复测。
 
+## 硬件模拟环境（Hardware Lab）
+
+没有真机时，在本机模拟设备上线、心跳、遥测、OTA 与坐姿：
+
+- 云端 MQTT 假设备：`tools/device_sim`（`sb-sim run`，支持 `desk-dock-s3` / `bottle-base-c3`）
+- 串口桥：`sb-sim bridge`，把 Wokwi/真板 `SBJSON` 串口行转成 MQTT 设备
+- 固件/GPIO：`tools/hardware_lab/firmware/desk-dock-s3`、`bottle-base-c3`（Wokwi 工程 + 面包板共用 sketch）
+- 摄像头：`tools/posture_lab`
+- 一键入口：`tools/hardware_lab/scripts/lab.sh`（`up` / `sim dock|base` / `bridge` / `e2e` / `status`）
+
+```bash
+./tools/hardware_lab/scripts/lab.sh up
+./tools/hardware_lab/scripts/lab.sh sim dock
+./tools/hardware_lab/scripts/lab.sh sim base
+```
+
+完整调研结论、接线/线束、数据链路与验收清单：[`docs/hardware-simulation/`](docs/hardware-simulation/README.md)。
+
 ## 版本
 
 `App 0.1.0` · Mock 数据版 · 2026-12-05

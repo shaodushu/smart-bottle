@@ -1,0 +1,17 @@
+# 实验室覆盖层：只把入口绑定到 127.0.0.1，避免把 broker/网关暴露到局域网。
+# 用法：
+#   docker compose -f deploy/compose.yaml -f deploy/compose.lab.yaml --env-file deploy/.env up -d
+#
+# 需要真机通过局域网直连时，不要用本文件，或在防火墙/端口映射上显式放行。
+services:
+  mosquitto:
+    ports: !override
+      - "127.0.0.1:${MQTT_PORT:-1883}:1883"
+
+  admin:
+    ports: !override
+      - "127.0.0.1:3000:3000"
+
+  gateway:
+    ports: !override
+      - "127.0.0.1:8080:80"

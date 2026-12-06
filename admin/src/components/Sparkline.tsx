@@ -2,10 +2,12 @@ export function Sparkline({
   values,
   color = "#2F6BFF",
   height = 46,
+  label = "趋势",
 }: {
   values: number[];
   color?: string;
   height?: number;
+  label?: string;
 }) {
   if (values.length === 0) {
     return <div className="muted" style={{ fontSize: 12 }}>暂无心跳数据</div>;
@@ -27,7 +29,7 @@ export function Sparkline({
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="none"
       role="img"
-      aria-label="信号趋势"
+      aria-label={label}
     >
       <polyline
         points={points}

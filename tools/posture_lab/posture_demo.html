@@ -207,7 +207,21 @@
 <div class="toast" id="toast"></div>
 
 <script type="module">
-import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
+let FilesetResolver = null;
+let PoseLandmarker = null;
+
+async function loadMediaPipe() {
+  try {
+    const module = await import("./web_vendor/vision_bundle.mjs");
+    FilesetResolver = module.FilesetResolver;
+    PoseLandmarker = module.PoseLandmarker;
+  } catch (error) {
+    showError(
+      "本地 MediaPipe 资源缺失或加载失败。请先在 tools/posture_lab 运行 bash download_web_vendor.sh，然后刷新页面。",
+    );
+    throw error;
+  }
+}
 
 const CFG = {
   torso: { start: 5, full: 15, weight: 40 },
@@ -911,9 +925,8 @@ async function init() {
 
   try {
     ui.model.textContent = "模型加载中…";
-    const vision = await FilesetResolver.forVisionTasks(
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm",
-    );
+    await loadMediaPipe();
+    const vision = await FilesetResolver.forVisionTasks("./web_vendor/wasm");
     const options = {
       baseOptions: {
         modelAssetPath: "models/pose_landmarker_lite.task",

@@ -69,9 +69,37 @@ LWT：
   "ssid": "home-wifi",
   "weight_g": 412,
   "calibration_error_g": 1.2,
+  "distance_cm": 30.4,
   "ts": "2026-12-06T10:00:30Z"
 }
 ```
+
+检测底座示例（水质字段）：
+
+```json
+{
+  "v": 1,
+  "device_id": "sim-base-01",
+  "model": "bottle-base-c3",
+  "fw_version": "1.2.0",
+  "rssi_dbm": -55,
+  "uptime_s": 12375,
+  "free_heap_bytes": 142336,
+  "ip": "192.168.1.24",
+  "ssid": "home-wifi",
+  "water_temp_c": 25.1,
+  "tds_ppm": 138,
+  "turbidity_ntu": 0.8,
+  "battery_pct": 86,
+  "ts": "2026-12-06T10:00:30Z"
+}
+```
+
+硬件状态字段（`water_temp_c` / `tds_ppm` / `turbidity_ntu` / `battery_pct` / `distance_cm`）均为可选：
+
+- `bottle-base-c3` 通常上报水温、TDS、浊度、电量；
+- `desk-dock-s3` 通常上报重量/校准误差，也可带距离（超声液位）；
+- 后端会存储这些字段并在管理后台设备详情/心跳历史中展示；未知字段仍忽略。
 
 ### hello
 

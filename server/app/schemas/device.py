@@ -34,6 +34,11 @@ class DeviceOut(BaseModel):
     ssid: str | None
     weight_g: int | None
     calibration_error_g: float | None
+    water_temp_c: float | None
+    tds_ppm: int | None
+    turbidity_ntu: float | None
+    battery_pct: int | None
+    distance_cm: float | None
     chip: str | None
     mac: str | None
     notes: str | None
@@ -58,6 +63,12 @@ class HeartbeatOut(BaseModel):
     ip_address: str | None
     ssid: str | None
     weight_g: int | None
+    calibration_error_g: float | None
+    water_temp_c: float | None
+    tds_ppm: int | None
+    turbidity_ntu: float | None
+    battery_pct: int | None
+    distance_cm: float | None
 
 
 class TaskBriefOut(BaseModel):

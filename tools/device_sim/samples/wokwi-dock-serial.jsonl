@@ -1,0 +1,7 @@
+SBJSON:{"type":"hello","model":"desk-dock-s3","fw_version":"0.1.0","chip":"esp32s3","mac":"aa:bb:cc:dd:ee:01","name":"Wokwi 桌面基座"}
+SBJSON:{"type":"status","online":true,"rssi_dbm":-52,"ip":"127.0.0.1","ssid":"Wokwi-GUEST"}
+SBJSON:{"type":"heartbeat","weight_g":412,"calibration_error_g":1.2,"rssi_dbm":-52,"uptime_s":3}
+SBJSON:{"type":"telemetry","readings":{"weight_g":412,"calibration_error_g":1.2,"water_temp_c":25.1,"tds_ppm":138,"turbidity_ntu":0.8}}
+SBJSON:{"type":"telemetry","readings":{"weight_g":405,"calibration_error_g":1.1,"water_temp_c":25.2,"tds_ppm":137,"turbidity_ntu":0.8}}
+SBJSON:{"type":"telemetry","readings":{"weight_g":398,"calibration_error_g":1.0,"water_temp_c":25.2,"tds_ppm":136,"turbidity_ntu":0.7}}
+SBJSON:{"type":"heartbeat","weight_g":398,"calibration_error_g":1.0,"rssi_dbm":-52,"uptime_s":33}

@@ -38,7 +38,7 @@ Base：`/api/v1/admin`。除登录外，所有接口要求 `sb_admin_session` Ht
 ## 设备
 
 - `GET /devices?q=&online=true|false&model=&fw_version=&page=&page_size=&sort=last_seen_at&order=desc`
-  - 设备字段：`id,name,model,fw_version,online,offline_reason,last_seen_at,last_heartbeat_at,rssi_dbm,uptime_s,free_heap_bytes,ip_address,ssid,weight_g,chip,mac,notes,last_seen_seconds_ago,active_task`
+  - 设备字段：`id,name,model,fw_version,online,offline_reason,last_seen_at,last_heartbeat_at,rssi_dbm,uptime_s,free_heap_bytes,ip_address,ssid,weight_g,calibration_error_g,water_temp_c,tds_ppm,turbidity_ntu,battery_pct,distance_cm,chip,mac,notes,last_seen_seconds_ago,active_task`
 - `GET /devices/{id}`：详情 + 最近 60 条心跳 + 最近 5 个任务 + 最近 20 个事件。
 - `PATCH /devices/{id}`：`{"name":"...","notes":"..."}`；审计。
 - `GET /devices/{id}/heartbeats?limit=60`

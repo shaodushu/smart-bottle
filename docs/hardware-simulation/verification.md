@@ -1,0 +1,134 @@
+# 硬件模拟环境验收清单
+
+> 状态标记：✅ 本机已实测；⚠️ 需人工；❌ 等真机/外设。
+
+## 1. 本机自动化（P0）
+
+```bash
+cd /Users/baymax/Code/smart-bottle
+./tools/hardware_lab/scripts/lab.sh up
+curl -fsS http://127.0.0.1:8080/healthz
+docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | grep sb-
+```
+
+- [x] ✅ `sb-mosquitto/sb-backend/sb-admin/sb-gateway` healthy。
+- [x] ✅ 8080/1883 只监听 `127.0.0.1`（`deploy/compose.lab.yaml`）。
+- [x] ✅ `/healthz` 返回 ok。
+
+### 1.1 双型号云端假设备
+
+```bash
+./tools/hardware_lab/scripts/lab.sh sim dock   # 终端 1
+./tools/hardware_lab/scripts/lab.sh sim base   # 终端 2
+./tools/hardware_lab/scripts/lab.sh status
+```
+
+- [x] ✅ `sim-dock-01` 在线，heartbeat 含 `weight_g/calibration_error_g`。
+- [x] ✅ `sim-base-01` 在线，heartbeat 含 `water_temp_c/tds_ppm/turbidity_ntu/battery_pct`。
+- [x] ✅ 后端 `devices` 表：`sim-dock-01 → esp32s3 / 412 g`，`sim-base-01 → esp32c3 / weight NULL`。
+- [x] ✅ 设备详情/心跳历史可见水温、TDS、浊度、电量（C3）；重量/校准误差（基座）。
+
+### 1.2 串口桥
+
+```bash
+./tools/hardware_lab/scripts/lab.sh bridge \
+  --device-id wokwi-dock-01 --model desk-dock-s3 \
+  --source file:samples/wokwi-dock-serial.jsonl \
+  --replay-delay-ms 200 --hold \
+  --jsonl ../hardware_lab/data/wokwi-dock.jsonl
+```
+
+- [x] ✅ MQTT 出现 `wokwi-dock-01`，`chip=esp32s3`，`weight_g=398`。
+- [x] ✅ `lab/telemetry` 消息落到 JSONL；后端不订阅、不建设备行之外的业务表。
+- [x] ✅ 收到 `ota/command` 时默认回报 `failed/ota_unsupported`（不会挂 30 分钟）。
+- [x] ✅ 设备详情显示「设备信息与硬件状态」：水温/TDS（好中差标签）/浊度/电量/距离/重量/校准误差；下方有 TDS/浊度趋势图；心跳表含水质列。
+
+### 1.3 OTA 回归
+
+```bash
+./tools/hardware_lab/scripts/lab.sh e2e --device-id e2e-dock-01 --full
+./tools/hardware_lab/scripts/lab.sh e2e --device-id e2e-base-01 --model bottle-base-c3 --full
+```
+
+- [x] ✅ 两次 `E2E PASSED`：在线升级、离线补发、SHA-256 失败、重试成功。
+- [x] ✅ 对 `wokwi-dock-01` / `wokwi-base-01` 下发 1.4.0：部署 `failed`，任务 `error_code=ota_unsupported`（串口桥不实现 OTA，预期行为）。
+
+### 1.4 后端与姿态测试
+
+```bash
+cd server && uv run ruff check app tests && uv run pytest -q
+cd ../tools/posture_lab && .venv/bin/python -m pytest -q
+```
+
+- [x] ✅ 后端 14 passed。
+- [x] ✅ posture_lab 11 passed（需本地 venv；无摄像头也可跑单测）。
+
+### 1.5 模拟器自测
+
+```bash
+cd tools/device_sim
+uv run python -m unittest discover -s tests -v
+```
+
+- [x] ✅ 9 passed：双模型 profile、SBJSON 解析、telemetry 包装、posture 事件过滤。
+
+## 2. Wokwi 人工验收（P1）
+
+### 2.1 桌面基座
+
+- [ ] ⚠️ 新建 ESP32-S3 DevKitC-1 项目，导入 `firmware/desk-dock-s3/diagram.json` + `sketch.ino`。
+- [ ] ⚠️ Library Manager 安装 `Adafruit GFX Library`、`Adafruit SSD1306`、`HX711`、`OneWire`、`DallasTemperature`。
+- [ ] ⚠️ 编译成功，串口 115200 出现 `SBJSON:{"type":"hello"...}`。
+- [ ] ⚠️ 拖动 DS18B20 温度、两个电位器、HC-SR04 距离 → `water_temp_c/tds_ppm/turbidity_ntu/distance_cm` 变化；HX711 用 Wokwi Automation 设置 `load` → `weight_g` 变化。
+- [ ] ⚠️ OLED 显示重量/TDS/NTU/温度/距离。
+- [ ] ⚠️ 保存串口日志 → `lab.sh bridge --source file:...` → 管理后台出现设备。
+
+### 2.2 检测底座
+
+- [ ] ⚠️ 新建 ESP32-C3-DevKitM-1 项目，导入 `firmware/bottle-base-c3/diagram.json` + `sketch.ino`。
+- [ ] ⚠️ 安装 `OneWire`、`DallasTemperature`，编译运行。
+- [ ] ⚠️ 串口出现 hello/telemetry/heartbeat；电位器/温度变化反映到 `tds_ppm/turbidity_ntu/water_temp_c`。
+- [ ] ⚠️ 串口日志经 bridge 后，管理后台显示 `bottle-base-c3`，且 `weight_g` 为空。
+- [ ] ⚠️ 明确记录：此链路绕过 BLE，只验证设备管理与遥测，不验证瓶底→基座 BLE。
+
+## 3. 实物面包板（P2，等硬件）
+
+按 `docs/obsidian/面包板验证方案.md` 接线，逐项打勾：
+
+- [ ] ❌ 断电通断：GND 全通；5 V 未串到 3V3/GPIO。
+- [ ] ❌ 上电 I2C 扫描：`0x48`（ADS1115）、`0x3C`（OLED）。
+- [ ] ❌ DS18B20 室温读数；手握升温。
+- [ ] ❌ TDS：1413 µS/cm 标准液单点标定；蒸馏水/盐水各读一组；记录 ADC/T/EC25/TDS。
+- [ ] ❌ 浊度：清水/标准浊度液各读一组。
+- [ ] ❌ 称重：HX711 去皮 + 100 g/500 g 线性与回零。
+- [ ] ❌ 超声：不同液位/距离读数稳定。
+- [ ] ❌ Wi-Fi/MQTT：设备在管理后台上线；心跳/重量正确。
+- [ ] ❌ 摄像头：Mac `posture_lab` 先跑 10 人误报 ≤1 次/小时；ESP32-CAM MJPEG 到 App 留到真机。
+- [ ] ❌ 固件 OTA：真实 flash 写入/回滚（本期未实现，仅 sb-sim 验证后端状态机）。
+
+## 4. 明确未验证项
+
+| 项 | 原因 |
+| --- | --- |
+| OV2640 成像 / FPC 接口 | Wokwi 不支持；无摄像头模组 |
+| ADS1115 时序/量程 | Wokwi 无官方件；等真板 |
+| TDS/浊度探头精度、长期漂移 | 需真实液体与标定液 |
+| HX711 机械结构/回零 | 需真实支架与砝码 |
+| BLE 瓶底→基座 | 仓库无 BLE 桥接固件 |
+| Wi-Fi RF/天线/功耗 | Wokwi/串口桥不覆盖 |
+| 无线充 TX/RX、IP5306、MAX98357A | 需硬件 |
+| 真实 OTA flash/回滚 | 本期固件未实现 OTA |
+| App ↔ 后端 ↔ 设备 | App 仍 Mock；服务端无 App 业务 API |
+| 立板摄像头几何/端侧 S3 推理 | 需产品机位与固件 |
+
+## 5. 常见故障
+
+| 现象 | 处理 |
+| --- | --- |
+| `docker compose` 拉 `nginx:alpine` 超时 | 本机 Docker Hub 不可达；`lab.sh` 已固定 `docker.m.daocloud.io` 镜像 |
+| 端口 8080/1883/3000 被占 | `lsof -nP -iTCP:<port>` 查占用；停旧服务或临时改端口 |
+| host 跑 E2E 连不上 broker | 必须 `MQTT_HOST=127.0.0.1`；`lab.sh e2e` 已处理 |
+| bridge 设备刚上线又离线 | 同一 `device_id` 有两个进程（client_id 冲突）；一台设备只留一个进程 |
+| Wokwi 连不上本机 broker | 免费版不能访问局域网；用串口桥，或付费私有网关 |
+| 固件串口没有 `SBJSON` | 串口波特率 115200；库未安装；`USE_WIFI_MQTT=1` 但缺 `secrets.h` |
+| OTA 任务一直 pending | 设备 ID 与固件 model 不匹配；或设备不在线；看后端日志 |

@@ -92,6 +92,11 @@ class Device(Base):
     ssid: Mapped[str | None] = mapped_column(String(64), nullable=True)
     weight_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
     calibration_error_g: Mapped[float | None] = mapped_column(Float, nullable=True)
+    water_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tds_ppm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    turbidity_ntu: Mapped[float | None] = mapped_column(Float, nullable=True)
+    battery_pct: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    distance_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
     chip: Mapped[str | None] = mapped_column(String(32), nullable=True)
     mac: Mapped[str | None] = mapped_column(String(32), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -116,6 +121,12 @@ class DeviceHeartbeat(Base):
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
     ssid: Mapped[str | None] = mapped_column(String(64), nullable=True)
     weight_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    calibration_error_g: Mapped[float | None] = mapped_column(Float, nullable=True)
+    water_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tds_ppm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    turbidity_ntu: Mapped[float | None] = mapped_column(Float, nullable=True)
+    battery_pct: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    distance_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class FirmwareRelease(Base):

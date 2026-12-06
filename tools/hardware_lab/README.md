@@ -1,0 +1,66 @@
+# Hardware Lab · 硬件模拟实验室
+
+在本机把「设备上线 / 心跳 / 遥测 / OTA / 坐姿」跑起来，不依赖真机。完整调研结论、能力矩阵与限制见 [`docs/hardware-simulation/README.md`](../../docs/hardware-simulation/README.md)。
+
+## 四条链路
+
+| 链路 | 运行位置 | 入口 |
+| --- | --- | --- |
+| 云端 MQTT 假设备 | Mac | `lab.sh sim dock` / `sim base` |
+| 固件/GPIO（Wokwi） | 浏览器 + Mac 串口桥 | `firmware/desk-dock-s3/`、`firmware/bottle-base-c3/` |
+| 实物面包板 | 真机 | 接线见 [`docs/hardware-simulation/wiring.md`](../../docs/hardware-simulation/wiring.md) |
+| Mac 摄像头姿态 | Mac | `lab.sh posture` / `tools/posture_lab` |
+
+## 快速开始
+
+```bash
+cd /Users/baymax/Code/smart-bottle
+
+# 1. 起本机 Compose（只绑 127.0.0.1）
+./tools/hardware_lab/scripts/lab.sh up
+
+# 2. 两个云端假设备（各开一个终端）
+./tools/hardware_lab/scripts/lab.sh sim dock
+./tools/hardware_lab/scripts/lab.sh sim base
+
+# 3. 看 retained 在线状态
+./tools/hardware_lab/scripts/lab.sh status
+
+# 4. 回放 Wokwi/串口日志（示例）
+./tools/hardware_lab/scripts/lab.sh bridge \
+  --device-id wokwi-dock-01 --model desk-dock-s3 \
+  --source file:../device_sim/samples/wokwi-dock-serial.jsonl \
+  --hold
+```
+
+管理后台：<http://127.0.0.1:8080>；健康检查：<http://127.0.0.1:8080/healthz>。
+
+## 串口桥协议
+
+固件每行输出一个 JSON（推荐加 `SBJSON:` 前缀，便于和启动日志区分）：
+
+```text
+SBJSON:{"type":"hello","model":"desk-dock-s3","fw_version":"0.1.0","chip":"esp32s3","name":"Wokwi 桌面基座"}
+SBJSON:{"type":"heartbeat","weight_g":412,"calibration_error_g":1.2}
+SBJSON:{"type":"telemetry","readings":{"weight_g":412,"tds_ppm":138,"water_temp_c":25.1}}
+SBJSON:{"type":"ota/progress","task_id":"...","attempt":1,"state":"downloading","progress":42}
+SBJSON:{"type":"ota/result","task_id":"...","attempt":1,"state":"success"}
+```
+
+- `hello/status/heartbeat/ota/*` → 标准 `smartbottle/v1/devices/{id}/...`。
+- `telemetry/sensor` → `.../lab/telemetry`（后端不订阅，仅 `mosquitto_sub` 观察/JSONL 记录）。
+- `posture-events` 模式读取 `tools/posture_lab/data/events/*.jsonl`，只转发 `round_labeled`/`alert` 到 `.../lab/posture`。
+- 串口桥不实现 OTA；收到 `ota/command` 默认快速回报 `ota_unsupported`。OTA 请用 `sb-sim run` 验证。
+
+## 固件目录
+
+```text
+firmware/desk-dock-s3/   ESP32-S3 DevKitC-1 + HX711 + SSD1306 + DS18B20 + 电位器 + HC-SR04
+firmware/bottle-base-c3/ ESP32-C3 DevKitM-1 + DS18B20 + 电位器（串口）
+```
+
+Wokwi 使用：新建项目 → 导入对应目录的 `diagram.json` / `sketch.ino` → 运行；串口输出保存为文件后用 `lab.sh bridge` 回放。真板烧录同一份 sketch，按需打开 `USE_ADS1115` / `USE_WIFI_MQTT`，凭据只放本地 `secrets.h`。
+
+## 数据
+
+`tools/hardware_lab/data/` 已 gitignore，用于串口日志、JSONL、CSV。不要提交密码、真实设备凭据或公网 IP。
