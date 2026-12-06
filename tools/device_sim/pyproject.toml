@@ -1,0 +1,15 @@
+[project]
+name = "smart-bottle-sim"
+version = "0.1.0"
+description = "Smart bottle device simulator for MQTT/OTA end-to-end validation"
+requires-python = ">=3.12"
+dependencies = [
+    "paho-mqtt>=2.1",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+sb-sim = "sb_sim.cli:main"
+
+[tool.uv]
+package = true

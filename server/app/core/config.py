@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """All runtime configuration comes from environment variables / .env."""
+
+    app_name: str = "Smart Bottle Device API"
+    app_version: str = "0.1.0"
+    app_env: str = "demo"
+    enable_docs: bool = True
+    log_level: str = "INFO"
+
+    # Admin auth
+    secret_key: str = "change-me-in-env"
+    admin_username: str = "admin"
+    admin_password: str = "CHANGE_ME_admin_password"
+    admin_display_name: str = "管理员"
+    admin_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    cookie_name: str = "sb_admin_session"
+    cookie_secure: bool = False
+    session_ttl_hours: int = 12
+    login_max_failures: int = 5
+    login_lock_minutes: int = 15
+
+    # Storage
+    database_url: str = "sqlite+aiosqlite:///./data/app.db"
+    firmware_dir: Path = Path("./data/firmware")
+    max_firmware_bytes: int = 16 * 1024 * 1024
+    require_esp_magic: bool = True
+    public_base_url: str = "http://127.0.0.1:8080"
+    download_token_ttl_seconds: int = 1800
+
+    # MQTT
+    mqtt_enabled: bool = True
+    mqtt_host: str = "127.0.0.1"
+    mqtt_port: int = 1883
+    mqtt_username: str = "backend"
+    mqtt_password: str = ""
+    mqtt_device_username: str = "device"
+    mqtt_public_host: str = "127.0.0.1"
+    mqtt_public_port: int = 1883
+    mqtt_topic_prefix: str = "smartbottle/v1/devices"
+    mqtt_client_id: str = "smartbottle-backend"
+
+    # Device / OTA behavior
+    device_offline_after_seconds: int = 90
+    command_republish_seconds: int = 120
+    task_total_timeout_seconds: int = 1800
+    heartbeat_retention_days: int = 7
+    max_deployment_targets: int = 500
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    @property
+    def admin_origin_list(self) -> list[str]:
+        return [item.strip() for item in self.admin_origins.split(",") if item.strip()]
+
+    @property
+    def sync_database_url(self) -> str:
+        return self.database_url.replace("+aiosqlite", "")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

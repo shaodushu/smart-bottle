@@ -157,6 +157,30 @@ flutter run --dart-define=USE_MOCK=false \
 
 调试覆盖不持久化；「重置演示数据与覆盖」可恢复。
 
+## 设备管理后台（Demo）
+
+仓库新增了与 Flutter App 独立的设备管理后台，**本期不改 App 代码**，App 仍走 Mock：
+
+- 后端 `server/`：FastAPI + SQLite + aiomqtt，管理端 API、设备心跳/在线状态、固件与 OTA 状态机。
+- 管理后台 `admin/`：Next.js 16 + Ant Design，登录、总览、设备列表/详情、固件上传、升级部署、事件、审计、设备接入说明。
+- 设备链路：Mosquitto MQTT（状态/心跳/OTA 指令/进度/结果），固件走短时签名 URL 下载。
+- 设备模拟器 `tools/device_sim/`：没有真实固件时验证完整 OTA 链路。
+- 部署 `deploy/compose.yaml`：Mosquitto + 后端 + 管理后台 + 网关（8080 对外，管理页与 API 同源）一键起。
+
+快速开始（占位符 `<PUBLIC_HOST>` 用完即填，不要提交真实 IP/密码）：
+
+```bash
+cp deploy/.env.example deploy/.env
+# 填 SECRET_KEY / ADMIN_PASSWORD / MQTT_PASSWORD / MQTT_DEVICE_PASSWORD
+# 以及 PUBLIC_BASE_URL / MQTT_PUBLIC_HOST / ADMIN_ORIGINS
+./deploy/scripts/gen_mqtt_passwd.sh
+docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
+```
+
+管理后台：`http://<PUBLIC_HOST>:8080`（网关同源代理 `/api`）；健康检查：`http://<PUBLIC_HOST>:8080/healthz`；MQTT：`1883`。
+
+完整文档：[`docs/device-management/`](docs/device-management/)（架构、MQTT 契约、管理端 API、固件/OTA、安全边界、验收清单）。
+
 ## 材料归档
 
 完整 Obsidian 项目在 [`docs/obsidian/`](docs/obsidian/)，索引与敏感信息说明见 [`docs/README.md`](docs/README.md)。包含：
@@ -178,7 +202,8 @@ flutter run --dart-define=USE_MOCK=false \
 - **真实 API**：服务器端口与接口契约未定；当前默认 Mock，`flutter analyze` / `flutter test` 不依赖网络。
 - **iOS 构建**：`flutter build ios --simulator` 受 Flutter 3.44.2 + Xcode 27 的 `lipo` 多架构兼容问题影响；用 `flutter run -d <UDID>` 验证。
 - **Android**：已生成平台目录，未验证构建。
-- **不做**：账号/登录/多人/多设备、云端长期历史/导出、消息推送、摄像头实时预览、语音唤醒、真实设备 BLE/服务器链路。
+- **App 不做**：账号/登录/多人/多设备、云端长期历史/导出、消息推送、摄像头实时预览、语音唤醒、真实设备 BLE 链路；App 本期仍只走 Mock。
+- **设备管理后台**：已实做 MQTT 设备链路、在线信息、固件与远程 OTA；接口在 `/api/v1/admin` 与 `/api/v1/device`，下期再把 App 设备页接上。
 
 ## 开发命令
 
@@ -205,6 +230,7 @@ flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROU
 
 ## 版本
 
-`0.1.0` · Mock 数据版 · 2026-12-05
+`App 0.1.0` · Mock 数据版 · 2026-12-05
+`设备管理后台 0.1.0` · FastAPI + Next.js + MQTT OTA · 2026-12-06
 
 内部资料，未授权公开。App 与材料默认仅本地/团队内部使用。

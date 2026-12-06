@@ -1,0 +1,140 @@
+# 设备管理后台（Demo）
+
+智能水杯 / 桌面健康助手的设备管理后台：设备在线信息、固件管理、MQTT 远程 OTA 升级。
+
+- 后端：`server/`（FastAPI + SQLite + aiomqtt）
+- 管理后台：`admin/`（Next.js 16 + Ant Design）
+- 设备链路：Mosquitto MQTT；固件通过签名 URL 下载
+- 设备模拟器：`tools/device_sim/`
+- 部署：`deploy/compose.yaml`
+
+> 本目录文档使用 `<PUBLIC_HOST>` 等占位符，不包含真实公网 IP、密码或飞书内部信息。
+
+## 架构
+
+```
+ESP32 (desk dock)                        浏览器
+  │  MQTT :1883（状态/心跳/OTA 指令/进度/结果）   │ http://<HOST>:8080
+  ▼                                          ▼
+Mosquitto ◄──────── MQTT ────────► FastAPI :8080 ◄── SQLite + 固件文件
+  ▲                                   ▲        │
+  │                                   │        └── 网关 :8080 ──> Next.js :3000
+  └──────── HTTP 下载固件（签名 URL） ◄─┘
+```
+
+- 设备只连 MQTT；固件二进制通过 FastAPI 的短时签名 URL 下载，ESP-IDF 不需要额外 Header。
+- 管理后台经 Next.js rewrite 把 `/api/*` 转发到后端，Cookie 同源；生产镜像构建时传 `API_PROXY_TARGET=http://backend:8080`。
+- 在线判定：retained `status=online` + LWT offline + 30s 心跳 + 后端 90s 无消息兜底。
+- OTA：指令不 retain；离线设备任务落库，上线/心跳/`ota/check` 时补发；`task_id + attempt` 幂等。
+
+## 快速开始（Docker Compose）
+
+前置：Docker + Compose、`deploy/mosquitto/passwd`（由脚本生成）。
+
+```bash
+cd /Users/baymax/Code/smart-bottle
+cp deploy/.env.example deploy/.env
+# 编辑 deploy/.env：
+#   SECRET_KEY / ADMIN_PASSWORD / MQTT_PASSWORD / MQTT_DEVICE_PASSWORD
+#   PUBLIC_BASE_URL / MQTT_PUBLIC_HOST / ADMIN_ORIGINS 改成设备可达地址
+./deploy/scripts/gen_mqtt_passwd.sh
+
+docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
+docker compose -f deploy/compose.yaml ps
+```
+
+入口：
+
+- 管理后台：`http://<PUBLIC_HOST>:8080`（网关同源代理 `/api`；admin 的 3000 只绑本机）
+- 健康检查：`http://<PUBLIC_HOST>:8080/healthz`
+- MQTT：`mqtt://<PUBLIC_HOST>:1883`
+- 本机调试可把 `<PUBLIC_HOST>` 设为 `127.0.0.1`。
+
+## 本地开发（不使用 Compose）
+
+1. 启动 Mosquitto（可用 Docker 只跑 broker）：
+
+```bash
+docker run -d --name sb-mosquitto -p 1883:1883 \
+  -v "$PWD/deploy/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
+  -v "$PWD/deploy/mosquitto/acl:/mosquitto/config/acl:ro" \
+  -v "$PWD/deploy/mosquitto/passwd:/mosquitto/config/passwd:ro" \
+  eclipse-mosquitto:2
+```
+
+2. 后端：
+
+```bash
+cd server
+set -a; source ../deploy/.env; set +a
+# 本地覆盖：MQTT_HOST=127.0.0.1，DATABASE_URL=sqlite+aiosqlite:///./data/dev.db
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8080
+```
+
+3. 管理后台（本地开发；若 Compose 已占用 3000，用 gateway 8080 或改端口）：
+
+```bash
+cd admin
+npm ci
+API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
+```
+
+## 设备模拟器
+
+```bash
+cd tools/device_sim
+uv sync
+export MQTT_DEVICE_PASSWORD=...   # 与 deploy/.env 一致
+
+uv run sb-sim make-firmware --version 1.1.0 --out /tmp/dummy-1.1.0.bin
+uv run sb-sim run --device-id sim-dock-01 --model desk-dock-s3 --firmware 1.0.0 \
+  --mqtt-host 127.0.0.1 --mqtt-port 1883 --mqtt-username device \
+  --heartbeat-interval 5 --download-base-url http://127.0.0.1:8080
+```
+
+然后在管理后台上传 `/tmp/dummy-1.1.0.bin`，创建升级部署，观察进度到成功。完整自动验收：
+
+```bash
+set -a; source deploy/.env; set +a
+cd server && uv run python ../scripts/e2e_ota.py --api-base http://127.0.0.1:8080 --full
+```
+
+## 目录
+
+```
+server/                 FastAPI 后端、SQLite、MQTT、OTA 状态机、pytest
+admin/                  Next.js 管理后台
+deploy/                 Compose、Mosquitto 配置/ACL、密码生成脚本、env 示例
+tools/device_sim/       设备模拟器（paho-mqtt + httpx）
+scripts/e2e_ota.py      真实 MQTT + HTTP 端到端验收
+docs/device-management/ 协议、API、安全、验收文档
+```
+
+## 环境变量
+
+| 变量 | 说明 |
+| --- | --- |
+| `SECRET_KEY` | 会话与下载签名密钥，至少 32 字节随机值 |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | 首次启动种子的管理员账号，密码 ≥12 位 |
+| `ADMIN_ORIGINS` | 允许的管理后台 Origin，逗号分隔 |
+| `COOKIE_SECURE` | Demo 明文 HTTP 为 false；HTTPS 后改 true |
+| `PUBLIC_BASE_URL` | 设备可达的后端根地址，用于拼签名下载 URL |
+| `MQTT_HOST` / `MQTT_PORT` | 后端连接 broker 的地址（Compose 内为 `mosquitto:1883`） |
+| `MQTT_PUBLIC_HOST` / `MQTT_PUBLIC_PORT` | 设备侧连接地址，用于接入说明页 |
+| `MQTT_USERNAME` / `MQTT_PASSWORD` | 后端 MQTT 账号（ACL 可读写全部设备 topic） |
+| `MQTT_DEVICE_USERNAME` / `MQTT_DEVICE_PASSWORD` | 设备共享账号；设备 `client_id` 必须等于 device_id |
+| `DATABASE_URL` | `sqlite+aiosqlite:////data/app.db`（Docker） |
+| `FIRMWARE_DIR` | `/data/firmware`（Docker） |
+| `DEVICE_OFFLINE_AFTER_SECONDS` | 90s 无消息置离线 |
+| `COMMAND_REPUBLISH_SECONDS` | 指令重发间隔，默认 120s |
+| `TASK_TOTAL_TIMEOUT_SECONDS` | 进行中任务超时，默认 1800s |
+| `MAX_FIRMWARE_BYTES` | 固件上限，默认 16 MiB |
+| `ENABLE_DOCS` | 是否开放 `/docs`；Demo 服务器建议 false |
+
+## Demo 简化与已知边界
+
+- SQLite 单写者、单 uvicorn worker；表结构启动时 `create_all` 自动创建，未接 Alembic。正式化前补迁移与 Postgres。
+- 设备共享 MQTT 账号 + `%c` client_id ACL 只能防误连，不能防伪造；正式化换每设备凭证 / mTLS。
+- 明文 HTTP/MQTT；正式化 HTTPS、TLS MQTT、安全启动、限流/WAF。
+- 固件 SHA-256 只保证完整性，不保证来源真实性；设备侧还应做安全启动/签名校验。
+- 详见 [security.md](security.md)。

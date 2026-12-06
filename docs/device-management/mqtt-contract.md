@@ -1,0 +1,219 @@
+# MQTT 与 OTA 协议契约
+
+前缀：`smartbottle/v1/devices/{device_id}`。所有 topic 使用 QoS 1；除 `status` 外都不 retain。
+
+设备 ID 规则：`^[a-z0-9][a-z0-9_-]{2,63}$`，同时作为 MQTT `client_id`。
+
+## Topic
+
+| Topic | 方向 | Retain | 说明 |
+| --- | --- | --- | --- |
+| `.../status` | 设备→后端 | 是 | 在线状态；LWT 为离线 |
+| `.../heartbeat` | 设备→后端 | 否 | 30s 心跳与遥测 |
+| `.../hello` | 设备→后端 | 否 | 首次/重连注册信息 |
+| `.../ota/check` | 设备→后端 | 否 | 询问是否有待执行升级 |
+| `.../ota/command` | 后端→设备 | 否 | 升级指令或取消指令 |
+| `.../ota/progress` | 设备→后端 | 否 | 下载/校验/写入进度 |
+| `.../ota/result` | 设备→后端 | 否 | 成功/失败结果 |
+
+指令绝对不能 retain：设备每次重连都会收到 retained 消息，导致重复安装。离线补发由后端数据库的 pending 任务负责。
+
+## 连接顺序
+
+1. 以 `client_id = device_id`、用户名 `device` 连接，配置 LWT（`status`，retained，QoS 1，offline payload）。
+2. 等 CONNACK。
+3. 订阅 `.../ota/command`，等 SUBACK。
+4. 发布 retained `status online`。
+5. 发布 `hello` 与 `ota/check`。
+6. 每 30s 发布 `heartbeat`。
+
+先订阅后上线，避免后端看到 online 立刻下发指令时设备还没订阅。若仍漏掉，后端每 120s 重发 `sent` 任务，设备用 `task_id + attempt` 去重。
+
+## Payload
+
+### status（retained）
+
+```json
+{
+  "v": 1,
+  "device_id": "sim-dock-01",
+  "online": true,
+  "model": "desk-dock-s3",
+  "fw_version": "1.2.0",
+  "ip": "192.168.1.23",
+  "ssid": "home-wifi",
+  "rssi_dbm": -55,
+  "uptime_s": 12345,
+  "ts": "2026-12-06T10:00:00Z"
+}
+```
+
+LWT：
+
+```json
+{"v":1,"device_id":"sim-dock-01","online":false,"reason":"lwt"}
+```
+
+### heartbeat
+
+```json
+{
+  "v": 1,
+  "device_id": "sim-dock-01",
+  "model": "desk-dock-s3",
+  "fw_version": "1.2.0",
+  "rssi_dbm": -55,
+  "uptime_s": 12375,
+  "free_heap_bytes": 142336,
+  "ip": "192.168.1.23",
+  "ssid": "home-wifi",
+  "weight_g": 412,
+  "calibration_error_g": 1.2,
+  "ts": "2026-12-06T10:00:30Z"
+}
+```
+
+### hello
+
+```json
+{
+  "v": 1,
+  "device_id": "sim-dock-01",
+  "model": "desk-dock-s3",
+  "fw_version": "1.2.0",
+  "chip": "esp32s3",
+  "mac": "aa:bb:cc:dd:ee:ff",
+  "name": "桌面基座 sim-dock-01",
+  "ts": "2026-12-06T10:00:00Z"
+}
+```
+
+### ota/check
+
+```json
+{
+  "v": 1,
+  "device_id": "sim-dock-01",
+  "model": "desk-dock-s3",
+  "current_version": "1.2.0",
+  "request_id": "boot-1765000000"
+}
+```
+
+### ota/command（后端→设备）
+
+```json
+{
+  "v": 1,
+  "type": "ota",
+  "task_id": "b3d1c2f0-...",
+  "attempt": 1,
+  "deployment_id": "0f2e...",
+  "firmware": {
+    "id": "89ab...",
+    "model": "desk-dock-s3",
+    "version": "1.3.0",
+    "size_bytes": 1234567,
+    "sha256": "64-hex",
+    "url": "http://<PUBLIC_HOST>:8080/api/v1/device/firmware/89ab.../download?token=...",
+    "url_expires_at": "2026-12-06T10:31:00Z"
+  },
+  "issued_at": "2026-12-06T10:01:00Z"
+}
+```
+
+取消：
+
+```json
+{"v":1,"type":"cancel","task_id":"...","attempt":1,"reason":"admin_cancelled"}
+```
+
+### ota/progress
+
+`state` ∈ `downloading` / `verifying` / `applying`；`progress` 0–100。
+
+```json
+{
+  "v": 1,
+  "device_id": "sim-dock-01",
+  "task_id": "b3d1c2f0-...",
+  "attempt": 1,
+  "state": "downloading",
+  "progress": 42,
+  "bytes_downloaded": 524288,
+  "bytes_total": 1234567,
+  "ts": "2026-12-06T10:02:00Z"
+}
+```
+
+### ota/result
+
+```json
+{
+  "v": 1,
+  "device_id": "sim-dock-01",
+  "task_id": "b3d1c2f0-...",
+  "attempt": 1,
+  "state": "success",
+  "from_version": "1.2.0",
+  "to_version": "1.3.0",
+  "error_code": null,
+  "error_message": null,
+  "ts": "2026-12-06T10:03:00Z"
+}
+```
+
+失败时 `state=failed`，常见 `error_code`：`http_404`、`sha256_mismatch`、`flash_error`、`aborted`、`timeout`、`model_mismatch`、`download_error`。
+
+## 后端状态机
+
+```
+pending ──下发──> sent ──进度──> downloading ──> verifying ──> applying ──> success
+   ▲                 │                │               │             │
+   └── retry ────────┴──── failed / timeout / cancel ─┴─────────────┘
+```
+
+- `success/failed/cancelled` 终态；重复、迟到、低 attempt 的 report 忽略。
+- 进度单调；`sent` 可直接 `success`。
+- 成功后乐观更新设备固件版本；心跳版本是最终事实。
+- `applying` 不可取消；其余未终态可取消。
+- 重试让同一任务 `attempt+1`、回到 pending。
+- 进行中 30min 无活动 → failed（timeout）；pending 不超时。
+- 同一设备同时只允许一个 OTA 任务，其余排队。
+
+## 在线判定
+
+- 任意合法设备消息刷新 `last_seen_at`（服务端时间），置在线。
+- `status offline`/LWT 置离线；5s 内刚有心跳/status 时忽略 LWT，防重连竞争。
+- 90s 无消息由 sweeper 置离线（覆盖 broker 重启后残留的 retained online）。
+- 后端启动时先把缓存在线置 false，再由 retained status / 心跳恢复。
+
+## Mosquitto 鉴权
+
+`deploy/mosquitto/acl`：
+
+```text
+user backend
+topic readwrite smartbottle/v1/devices/#
+topic read $SYS/broker/version
+
+user device
+pattern readwrite smartbottle/v1/devices/%c/#
+```
+
+- `backend` 账号给后端；`device` 账号共享给所有设备。
+- `pattern` 使用 `%c`（client_id），设备只能访问自己的命名空间。
+- 已知限制：共享密码下，恶意设备可伪造 client_id 冒充其他设备。Demo 接受；正式化换每设备凭证 / dynamic-security / mTLS。
+
+## ESP-IDF 接入要点
+
+- `esp_mqtt_client` 配置 LWT：topic `status`、offline payload、QoS1、retain=1。
+- `MQTT_EVENT_CONNECTED` 中先 `esp_mqtt_client_subscribe(".../ota/command")`，再发布 online/hello/check。
+- MQTT buffer 建议 ≥ 2048 字节；命令 JSON 可能分片，按 `data_len/total_data_len` 累积后再解析。
+- 收到 `ota/command`：校验 model、按 `(task_id, attempt)` 去重；下载签名 URL。
+- SHA-256：`esp_https_ota` 不提供逐块哈希回调；需要逐块校验时用 `esp_http_client` + `esp_ota_begin/write/end` + `mbedtls_sha256_update`，校验通过后再 `esp_ota_set_boot_partition`。
+- 分区表准备两个 OTA app 槽 + otadata；开启 `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`。
+- 新固件真正启动并连上 MQTT 后再回报 `success`；避免「写入成功但启动失败」被误判为成功。
+- 明文 HTTP 仅 Demo；正式化改 HTTPS（8883/443）并启用安全启动与 Flash 加密。
+
+完整文档见 [firmware-ota.md](firmware-ota.md)。

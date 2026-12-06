@@ -1,0 +1,243 @@
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface User {
+  id: number;
+  username: string;
+  display_name: string;
+}
+
+export interface AuthResponse {
+  user: User;
+  csrf_token: string;
+  expires_at: string;
+}
+
+export interface ActiveTask {
+  id: string;
+  deployment_id: string;
+  deployment_name: string;
+  status: string;
+  progress: number;
+  attempt: number;
+  to_version: string;
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  model: string;
+  fw_version: string | null;
+  online: boolean;
+  offline_reason: string | null;
+  last_seen_at: string | null;
+  last_heartbeat_at: string | null;
+  last_online_at: string | null;
+  rssi_dbm: number | null;
+  uptime_s: number | null;
+  free_heap_bytes: number | null;
+  ip_address: string | null;
+  ssid: string | null;
+  weight_g: number | null;
+  calibration_error_g: number | null;
+  chip: string | null;
+  mac: string | null;
+  notes: string | null;
+  first_seen_at: string;
+  created_at: string;
+  updated_at: string;
+  last_seen_seconds_ago: number | null;
+  active_task: ActiveTask | null;
+}
+
+export interface Heartbeat {
+  id: number;
+  received_at: string;
+  device_ts: string | null;
+  fw_version: string | null;
+  model: string | null;
+  rssi_dbm: number | null;
+  uptime_s: number | null;
+  free_heap_bytes: number | null;
+  ip_address: string | null;
+  ssid: string | null;
+  weight_g: number | null;
+}
+
+export interface UploadDeviceEvent {
+  id: number;
+  type: string;
+  message: string | null;
+  meta: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface TaskBrief {
+  id: string;
+  deployment_id: string;
+  status: string;
+  progress: number;
+  attempt: number;
+  from_version: string | null;
+  to_version: string;
+  error_code: string | null;
+  error_message: string | null;
+  created_at: string;
+  sent_at: string | null;
+  completed_at: string | null;
+}
+
+export interface DeviceDetail extends Device {
+  heartbeats: Heartbeat[];
+  recent_tasks: TaskBrief[];
+  recent_events: UploadDeviceEvent[];
+}
+
+export interface DeviceEvent {
+  id: number;
+  device_id: string;
+  type: string;
+  message: string | null;
+  meta: Record<string, unknown> | null;
+  created_at: string;
+  device_name: string | null;
+}
+
+export interface Firmware {
+  id: string;
+  model: string;
+  version: string;
+  original_filename: string;
+  size_bytes: number;
+  sha256: string;
+  notes: string | null;
+  uploaded_by: string | null;
+  created_at: string;
+  deleted_at: string | null;
+  deployment_count: number;
+}
+
+export interface TaskDevice {
+  id: string;
+  name: string;
+  model: string;
+  online: boolean;
+}
+
+export interface Task {
+  id: string;
+  deployment_id: string;
+  attempt: number;
+  status: string;
+  progress: number;
+  from_version: string | null;
+  to_version: string;
+  sent_at: string | null;
+  started_at: string | null;
+  last_report_at: string | null;
+  completed_at: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  cancel_requested_at: string | null;
+  created_at: string;
+  device: TaskDevice | null;
+}
+
+export interface Deployment {
+  id: string;
+  name: string;
+  status: string;
+  firmware: { id: string; version: string; model: string };
+  target: {
+    type: string;
+    device_ids: string[] | null;
+    online_only: boolean;
+    exclude_current_version: boolean;
+  };
+  total_count: number;
+  pending_count: number;
+  in_progress_count: number;
+  success_count: number;
+  failed_count: number;
+  cancelled_count: number;
+  progress_percent: number;
+  cancel_requested_at: string | null;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  updated_at: string;
+}
+
+export interface DeploymentDetail extends Deployment {
+  tasks: Task[];
+}
+
+export interface ServerEvent {
+  id: number;
+  device_id: string;
+  type: string;
+  message: string | null;
+  meta: Record<string, unknown> | null;
+  created_at: string;
+  device_name: string | null;
+}
+
+export interface Stats {
+  generated_at: string;
+  system: {
+    mqtt_connected: boolean;
+    db_ok: boolean;
+    version: string;
+    uptime_s: number;
+    server_time: string;
+  };
+  devices: {
+    total: number;
+    online: number;
+    offline: number;
+    by_model: { model: string; count: number; online: number }[];
+    firmware_versions: { model: string; version: string | null; count: number }[];
+  };
+  firmwares: {
+    total: number;
+    latest: { id: string; model: string; version: string; created_at: string }[];
+  };
+  deployments: {
+    total: number;
+    running: number;
+    success_24h: number;
+    failed_24h: number;
+  };
+  tasks: {
+    pending: number;
+    in_progress: number;
+    success_24h: number;
+    failed_24h: number;
+  };
+  recent_events: DeviceEvent[];
+}
+
+export interface AuditLog {
+  id: number;
+  actor_username: string | null;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  detail: Record<string, unknown> | null;
+  ip_address: string | null;
+  user_agent: string | null;
+  created_at: string;
+}
+
+export interface OnboardingInfo {
+  mqtt_host: string;
+  mqtt_port: number;
+  mqtt_username: string;
+  topic_prefix: string;
+  topics: Record<string, string>;
+  simulator_command: string;
+}

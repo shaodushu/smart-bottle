@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ActiveTaskOut(BaseModel):
+    id: str
+    deployment_id: str
+    deployment_name: str
+    status: str
+    progress: int
+    attempt: int
+    to_version: str
+
+
+class DeviceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    model: str
+    fw_version: str | None
+    online: bool
+    offline_reason: str | None
+    last_seen_at: datetime | None
+    last_heartbeat_at: datetime | None
+    last_online_at: datetime | None
+    rssi_dbm: int | None
+    uptime_s: int | None
+    free_heap_bytes: int | None
+    ip_address: str | None
+    ssid: str | None
+    weight_g: int | None
+    calibration_error_g: float | None
+    chip: str | None
+    mac: str | None
+    notes: str | None
+    first_seen_at: datetime
+    created_at: datetime
+    updated_at: datetime
+    last_seen_seconds_ago: int | None = None
+    active_task: ActiveTaskOut | None = None
+
+
+class HeartbeatOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    received_at: datetime
+    device_ts: str | None
+    fw_version: str | None
+    model: str | None
+    rssi_dbm: int | None
+    uptime_s: int | None
+    free_heap_bytes: int | None
+    ip_address: str | None
+    ssid: str | None
+    weight_g: int | None
+
+
+class TaskBriefOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    deployment_id: str
+    status: str
+    progress: int
+    attempt: int
+    from_version: str | None
+    to_version: str
+    error_code: str | None
+    error_message: str | None
+    created_at: datetime
+    sent_at: datetime | None
+    completed_at: datetime | None
+
+
+class DeviceDetailOut(DeviceOut):
+    heartbeats: list[HeartbeatOut] = Field(default_factory=list)
+    recent_tasks: list[TaskBriefOut] = Field(default_factory=list)
+    recent_events: list[dict] = Field(default_factory=list)
+
+
+class DevicePatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    notes: str | None = Field(default=None, max_length=2000)

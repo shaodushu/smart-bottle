@@ -1,0 +1,96 @@
+# 管理端 API
+
+Base：`/api/v1/admin`。除登录外，所有接口要求 `sb_admin_session` HttpOnly Cookie；除登录外的写操作还要求 `X-CSRF-Token` 与合法 `Origin`。
+
+分页：`page` 从 1 开始，`page_size` 默认 20、最大 100；响应 `{items,total,page,page_size}`。错误 `{detail, code?}`，`detail` 为中文提示。
+
+## 认证
+
+### POST /auth/login
+
+```json
+{"username":"admin","password":"..."}
+```
+
+200 返回：
+
+```json
+{"user":{"id":1,"username":"admin","display_name":"管理员"},"csrf_token":"...","expires_at":"2026-12-06T14:00:00Z"}
+```
+
+同时 `Set-Cookie: sb_admin_session=...; HttpOnly; SameSite=Lax; Path=/`。
+失败 401；连续 5 次失败锁定 15 分钟，返回 429。
+
+### POST /auth/logout
+
+需 CSRF；撤销会话、清 Cookie，返回 204。
+
+### GET /auth/me
+
+返回当前用户与 `csrf_token`；登录页刷新后由前端调用以恢复 CSRF token。
+
+## 总览与系统
+
+- `GET /stats`：设备总数/在线/离线、按型号与固件版本分布、固件数量、部署/任务 24h 统计、最近事件。
+- `GET /system/status`：`mqtt_connected`、`db_ok`、版本、uptime、服务器时间。
+- `GET /device-onboarding`：MQTT 接入 host/port/用户名、topic 模板与模拟器命令；**不返回密码**。
+
+## 设备
+
+- `GET /devices?q=&online=true|false&model=&fw_version=&page=&page_size=&sort=last_seen_at&order=desc`
+  - 设备字段：`id,name,model,fw_version,online,offline_reason,last_seen_at,last_heartbeat_at,rssi_dbm,uptime_s,free_heap_bytes,ip_address,ssid,weight_g,chip,mac,notes,last_seen_seconds_ago,active_task`
+- `GET /devices/{id}`：详情 + 最近 60 条心跳 + 最近 5 个任务 + 最近 20 个事件。
+- `PATCH /devices/{id}`：`{"name":"...","notes":"..."}`；审计。
+- `GET /devices/{id}/heartbeats?limit=60`
+- `GET /devices/{id}/tasks?page=&page_size=`
+
+## 固件
+
+- `GET /firmwares?model=&q=&include_deleted=&page=&page_size=`
+- `POST /firmwares`（multipart）：`file`（`.bin`）、`model`、`version`（`X.Y.Z`）、`notes?`
+  - 流式落盘 + SHA-256；校验 ESP magic `0xE9`；`(model,version)`、`(model,sha256)` 唯一；超 16 MiB 返回 413。
+- `GET /firmwares/{id}`；`GET /firmwares/{id}/download`（管理员 Cookie）。
+- `DELETE /firmwares/{id}`：软删；被部署引用时 409。
+
+## 升级部署
+
+创建：
+
+```json
+{
+  "name": "基座 v1.3.0 灰度",
+  "firmware_id": "uuid",
+  "target_type": "all",
+  "device_ids": null,
+  "online_only": false,
+  "exclude_current_version": true
+}
+```
+
+- `target_type=all`：该固件型号下所有设备；`devices`：显式 ID，型号必须匹配。
+- `online_only=false` 默认包含离线设备（任务 pending，上线补发）。
+- `exclude_current_version=true` 跳过已是目标版本的设备。
+- 目标在创建时快照；零目标返回 409；正在升级的设备跳过并在响应 `skipped` 中返回。
+- 返回 201 `{deployment, skipped}`。
+
+其它：
+
+- `GET /deployments?status=&firmware_id=&q=&page=&page_size=`
+- `GET /deployments/{id}`：汇总 + 最近 50 个任务。
+- `GET /deployments/{id}/tasks?status=&device_id=&page=&page_size=`
+- `POST /deployments/{id}/retry`：`{"device_ids": ["..."]}` 可选；failed/cancelled → pending，attempt+1。
+- `POST /deployments/{id}/tasks/{task_id}/retry`
+- `POST /deployments/{id}/cancel`：取消 pending/sent/downloading/verifying；applying 返回 409 列表。
+
+## 事件与审计
+
+- `GET /events?type=&device_id=&page=&page_size=`：上线/离线/注册/固件变化/OTA。
+- `GET /audit-logs?action=&actor=&page=&page_size=`：登录、改名、固件上传/删除、部署创建/重试/取消。
+
+## 设备侧下载
+
+```
+GET /api/v1/device/firmware/{firmware_id}/download?token=<itsdangerous token>
+```
+
+无需 Cookie/Header；token 30 分钟有效，绑定 firmware + task + device；返回 `application/octet-stream`、`Content-Length`、`ETag`、`X-Firmware-SHA256`、`Cache-Control: no-store`；不支持 Range。

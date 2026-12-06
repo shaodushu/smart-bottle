@@ -32,6 +32,7 @@
 | 飞书资料核对、三处旧口径冲突 | [`obsidian/飞书资料核对与冲突.md`](obsidian/飞书资料核对与冲突.md) |
 | 待评审修订清单 | [`obsidian/待评审修订清单.md`](obsidian/待评审修订清单.md) |
 | 项目分工、接口契约、四项验收 | [`obsidian/桌面健康助手-2026-12/项目分工.md`](obsidian/桌面健康助手-2026-12/项目分工.md) |
+| 设备管理后台（MQTT / OTA / 部署） | [`device-management/README.md`](device-management/README.md) |
 | 12 张产品/系统/电路/结构 SVG | `obsidian/附件/*.svg` |
 | 真原理图预览 | `obsidian/附件/原理图预览/` |
 | 嘉立创 BOM / 面包板材料 | `obsidian/附件/嘉立创BOM_打样版.csv` · `obsidian/附件/面包板材料清单.csv` |

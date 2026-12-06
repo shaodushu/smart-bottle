@@ -54,3 +54,34 @@ docs/obsidian/.obsidian/
 # Secrets / local env
 .env
 .env.*
+# Keep committed examples even though .env.* is ignored.
+!.env.example
+!**/.env.example
+
+# Device management backend / admin
+server/.venv/
+server/__pycache__/
+server/**/__pycache__/
+server/.pytest_cache/
+server/.ruff_cache/
+server/data/
+server/*.db
+server/*.db-*
+deploy/.env
+deploy/mosquitto/passwd
+deploy/mosquitto/data/
+admin/node_modules/
+admin/.next/
+admin/AGENTS.md
+tools/device_sim/*.egg-info/
+tools/device_sim/.venv/
+tools/device_sim/__pycache__/
+admin/out/
+admin/.env.local
+
+# Posture validation tool (local data / venv / model)
+tools/posture_lab/.venv/
+tools/posture_lab/__pycache__/
+tools/posture_lab/.pytest_cache/
+tools/posture_lab/models/*.task
+tools/posture_lab/data/
