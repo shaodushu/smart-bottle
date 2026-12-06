@@ -3,11 +3,11 @@
 > 以水杯为入口的桌面健康助手：自动记录喝水、坐姿抽查、水质筛查，并用一句有性格的话提醒你。
 > 本仓库是 **Flutter App**，由 Obsidian 项目「智能饮水瓶 / 桌面健康助手」的 PRD、HTML 原型与硬件材料实现而来。
 
-当前版本是 **可运行的 UI 原型**：
+当前版本是 **可运行的 UI 原型 + 真实设备数据联调版**：
 - P0 配网 + P1–P8 八个业务页
 - S1–S7 状态稿（首日空态、离线、演示模式、测量中/超时、配网失败、语音审核失败、喝水空态）
 - 互动版 / 极简版两套视觉，一键切换
-- Mock 数据跑通全部页面；真实服务器 API 与设备链路留好接口，等待端口与契约
+- 默认 Mock 数据跑通全部页面；`USE_MOCK=false` 时从 `/api/v1/app` 取设备/水质/喝水/坐姿/提醒/设置/语音，并通过 MQTT over WebSocket 订阅后端 app state 实时刷新
 
 ## 截图
 
@@ -118,8 +118,8 @@ lib/
 - 状态管理：`flutter_riverpod 2.6.1`，手写 `StateNotifierProvider`，不生成代码。
 - 路由：`go_router 14.8.1`，`StatefulShellRoute.indexedStack` 管 4 Tab；push 页隐藏底栏。
 - 主题：`AppTokens extends ThemeExtension`，颜色与形态 token 一起切换；互动版默认，极简版无彩色/无阴影/卡片用线、隐藏 mascot。
-- 数据：UI 只依赖 `SmartBottleRepository`；默认注入 `MockSmartBottleRepository`，`ApiSmartBottleRepository` 是等待真实契约的骨架。
-- 持久化：`sb.settings.v1`、`sb.voices.v1`、`sb.device.v1` 存 SharedPreferences；喝水/坐姿/水质历史每次启动按 Clock 重新生成种子。
+- 数据：UI 只依赖 `SmartBottleRepository`；默认注入 `MockSmartBottleRepository`，`USE_MOCK=false` 时注入 `ApiSmartBottleRepository`（REST + app MQTT state）。
+- 持久化：`sb.settings.v1`、`sb.voices.v1`、`sb.device.v1` 存 SharedPreferences；喝水/坐姿/水质历史在 Mock 模式按 Clock 重新生成种子，真实模式从服务端加载。
 
 ### Mock 与真实 API
 
@@ -127,14 +127,18 @@ lib/
 
 ```bash
 flutter run --dart-define=USE_MOCK=false \
-  --dart-define=API_HOST=<host> --dart-define=API_PORT=<port>
+  --dart-define=API_HOST=<host> --dart-define=API_PORT=<port> \
+  --dart-define=API_TOKEN=<shared-demo-token> \
+  --dart-define=MQTT_WS_URL=ws://<host>:<port>/mqtt \
+  --dart-define=MQTT_APP_USERNAME=app --dart-define=MQTT_APP_PASSWORD=<mqtt-app-password>
 ```
 
-- 真实公网 IP 不写进 `lib/`、README 或提交信息，只存在于 `docs/obsidian/` 的材料原文。
+- 真实公网 IP 不写进 `lib/`、README 或提交信息，只存在于 `docs/obsidian/` 的材料原文；联调用 `--dart-define` 传入。
 - 配网地址单独配置：`PROVISIONING_BASE_URL`，默认 `http://192.168.4.1`。
-- 当前 `ApiSmartBottleRepository` 只保留接口，真实 endpoint/字段/鉴权确定后替换。
-- 语音的录音、上传、试听、审核为 Mock 动画，不接麦克风/文件/音频插件；`VoiceProcessor` 接口已留好。
-- 喝水判定、坐姿判定、提醒调度不在 App 内实现；App 只展示结果，符合 PRD「设备本地判定、云端判定坐姿、App 薄客户端」的分工。
+- 真实模式：`GET /api/v1/app/bootstrap` 取全部初始数据；喝水/坐姿/水质/提醒/设置/语音走 REST；MQTT 只订阅 `smartbottle/v1/app/{device_id}/state`，不订阅设备 topic。
+- 设备绑定：API 模式在添加设备页从服务端列表选择或手输设备 ID；Mock 模式保留 SoftAP 配网流程。
+- 语音的录音、上传、试听、审核仍为 Mock 动画，不接麦克风/文件/音频插件；`VoiceProcessor` 接口已留好。服务端只同步语音元数据与当前选择。
+- 喝水判定、坐姿判定不在 App 内实现；提醒由服务端调度器按五道闸下发，App 只展示结果和配置，符合 PRD「设备本地判定、云端判定坐姿、App 薄客户端」的分工。
 
 ## Mock 数据
 
@@ -159,7 +163,7 @@ flutter run --dart-define=USE_MOCK=false \
 
 ## 设备管理后台（Demo）
 
-仓库新增了与 Flutter App 独立的设备管理后台，**本期不改 App 代码**，App 仍走 Mock：
+仓库新增了与 Flutter App 独立的设备管理后台；App 已可在 `USE_MOCK=false` 下接入同一套数据：
 
 - 后端 `server/`：FastAPI + SQLite + aiomqtt，管理端 API、设备心跳/在线状态、固件与 OTA 状态机。
 - 管理后台 `admin/`：Next.js 16 + Ant Design，登录、总览、设备列表/详情、固件上传、升级部署、事件、审计、设备接入说明。
@@ -179,7 +183,7 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 
 管理后台：`http://<PUBLIC_HOST>:8080`（网关同源代理 `/api`）；健康检查：`http://<PUBLIC_HOST>:8080/healthz`；MQTT：`1883`，若被安全组拦截可走 `ws://<PUBLIC_HOST>:8080/mqtt`。
 
-完整文档：[`docs/device-management/`](docs/device-management/)（架构、MQTT 契约、管理端 API、固件/OTA、安全边界、验收清单）。
+完整文档：[`docs/device-management/`](docs/device-management/)（架构、MQTT 契约、管理端 API、App API、固件/OTA、安全边界、验收清单）。
 
 ## 材料归档
 
@@ -199,22 +203,22 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 - **水质分级**：原型有「好/中/差」与「优/一般/偏高」两套叫法；App 统一为好/中/差，阈值默认 300/500 ppm。
 - **P7 设备入口**：可操作原型里 `device()` 没有入口；App 补了首页右上和设置页两个入口。
 - **语音**：PRD 要求真实录音/上传/转码/试听；当前 Demo 为 Mock 交互，接口预留，后续替换真实 `VoiceProcessor`。
-- **真实 API**：服务器端口与接口契约未定；当前默认 Mock，`flutter analyze` / `flutter test` 不依赖网络。
+- **真实 API**：App API `/api/v1/app` 与 MQTT app state 已实现；默认仍 Mock，联调传 `USE_MOCK=false` 与 token/密码。接口字段见 [`docs/device-management/app-api.md`](docs/device-management/app-api.md)。
 - **iOS 构建**：`flutter build ios --simulator` 受 Flutter 3.44.2 + Xcode 27 的 `lipo` 多架构兼容问题影响；用 `flutter run -d <UDID>` 验证。
-- **Android**：已生成平台目录，未验证构建。
-- **App 不做**：账号/登录/多人/多设备、云端长期历史/导出、消息推送、摄像头实时预览、语音唤醒、真实设备 BLE 链路；App 本期仍只走 Mock。
-- **设备管理后台**：已实做 MQTT 设备链路、在线信息、固件与远程 OTA；接口在 `/api/v1/admin` 与 `/api/v1/device`，下期再把 App 设备页接上。
+- **Android**：已生成平台目录，未验证构建；Demo debug manifest 已放行明文与 INTERNET。
+- **App 不做**：账号/登录/多人/多设备、云端长期历史/导出、消息推送、摄像头实时预览、语音唤醒、真实设备 BLE 链路；语音音频仍 Mock。
+- **设备管理后台**：已实做 MQTT 设备链路、在线信息、固件与远程 OTA；App 业务 API 在 `/api/v1/app`，管理端在 `/api/v1/admin`，设备固件下载在 `/api/v1/device`。
 
 ## 开发命令
 
 ```bash
 flutter analyze                 # 0 issues
-flutter test                    # 20 项通过
+flutter test                    # 25 项通过（含 API 映射）
 flutter run -d <UDID>           # iOS 模拟器
 flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROUTE=/settings
 ```
 
-测试覆盖：模型边界（水质分级/时段合并/喝水计数/坐姿统计/语音库/提醒五道闸）、Mock 种子、设置校验与回滚、首开 P0、首页数据、4 Tab、主题切换、S7 空态、测量中/超时、配网失败保留表单、语音审核失败保留输入。
+测试覆盖：模型边界（水质分级/时段合并/喝水计数/坐姿统计/语音库/提醒五道闸）、Mock 种子、设置校验与回滚、首开 P0、首页数据、4 Tab、主题切换、S7 空态、测量中/超时、配网失败保留表单、语音审核失败保留输入、App API snake_case 映射/错误处理。
 
 ## 坐姿摄像头算法验证（tools/posture_lab）
 
@@ -240,15 +244,18 @@ flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROU
 
 ```bash
 ./tools/hardware_lab/scripts/lab.sh up
-./tools/hardware_lab/scripts/lab.sh sim dock
+./tools/hardware_lab/scripts/lab.sh sim dock --demo-events
 ./tools/hardware_lab/scripts/lab.sh sim base
+
+# App 数据链路 E2E：设备上线 → 设置 → 测水质/坐姿 → 喝水/坐姿 → 提醒 → 管理端业务数据
+cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --timeout 90
 ```
 
 完整调研结论、接线/线束、数据链路与验收清单：[`docs/hardware-simulation/`](docs/hardware-simulation/README.md)。
 
 ## 版本
 
-`App 0.1.0` · Mock 数据版 · 2026-12-05
-`设备管理后台 0.1.0` · FastAPI + Next.js + MQTT OTA · 2026-12-06
+`App 0.1.0` · Mock / API 双模式 · 2026-12-06
+`设备管理后台 0.1.0` · FastAPI + Next.js + MQTT OTA + App 数据联通 · 2026-12-06
 
 内部资料，未授权公开。App 与材料默认仅本地/团队内部使用。

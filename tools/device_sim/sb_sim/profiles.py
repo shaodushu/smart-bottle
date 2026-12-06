@@ -23,7 +23,9 @@ PROFILES: dict[str, DeviceProfile] = {
         chip="esp32s3",
         default_name="模拟桌面基座",
         has_weight=True,
-        has_water=False,
+        # The real dock sketch also reports water temp/TDS/turbidity, so one
+        # bound device can cover both weight and water in the app demo.
+        has_water=True,
     ),
     "bottle-base-c3": DeviceProfile(
         model="bottle-base-c3",

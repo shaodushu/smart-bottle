@@ -30,8 +30,8 @@
 cd /Users/baymax/Code/smart-bottle
 
 ./tools/hardware_lab/scripts/lab.sh up          # 本机 Compose，只绑 127.0.0.1
-./tools/hardware_lab/scripts/lab.sh sim dock    # 终端 1
-./tools/hardware_lab/scripts/lab.sh sim base    # 终端 2
+./tools/hardware_lab/scripts/lab.sh sim dock --demo-events   # 终端 1
+./tools/hardware_lab/scripts/lab.sh sim base --demo-events   # 终端 2
 ./tools/hardware_lab/scripts/lab.sh status      # 看 retained 状态
 ```
 
@@ -65,14 +65,18 @@ flowchart LR
   BE --> DB[("SQLite")]
   BE --> AD["Next.js 管理后台 :8080"]
   BE -- "ota/command + 签名 URL" --> MQ
-  APP["Flutter App（仍 Mock）"] -. 未接入 .-> BE
+  BE -- "app state (retained)" --> MQ
+  APP["Flutter App"] -- "REST /api/v1/app" --> BE
+  MQ -- "smartbottle/v1/app/*" --> APP
 ```
 
-- 标准 topic：`smartbottle/v1/devices/{device_id}/{status,heartbeat,hello,ota/*}`。
+- 标准 topic：`smartbottle/v1/devices/{device_id}/{status,heartbeat,hello,ota/*,drink,posture,water,reminder,command/result}`。
 - `heartbeat` 可带可选硬件字段：水温、TDS、浊度、电量、距离、重量/校准误差；后端会存储并在设备详情/心跳历史展示。
-- 传感器原始流/高频读数：`.../lab/telemetry`（后端不订阅，不入库；仅供 `mosquitto_sub`/JSONL 观察）。
-- 坐姿：`.../lab/posture`，只转发 `round_labeled`/`alert`，不含图像/关键点。
-- 喝水/坐姿等业务事件尚未进正式契约。
+- 业务事件：`drink`（喝水）、`posture`（坐姿）、`water`（水质测量）、`reminder`（提醒回执）；后端入库并通过 `smartbottle/v1/app/{device_id}/state` 推给 App。
+- `sb-sim run --demo-events` 周期产生喝水/坐姿事件，并响应 `measure_water`/`posture_check`/`reminder/command`。
+- 传感器原始流/高频读数：`.../lab/telemetry`（后端仍不订阅，仅供 `mosquitto_sub`/JSONL 观察）。
+- 坐姿：`posture_lab` 的 `round_labeled` 由 `sb-sim bridge` 转成正式 `posture` 事件（带该轮 score）。
+- App：REST `/api/v1/app` 取历史/设置/语音，MQTT over WebSocket 订阅 `smartbottle/v1/app/#` 实时刷新；不订阅设备 topic。
 
 ## 当前限制
 
@@ -80,7 +84,7 @@ flowchart LR
 - **Wokwi 无 OV2640/ADS1115 官方件**：摄像头用 Mac `posture_lab`；ADS1115 在 Wokwi 用 ESP32 ADC + 电位器替代。
 - **Wokwi 免费版不能访问本机 MQTT**：默认串口桥；私有网关/SLB 隧道不作为默认。
 - **BLE 未实现**：瓶底 C3 在实验室直连 MQTT，代替 BLE→基座。
-- **App 仍 Mock**：`ApiSmartBottleRepository` 未实现，App 不接本机后端。
+- **App 已接入真实数据**：`USE_MOCK=false` 走 `/api/v1/app` + app MQTT state；Mock 模式仍是 `USE_MOCK=true` 的默认。
 - **固件本地不能编译**：本机没有 arduino-cli；Wokwi 在线编译，或按 README 安装后编译。
 
 ## 安全

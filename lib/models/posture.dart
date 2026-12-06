@@ -41,6 +41,19 @@ class PostureRecord {
       confidence: confidence ?? this.confidence,
     );
   }
+
+  factory PostureRecord.fromApiJson(Map<String, dynamic> json) {
+    final rawResult = json['result'] as String? ?? 'upright';
+    return PostureRecord(
+      time: DateTime.tryParse(json['time'] as String? ?? '')?.toLocal() ??
+          DateTime.now(),
+      result: rawResult == 'slouch'
+          ? PostureResult.slouch
+          : PostureResult.upright,
+      score: (json['score'] as num?)?.toInt() ?? 0,
+      confidence: (json['confidence'] as num?)?.toDouble() ?? 0,
+    );
+  }
 }
 
 @immutable
@@ -52,6 +65,17 @@ class PostureDay {
 
   factory PostureDay.empty(DateTime date) =>
       PostureDay(date: date, records: const []);
+
+  factory PostureDay.fromApiJson(Map<String, dynamic> json) {
+    final rawRecords = json['records'] as List<dynamic>? ?? const [];
+    return PostureDay(
+      date: DateTime.tryParse(json['date'] as String? ?? '') ?? DateTime.now(),
+      records: rawRecords
+          .whereType<Map<String, dynamic>>()
+          .map(PostureRecord.fromApiJson)
+          .toList(),
+    );
+  }
 
   int get checks => records.length;
 

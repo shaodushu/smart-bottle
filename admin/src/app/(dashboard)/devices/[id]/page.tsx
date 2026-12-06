@@ -16,6 +16,7 @@ import {
   Row,
   Skeleton,
   Space,
+  Statistic,
   Table,
   Tag,
   Tooltip,
@@ -95,6 +96,12 @@ export default function DeviceDetailPage() {
   }
 
   const data = device.data;
+  const activityKindLabel: Record<string, string> = {
+    drink: "喝水",
+    posture: "坐姿",
+    water: "水质",
+    reminder: "提醒",
+  };
   const orderedHeartbeats = [...data.heartbeats].reverse();
   const rssiValues = orderedHeartbeats
     .map((item) => item.rssi_dbm)
@@ -305,6 +312,70 @@ export default function DeviceDetailPage() {
                 <Sparkline values={turbidityValues} color="#F59E0B" label="浊度趋势" />
               </Col>
             </Row>
+          </Card>
+          <Card variant="borderless" title="今日业务数据" style={{ marginTop: 16 }}>
+            <Row gutter={[16, 16]}>
+              <Col xs={12} md={6}>
+                <Statistic title="喝水" value={data.business.drink_count_today} suffix="次" />
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {data.business.drink_ml_today} ml
+                </span>
+              </Col>
+              <Col xs={12} md={6}>
+                <Statistic title="坐姿抽查" value={data.business.posture_checks_today} suffix="次" />
+                <span className="muted" style={{ fontSize: 12 }}>
+                  坐直 {data.business.posture_upright_today} · 均分 {data.business.posture_avg_score_today}
+                </span>
+              </Col>
+              <Col xs={12} md={6}>
+                <Statistic title="今日提醒" value={data.business.reminder_count_today} suffix="次" />
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {data.business.last_reminder_at
+                    ? `最近 ${formatRelative(data.business.last_reminder_at)} · ${
+                        data.business.last_reminder_scene === "posture" ? "坐姿" : "喝水"
+                      }`
+                    : "还没提醒"}
+                </span>
+              </Col>
+              <Col xs={12} md={6}>
+                <Statistic
+                  title="最近水质"
+                  value={data.business.last_water_ppm ?? "—"}
+                  suffix={data.business.last_water_ppm === null ? undefined : "ppm"}
+                />
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {data.business.last_water_at
+                    ? formatRelative(data.business.last_water_at)
+                    : "还没测量"}
+                </span>
+              </Col>
+            </Row>
+            <div style={{ marginTop: 16 }}>
+              <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
+                最近业务事件
+              </div>
+              {data.recent_activity.length === 0 ? (
+                <Empty description="暂无业务事件" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+              ) : (
+                data.recent_activity.slice(0, 8).map((item) => (
+                  <div
+                    key={`${item.kind}-${item.at}-${item.title}`}
+                    style={{
+                      display: "flex",
+                      gap: 8,
+                      padding: "6px 0",
+                      borderBottom: "1px dashed var(--brand-line)",
+                    }}
+                  >
+                    <Tag>{activityKindLabel[item.kind] ?? item.kind}</Tag>
+                    <span style={{ flex: 1 }}>{item.title}</span>
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      {formatRelative(item.at)}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
           </Card>
         </Col>
         <Col xs={24} xl={10}>

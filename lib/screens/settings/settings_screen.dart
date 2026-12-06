@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../config/api_config.dart';
 import '../../models/time_range.dart';
 import '../../models/voice.dart';
 import '../../providers/device_provider.dart';
@@ -220,7 +221,8 @@ class SettingsScreen extends ConsumerWidget {
             children: [
               AppListRow(
                 title: '喝一杯水 · 桌面健康助手',
-                subtitle: 'v0.1.0 · Mock 数据版',
+                subtitle:
+                    'v0.1.0 · ${ApiConfig.useMock ? 'Mock 数据版' : 'API 联调版'}',
                 isLast: true,
               ),
             ],

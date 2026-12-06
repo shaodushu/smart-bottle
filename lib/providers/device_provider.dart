@@ -1,22 +1,45 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/api_config.dart';
 import '../models/device.dart';
+import '../services/repositories/smart_bottle_repository.dart';
 import '../services/storage/local_store.dart';
 import 'dependency_providers.dart';
 import 'settings_provider.dart';
 
 class DeviceNotifier extends StateNotifier<Device> {
-  DeviceNotifier(this._ref, this._store, super.initialState);
+  DeviceNotifier(
+    this._ref,
+    this._store,
+    this._repository,
+    super.initialState,
+  );
 
   final Ref _ref;
   final LocalStore _store;
+  final SmartBottleRepository _repository;
 
   Future<void> bind(Device device) async {
     state = device;
     await _store.saveDevice(device);
   }
 
+  Future<void> applyRemote(Device device) async {
+    final previous = state;
+    state = device.copyWith(paired: true);
+    if (previous.id != state.id ||
+        previous.name != state.name ||
+        previous.ssid != state.ssid) {
+      await _store.saveDevice(state);
+    }
+  }
+
   Future<void> unbind() async {
+    try {
+      await _repository.unbindDevice();
+    } catch (_) {
+      // 本地解绑不能被网络失败阻塞。
+    }
     state = Device.demo.copyWith(paired: false, online: false);
     await _store.clearDevice();
     await _ref.read(settingsProvider.notifier).setOnboardingCompleted(false);
@@ -46,6 +69,15 @@ class DeviceNotifier extends StateNotifier<Device> {
 
 final deviceProvider = StateNotifierProvider<DeviceNotifier, Device>((ref) {
   final store = ref.watch(localStoreProvider);
-  final initial = store.loadDevice() ?? Device.demo;
-  return DeviceNotifier(ref, store, initial);
+  final repository = ref.watch(repositoryProvider);
+  final cached = store.loadDevice();
+  final Device initial;
+  if (ApiConfig.useMock) {
+    initial = cached ?? Device.demo;
+  } else if (cached != null) {
+    initial = cached.copyWith(online: false);
+  } else {
+    initial = Device.demo.copyWith(paired: false, online: false);
+  }
+  return DeviceNotifier(ref, store, repository, initial);
 });

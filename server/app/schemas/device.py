@@ -88,10 +88,34 @@ class TaskBriefOut(BaseModel):
     completed_at: datetime | None
 
 
+class DeviceBusinessOut(BaseModel):
+    drink_count_today: int = 0
+    drink_ml_today: int = 0
+    posture_checks_today: int = 0
+    posture_upright_today: int = 0
+    posture_avg_score_today: int = 0
+    reminder_count_today: int = 0
+    last_reminder_at: datetime | None = None
+    last_reminder_scene: str | None = None
+    last_water_ppm: int | None = None
+    last_water_at: datetime | None = None
+    last_drink_at: datetime | None = None
+    last_posture_at: datetime | None = None
+
+
+class ActivityItemOut(BaseModel):
+    kind: str
+    at: datetime
+    title: str
+    detail: str | None = None
+
+
 class DeviceDetailOut(DeviceOut):
     heartbeats: list[HeartbeatOut] = Field(default_factory=list)
     recent_tasks: list[TaskBriefOut] = Field(default_factory=list)
     recent_events: list[dict] = Field(default_factory=list)
+    business: DeviceBusinessOut = Field(default_factory=DeviceBusinessOut)
+    recent_activity: list[ActivityItemOut] = Field(default_factory=list)
 
 
 class DevicePatch(BaseModel):

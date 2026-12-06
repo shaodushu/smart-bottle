@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
 import '../models/async_status.dart';
+import '../models/device.dart';
+import '../services/api/app_api_client.dart';
 import '../services/provisioning/provisioning_client.dart';
 import 'debug_provider.dart';
 import 'dependency_providers.dart';
@@ -40,6 +42,30 @@ class PairingNotifier extends StateNotifier<ProvisioningState> {
     } catch (_) {
       state = const ProvisioningFailure(
         reason: ProvisioningFailureReason.timeout,
+      );
+    }
+  }
+
+  /// API 模式：从服务端设备列表/手输 ID 选择设备并绑定。
+  Future<void> bindExisting(Device device) async {
+    if (state is ProvisioningConnecting) return;
+    state = const ProvisioningConnecting();
+    try {
+      final bound = await _ref
+          .read(repositoryProvider)
+          .bindDevice(device, ssid: device.ssid);
+      await _ref.read(deviceProvider.notifier).bind(bound);
+      await _ref.read(settingsProvider.notifier).completeOnboarding();
+      state = ProvisioningSuccess(bound);
+    } on AppApiException catch (error) {
+      state = ProvisioningFailure(
+        reason: ProvisioningFailureReason.timeout,
+        message: error.message,
+      );
+    } catch (_) {
+      state = const ProvisioningFailure(
+        reason: ProvisioningFailureReason.timeout,
+        message: '绑定失败，检查服务端是否可达',
       );
     }
   }

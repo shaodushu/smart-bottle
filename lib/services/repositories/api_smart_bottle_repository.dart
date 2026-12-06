@@ -1,61 +1,104 @@
 import '../../models/app_settings.dart';
 import '../../models/app_snapshot.dart';
 import '../../models/device.dart';
+import '../../models/device_option.dart';
 import '../../models/drink.dart';
 import '../../models/posture.dart';
 import '../../models/reminder.dart';
 import '../../models/voice.dart';
 import '../../models/water.dart';
+import '../api/app_api_client.dart';
 import 'smart_bottle_repository.dart';
 
-/// 真实 API 骨架。
-///
-/// 服务器端口与接口契约（endpoint/字段/鉴权）尚未确定，先保留接口；
-/// 当前默认注入 MockSmartBottleRepository，UI 不直接依赖本类。
+/// 真实 API 实现：历史/操作/设置走 REST，实时数据由 MQTT 注入 provider。
 class ApiSmartBottleRepository implements SmartBottleRepository {
-  const ApiSmartBottleRepository();
+  ApiSmartBottleRepository({AppApiClient? client, this.deviceId})
+    : _client = client ?? AppApiClient();
 
-  Never _todo(String method) {
-    throw UnimplementedError('真实 API 尚未接入：$method（等待端口与接口契约）');
+  final AppApiClient _client;
+  String? deviceId;
+
+  String get _requireDevice {
+    final id = deviceId;
+    if (id == null || id.isEmpty) {
+      throw const AppApiException('还没有绑定设备');
+    }
+    return id;
   }
 
   @override
-  Future<AppSnapshot> loadSnapshot() => _todo('loadSnapshot');
+  Future<AppSnapshot> loadSnapshot() {
+    return _client.bootstrap(
+      _requireDevice,
+      settingsFallback: const AppSettings(),
+      tzOffsetMinutes: DateTime.now().timeZoneOffset.inMinutes,
+    );
+  }
 
   @override
-  Future<AppSettings> saveSettings(AppSettings settings) =>
-      _todo('saveSettings');
+  Future<List<DeviceOption>> listDevices() => _client.listDevices();
 
   @override
-  Future<Device> bindDevice(Device device, {required String ssid}) =>
-      _todo('bindDevice');
+  Future<AppSettings> saveSettings(AppSettings settings) {
+    return _client.saveSettings(_requireDevice, settings);
+  }
 
   @override
-  Future<Device> unbindDevice() => _todo('unbindDevice');
+  Future<Device> bindDevice(Device device, {required String ssid}) async {
+    final remote = await _client.getDevice(device.id);
+    deviceId = remote.id;
+    return remote.copyWith(
+      paired: true,
+      ssid: ssid.isNotEmpty ? ssid : remote.ssid,
+    );
+  }
 
   @override
-  Future<List<DrinkDay>> loadDrinkDays({int count = 7}) =>
-      _todo('loadDrinkDays');
+  Future<Device> unbindDevice() async {
+    deviceId = null;
+    return Device.demo.copyWith(paired: false, online: false);
+  }
 
   @override
-  Future<PostureRecord?> requestPostureCheck() => _todo('requestPostureCheck');
+  Future<List<DrinkDay>> loadDrinkDays({int count = 7}) {
+    return _client.loadDrinkDays(_requireDevice, count: count);
+  }
 
   @override
-  Future<WaterReading> measureWater({int low = 300, int high = 500}) =>
-      _todo('measureWater');
+  Future<PostureRecord?> requestPostureCheck() {
+    return _client.requestPostureCheck(_requireDevice);
+  }
 
   @override
-  Future<VoiceLibrary> loadVoices() => _todo('loadVoices');
+  Future<WaterReading> measureWater({int low = 300, int high = 500}) {
+    return _client.measureWater(_requireDevice, low: low, high: high);
+  }
 
   @override
-  Future<VoiceClip> addVoice(VoiceDraft draft) => _todo('addVoice');
+  Future<VoiceLibrary> loadVoices() => _client.loadVoices(_requireDevice);
 
   @override
-  Future<void> selectVoice(VoiceScene scene, String id) => _todo('selectVoice');
+  Future<VoiceClip> addVoice(VoiceDraft draft) {
+    return _client.addVoice(_requireDevice, draft);
+  }
 
   @override
-  Future<void> resetVoice(VoiceScene scene) => _todo('resetVoice');
+  Future<void> selectVoice(VoiceScene scene, String id) async {
+    await _client.selectVoice(_requireDevice, scene, id);
+  }
 
   @override
-  Future<ReminderSummary> loadReminderSummary() => _todo('loadReminderSummary');
+  Future<void> resetVoice(VoiceScene scene) async {
+    await _client.resetVoice(_requireDevice, scene);
+  }
+
+  @override
+  Future<void> removeVoice(VoiceScene scene, String id) async {
+    await _client.deleteVoice(_requireDevice, id);
+  }
+
+  @override
+  Future<ReminderSummary> loadReminderSummary() {
+    return _client.loadReminder(_requireDevice);
+  }
 }

@@ -21,19 +21,21 @@ set +a
 
 : "${MQTT_PASSWORD:?MQTT_PASSWORD is required}"
 : "${MQTT_DEVICE_PASSWORD:?MQTT_DEVICE_PASSWORD is required}"
-if [[ "$MQTT_PASSWORD" == CHANGE_ME* || "$MQTT_DEVICE_PASSWORD" == CHANGE_ME* ]]; then
+: "${MQTT_APP_PASSWORD:?MQTT_APP_PASSWORD is required}"
+if [[ "$MQTT_PASSWORD" == CHANGE_ME* || "$MQTT_DEVICE_PASSWORD" == CHANGE_ME* || "$MQTT_APP_PASSWORD" == CHANGE_ME* ]]; then
   echo "refusing placeholder MQTT passwords; edit $ENV_FILE first" >&2
   exit 1
 fi
 
 mkdir -p deploy/mosquitto
-docker run --rm \
+docker run --rm --user 0 \
   -e BACKEND_PASS="$MQTT_PASSWORD" \
   -e DEVICE_PASS="$MQTT_DEVICE_PASSWORD" \
+  -e APP_PASS="$MQTT_APP_PASSWORD" \
   -v "$ROOT_DIR/deploy/mosquitto:/work" \
   "${MOSQUITTO_IMAGE:-eclipse-mosquitto:2}" \
-  sh -c 'mosquitto_passwd -b -c /work/passwd backend "$BACKEND_PASS" && mosquitto_passwd -b /work/passwd device "$DEVICE_PASS"'
+  sh -c 'rm -f /work/passwd && mosquitto_passwd -b -c /work/passwd backend "$BACKEND_PASS" && mosquitto_passwd -b /work/passwd device "$DEVICE_PASS" && mosquitto_passwd -b /work/passwd app "$APP_PASS" && chmod 644 /work/passwd'
 
 # The broker container must be able to read the file; it contains hashes only.
-chmod 644 deploy/mosquitto/passwd
-echo "wrote deploy/mosquitto/passwd (backend + device users)"
+chmod 644 deploy/mosquitto/passwd 2>/dev/null || true
+echo "wrote deploy/mosquitto/passwd (backend + device + app users)"

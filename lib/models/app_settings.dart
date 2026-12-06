@@ -159,6 +159,60 @@ class AppSettings {
     'volume': volume,
   };
 
+  /// 服务端 app API 使用 snake_case；`onboardingCompleted` 只属于本地安装。
+  Map<String, dynamic> toApiJson() => {
+    'design_mode': designMode.name,
+    'drink_goal': drinkGoal,
+    'drink_reminder_minutes': drinkReminderMinutes,
+    'posture_reminder_rounds': postureReminderRounds,
+    'drink_reminder_enabled': drinkReminderEnabled,
+    'posture_reminder_enabled': postureReminderEnabled,
+    'drink_windows': drinkWindows.map((range) => range.toJson()).toList(),
+    'posture_windows': postureWindows.map((range) => range.toJson()).toList(),
+    'dnd_range': dndRange?.toJson(),
+    'water_low': waterLow,
+    'water_high': waterHigh,
+    'demo_mode': demoMode,
+    'muted': muted,
+    'volume': volume,
+  };
+
+  factory AppSettings.fromApiJson(
+    Map<String, dynamic> json, {
+    AppSettings? fallback,
+  }) {
+    final defaults = fallback ?? const AppSettings();
+    final dnd = json['dnd_range'];
+    return AppSettings(
+      designMode: AppDesignMode.fromName(json['design_mode'] as String?),
+      onboardingCompleted: defaults.onboardingCompleted,
+      drinkGoal: (json['drink_goal'] as num?)?.toInt() ?? defaults.drinkGoal,
+      drinkReminderMinutes:
+          (json['drink_reminder_minutes'] as num?)?.toInt() ??
+          defaults.drinkReminderMinutes,
+      postureReminderRounds:
+          (json['posture_reminder_rounds'] as num?)?.toInt() ??
+          defaults.postureReminderRounds,
+      drinkReminderEnabled:
+          json['drink_reminder_enabled'] as bool? ??
+          defaults.drinkReminderEnabled,
+      postureReminderEnabled:
+          json['posture_reminder_enabled'] as bool? ??
+          defaults.postureReminderEnabled,
+      drinkWindows: _windowsFromJson(json['drink_windows'], defaults.drinkWindows),
+      postureWindows: _windowsFromJson(
+        json['posture_windows'],
+        defaults.postureWindows,
+      ),
+      dndRange: dnd is Map<String, dynamic> ? TimeRange.fromJson(dnd) : null,
+      waterLow: (json['water_low'] as num?)?.toInt() ?? defaults.waterLow,
+      waterHigh: (json['water_high'] as num?)?.toInt() ?? defaults.waterHigh,
+      demoMode: json['demo_mode'] as bool? ?? defaults.demoMode,
+      muted: json['muted'] as bool? ?? defaults.muted,
+      volume: (json['volume'] as num?)?.toInt() ?? defaults.volume,
+    );
+  }
+
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     const defaults = AppSettings();
     final drinkWindows = _windowsFromJson(

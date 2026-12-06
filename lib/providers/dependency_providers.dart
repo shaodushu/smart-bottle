@@ -28,7 +28,11 @@ final repositoryProvider = Provider<SmartBottleRepository>((ref) {
   if (ApiConfig.useMock) {
     return MockSmartBottleRepository(clock: clock);
   }
-  return const ApiSmartBottleRepository();
+  final store = ref.watch(localStoreProvider);
+  final cached = store.loadDevice();
+  return ApiSmartBottleRepository(
+    deviceId: cached != null && cached.paired ? cached.id : null,
+  );
 });
 
 final provisioningClientProvider = Provider<ProvisioningClient>((ref) {

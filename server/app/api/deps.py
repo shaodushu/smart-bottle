@@ -26,6 +26,22 @@ async def get_settings_dep(request: Request) -> Settings:
     return request.app.state.settings
 
 
+async def require_app_token(
+    request: Request,
+    settings: Settings = Depends(get_settings_dep),
+) -> Settings:
+    """Demo app auth: a single shared bearer token, no user accounts."""
+    if not settings.app_api_token:
+        raise HTTPException(status_code=503, detail="App API 未启用，请先配置 APP_API_TOKEN")
+    header = request.headers.get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() != "bearer" or not constant_time_equals(
+        token.strip(), settings.app_api_token
+    ):
+        raise HTTPException(status_code=401, detail="App token 无效")
+    return settings
+
+
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     factory = request.app.state.session_factory
     async with factory() as session:

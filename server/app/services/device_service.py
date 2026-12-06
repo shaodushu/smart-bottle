@@ -261,19 +261,33 @@ async def handle_status(
     return device
 
 
-async def mark_stale_devices_offline(
+async def _stale_devices(
     session: AsyncSession,
     settings: Settings,
-) -> int:
-    now = utcnow()
-    cutoff = now - timedelta(seconds=settings.device_offline_after_seconds)
+) -> list[Device]:
+    cutoff = utcnow() - timedelta(seconds=settings.device_offline_after_seconds)
     result = await session.execute(
         select(Device).where(
             Device.online.is_(True),
             (Device.last_seen_at.is_(None)) | (Device.last_seen_at < cutoff),
         )
     )
-    devices = list(result.scalars())
+    return list(result.scalars())
+
+
+async def stale_device_ids(
+    session: AsyncSession,
+    settings: Settings,
+) -> list[str]:
+    return [device.id for device in await _stale_devices(session, settings)]
+
+
+async def mark_stale_devices_offline(
+    session: AsyncSession,
+    settings: Settings,
+) -> int:
+    now = utcnow()
+    devices = await _stale_devices(session, settings)
     for device in devices:
         device.online = False
         device.offline_reason = OfflineReason.STALE.value

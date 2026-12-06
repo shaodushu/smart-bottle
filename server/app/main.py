@@ -12,6 +12,7 @@ from app.api.admin.devices import router as devices_router
 from app.api.admin.events import router as events_router
 from app.api.admin.firmwares import router as firmwares_router
 from app.api.admin.stats import router as stats_router
+from app.api.app.router import router as app_router
 from app.api.device.download import router as device_download_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
@@ -21,8 +22,11 @@ from app.db.session import create_engine, create_session_factory, init_db
 from app.mqtt.client import MqttService
 from app.mqtt.dispatcher import OtaDispatcher
 from app.mqtt.handlers import MessageHandler
+from app.services.app_state_service import AppStatePublisher
+from app.services.command_service import CommandBroker
 from app.services.device_service import mark_all_offline_on_startup
 from app.workers.online_sweeper import OnlineSweeper
+from app.workers.reminder_scheduler import ReminderScheduler
 from app.workers.retention import RetentionWorker
 from app.workers.task_sweeper import TaskSweeper
 
@@ -52,17 +56,32 @@ async def lifespan(app: FastAPI):
     tasks: list[asyncio.Task] = []
     if settings.mqtt_enabled:
         dispatcher = OtaDispatcher(settings, session_factory)
-        handler = MessageHandler(settings, session_factory, dispatcher)
+        publisher = AppStatePublisher(settings, session_factory)
+        broker = CommandBroker(settings)
+        handler = MessageHandler(
+            settings,
+            session_factory,
+            dispatcher,
+            publisher=publisher,
+            commands=broker,
+        )
         mqtt = MqttService(settings, handler)
         dispatcher.attach(mqtt)
+        publisher.attach(mqtt)
+        broker.attach(mqtt)
+        scheduler = ReminderScheduler(settings, session_factory, publisher)
+        scheduler.attach(mqtt)
         app.state.dispatcher = dispatcher
         app.state.mqtt = mqtt
+        app.state.command_broker = broker
+        app.state.app_state_publisher = publisher
         tasks.extend(
             [
                 asyncio.create_task(mqtt.run(), name="mqtt-client"),
                 asyncio.create_task(dispatcher.run(), name="ota-dispatcher"),
                 asyncio.create_task(
-                    OnlineSweeper(settings, session_factory).run(), name="online-sweeper"
+                    OnlineSweeper(settings, session_factory, publisher).run(),
+                    name="online-sweeper",
                 ),
                 asyncio.create_task(
                     TaskSweeper(settings, session_factory).run(), name="task-sweeper"
@@ -70,12 +89,15 @@ async def lifespan(app: FastAPI):
                 asyncio.create_task(
                     RetentionWorker(settings, session_factory).run(), name="retention"
                 ),
+                asyncio.create_task(scheduler.run(), name="reminder-scheduler"),
             ]
         )
-        logger.info("MQTT/OTA background workers started")
+        logger.info("MQTT/OTA/app background workers started")
     else:
         app.state.dispatcher = None
         app.state.mqtt = None
+        app.state.command_broker = None
+        app.state.app_state_publisher = None
 
     try:
         yield
@@ -106,6 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(stats_router)
     app.include_router(events_router)
     app.include_router(device_download_router)
+    app.include_router(app_router)
 
     @app.get("/healthz")
     async def healthz() -> dict:

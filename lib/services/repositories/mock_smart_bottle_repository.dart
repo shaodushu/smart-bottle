@@ -4,6 +4,7 @@ import '../../config/app_config.dart';
 import '../../models/app_settings.dart';
 import '../../models/app_snapshot.dart';
 import '../../models/device.dart';
+import '../../models/device_option.dart';
 import '../../models/drink.dart';
 import '../../models/posture.dart';
 import '../../models/reminder.dart';
@@ -27,6 +28,22 @@ class MockSmartBottleRepository implements SmartBottleRepository {
   @override
   Future<AppSnapshot> loadSnapshot() async {
     return MockSeed.snapshot(clock: clock);
+  }
+
+  @override
+  Future<List<DeviceOption>> listDevices() async {
+    return const [
+      DeviceOption(
+        id: 'demo-01',
+        name: '托盘 demo-01',
+        model: 'desk-dock-s3',
+        online: true,
+        lastSeenLabel: '3 秒前',
+        weightG: 412,
+        tdsPpm: 138,
+        batteryPct: 86,
+      ),
+    ];
   }
 
   @override
@@ -116,6 +133,9 @@ class MockSmartBottleRepository implements SmartBottleRepository {
 
   @override
   Future<void> resetVoice(VoiceScene scene) async {}
+
+  @override
+  Future<void> removeVoice(VoiceScene scene, String id) async {}
 
   @override
   Future<ReminderSummary> loadReminderSummary() async {

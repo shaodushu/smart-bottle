@@ -2,7 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../config/api_config.dart';
 import '../../models/async_status.dart';
+import '../../models/device.dart';
+import '../../models/device_option.dart';
+import '../../providers/bootstrap_provider.dart';
+import '../../providers/dependency_providers.dart';
 import '../../providers/pairing_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../router/route_paths.dart';
@@ -12,6 +17,7 @@ import '../../utils/validators.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_chip.dart';
+import '../../widgets/app_list.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_toast.dart';
 
@@ -25,20 +31,50 @@ class AddDeviceScreen extends ConsumerStatefulWidget {
 class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
   late final TextEditingController _ssidController;
   late final TextEditingController _passwordController;
+  late final TextEditingController _deviceIdController;
   bool _obscure = true;
+  bool _loadingOptions = false;
+  String? _optionsError;
+  List<DeviceOption> _options = const [];
 
   @override
   void initState() {
     super.initState();
     _ssidController = TextEditingController(text: 'WangHome');
     _passwordController = TextEditingController();
+    _deviceIdController = TextEditingController();
+    if (!ApiConfig.useMock) {
+      _loadOptions();
+    }
   }
 
   @override
   void dispose() {
     _ssidController.dispose();
     _passwordController.dispose();
+    _deviceIdController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadOptions() async {
+    setState(() {
+      _loadingOptions = true;
+      _optionsError = null;
+    });
+    try {
+      final options = await ref.read(repositoryProvider).listDevices();
+      if (!mounted) return;
+      setState(() {
+        _options = options;
+        _loadingOptions = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingOptions = false;
+        _optionsError = error.toString();
+      });
+    }
   }
 
   @override
@@ -50,10 +86,15 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
 
     ref.listen(pairingProvider, (previous, next) {
       if (next is ProvisioningSuccess && mounted) {
+        ref.read(bootstrapProvider.notifier).refresh();
         showAppToast(context, '设备已连接');
         context.go(RoutePaths.home);
       }
     });
+
+    if (!ApiConfig.useMock) {
+      return _buildServerPicker(context, pairing, tokens);
+    }
 
     return PageScaffold(
       title: '添加设备',
@@ -221,6 +262,198 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
         ],
       ),
     );
+  }
+
+  Widget _buildServerPicker(
+    BuildContext context,
+    ProvisioningState pairing,
+    AppTokens tokens,
+  ) {
+    final connecting = pairing is ProvisioningConnecting;
+    final failure = pairing is ProvisioningFailure ? pairing : null;
+    return PageScaffold(
+      title: '添加设备',
+      actions: [
+        IconButton(
+          onPressed: _loadingOptions ? null : _loadOptions,
+          icon: const Icon(Icons.refresh),
+          tooltip: '刷新设备',
+        ),
+      ],
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+        children: [
+          Text(
+            '从服务器选择设备',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '虚拟硬件或真机上线后，会出现在这里。也可以直接输入设备 ID。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 14),
+          if (_loadingOptions)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_optionsError != null)
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '设备列表加载失败',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _optionsError!,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 10),
+                  AppButton(
+                    label: '重试',
+                    variant: AppButtonVariant.ghost,
+                    onPressed: _loadOptions,
+                  ),
+                ],
+              ),
+            )
+          else if (_options.isEmpty)
+            AppCard(
+              child: Text(
+                '还没有设备。先启动虚拟硬件（lab.sh sim dock --demo-events），再刷新。',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            )
+          else
+            AppList(
+              children: [
+                for (var index = 0; index < _options.length; index++)
+                  AppListRow(
+                    title: _options[index].name.isEmpty
+                        ? _options[index].id
+                        : _options[index].name,
+                    subtitle:
+                        '${_options[index].id} · ${_options[index].modelLabel}'
+                        '${_options[index].lastSeenLabel.isEmpty ? '' : ' · ${_options[index].lastSeenLabel}'}',
+                    trailing: AppChip(
+                      label: _options[index].online ? '在线' : '离线',
+                      tone: _options[index].online
+                          ? AppChipTone.good
+                          : AppChipTone.bad,
+                    ),
+                    isLast: index == _options.length - 1,
+                    onTap: connecting ? null : () => _bindOption(_options[index]),
+                    showChevron: true,
+                  ),
+              ],
+            ),
+          const SizedBox(height: 14),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('手动输入设备 ID', style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _deviceIdController,
+                  style: TextStyle(fontSize: 14, color: tokens.fg),
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _bindManual(),
+                  decoration: _decoration(context, '例如 sim-dock-01'),
+                ),
+                const SizedBox(height: 10),
+                AppButton(
+                  label: connecting ? '正在绑定…' : '绑定这个 ID',
+                  loading: connecting,
+                  variant: AppButtonVariant.ghost,
+                  onPressed: connecting ? null : _bindManual,
+                ),
+              ],
+            ),
+          ),
+          if (failure != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: tokens.isMinimal ? Colors.white : tokens.badBg,
+                borderRadius: tokens.isMinimal
+                    ? BorderRadius.zero
+                    : BorderRadius.circular(12),
+                border: tokens.isMinimal ? Border.all(color: tokens.bad) : null,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.error_outline, size: 18, color: tokens.bad),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      failure.displayMessage,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.5,
+                        color: tokens.bad,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Center(
+            child: GestureDetector(
+              onTap: _skip,
+              behavior: HitTestBehavior.opaque,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  '跳过，先看演示数据',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: tokens.sub,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _bindOption(DeviceOption option) async {
+    final device = Device.demo.copyWith(
+      id: option.id,
+      name: option.name.isEmpty ? option.id : option.name,
+      online: option.online,
+      ssid: '',
+      paired: false,
+    );
+    await ref.read(pairingProvider.notifier).bindExisting(device);
+  }
+
+  Future<void> _bindManual() async {
+    FocusScope.of(context).unfocus();
+    final id = _deviceIdController.text.trim().toLowerCase();
+    if (!RegExp(r'^[a-z0-9][a-z0-9_-]{2,63}$').hasMatch(id)) {
+      showAppToast(context, '设备 ID 需为 3–64 位小写字母、数字、下划线或中划线');
+      return;
+    }
+    final device = Device.demo.copyWith(
+      id: id,
+      name: id,
+      online: false,
+      ssid: '',
+      paired: false,
+    );
+    await ref.read(pairingProvider.notifier).bindExisting(device);
   }
 
   InputDecoration _decoration(BuildContext context, String label) {

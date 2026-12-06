@@ -9,7 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.time import utcnow
-from app.db.models import AdminSession, DeviceHeartbeat
+from app.db.models import (
+    AdminSession,
+    DeviceHeartbeat,
+    DrinkEvent,
+    PostureRecord,
+    ReminderEvent,
+    WaterReading,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -43,11 +50,19 @@ class RetentionWorker:
     async def cleanup_once(self) -> None:
         now = utcnow()
         heartbeat_cutoff = now - timedelta(days=self.settings.heartbeat_retention_days)
+        business_cutoff = now - timedelta(days=self.settings.app_data_retention_days)
         session_cutoff = now - timedelta(days=1)
         async with self.session_factory() as session:
             await session.execute(
                 delete(DeviceHeartbeat).where(DeviceHeartbeat.received_at < heartbeat_cutoff)
             )
+            for model, column in (
+                (DrinkEvent, DrinkEvent.received_at),
+                (PostureRecord, PostureRecord.received_at),
+                (WaterReading, WaterReading.received_at),
+                (ReminderEvent, ReminderEvent.received_at),
+            ):
+                await session.execute(delete(model).where(column < business_cutoff))
             await session.execute(
                 delete(AdminSession).where(
                     (AdminSession.expires_at < now)

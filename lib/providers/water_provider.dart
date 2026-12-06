@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/api_config.dart';
 import '../models/async_status.dart';
 import '../models/water.dart';
 import '../services/mock/mock_seed.dart';
@@ -132,6 +133,21 @@ class WaterNotifier extends StateNotifier<WaterState> {
     }
   }
 
+  void replaceReadings(List<WaterReading> readings) {
+    final seen = <String>{};
+    final deduped = <WaterReading>[];
+    for (final reading in readings) {
+      final key = '${reading.time.toIso8601String()}|${reading.ppm}';
+      if (seen.add(key)) deduped.add(reading);
+    }
+    state = state.copyWith(
+      readings: deduped.take(6).toList(),
+      totalMeasurements: state.totalMeasurements < deduped.length
+          ? deduped.length
+          : state.totalMeasurements,
+    );
+  }
+
   void reset() {
     _requestId++;
     _timer?.cancel();
@@ -152,5 +168,8 @@ class WaterNotifier extends StateNotifier<WaterState> {
 final waterProvider = StateNotifierProvider<WaterNotifier, WaterState>((ref) {
   final repository = ref.watch(repositoryProvider);
   final clock = ref.watch(clockProvider);
-  return WaterNotifier(ref, repository, MockSeed.waterReadings(clock.now()));
+  final initial = ApiConfig.useMock
+      ? MockSeed.waterReadings(clock.now())
+      : const <WaterReading>[];
+  return WaterNotifier(ref, repository, initial);
 });

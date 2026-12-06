@@ -1,5 +1,7 @@
 allprojects {
     repositories {
+        // 国内网络优先走腾讯云 Maven 镜像；不可达时再回落官方源。
+        maven("https://mirrors.cloud.tencent.com/nexus/repository/maven-public/")
         google()
         mavenCentral()
     }

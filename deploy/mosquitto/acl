@@ -1,6 +1,7 @@
 # Backend may read all device topics and publish OTA commands.
 user backend
 topic readwrite smartbottle/v1/devices/#
+topic write smartbottle/v1/app/#
 topic read $SYS/broker/version
 
 # Device uses client_id = device_id and may only touch its own namespace.
@@ -8,3 +9,8 @@ topic read $SYS/broker/version
 # grants the wider access it needs.
 user device
 pattern readwrite smartbottle/v1/devices/%c/#
+
+# Flutter App reads only the server-published app state; it never sees device
+# topics and never publishes.
+user app
+topic read smartbottle/v1/app/#

@@ -40,6 +40,7 @@ def settings(tmp_path: Path) -> Settings:
         secret_key="test-secret-key",
         mqtt_enabled=False,
         enable_docs=False,
+        app_api_token="test-app-token",
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'test.db'}",
         firmware_dir=tmp_path / "firmware",
         public_base_url="http://test",

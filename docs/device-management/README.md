@@ -6,6 +6,7 @@
 - 管理后台：`admin/`（Next.js 16 + Ant Design）
 - 设备链路：Mosquitto MQTT；固件通过签名 URL 下载
 - 设备模拟器：`tools/device_sim/`
+- App 数据：`/api/v1/app` + MQTT `smartbottle/v1/app/{device_id}/state`，见 [app-api.md](app-api.md)
 - 部署：`deploy/compose.yaml`
 
 > 本目录文档使用 `<PUBLIC_HOST>` 等占位符，不包含真实公网 IP、密码或飞书内部信息。
@@ -107,7 +108,7 @@ admin/                  Next.js 管理后台
 deploy/                 Compose、Mosquitto 配置/ACL、密码生成脚本、env 示例
 tools/device_sim/       设备模拟器（paho-mqtt + httpx）
 scripts/e2e_ota.py      真实 MQTT + HTTP 端到端验收
-docs/device-management/ 协议、API、安全、验收文档
+docs/device-management/ 协议、App/管理端 API、安全、验收文档
 ```
 
 ## 环境变量

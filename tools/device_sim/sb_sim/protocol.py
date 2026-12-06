@@ -137,10 +137,11 @@ def normalize_posture_event(
     device_id: str,
     profile: DeviceProfile,
 ) -> NormalizedMessage | None:
-    """Map a posture_lab events/*.jsonl row to a lab-only MQTT message.
+    """Map a posture_lab events/*.jsonl row to a formal posture record.
 
-    Only round labels and alerts are forwarded; frame-level landmarks and
-    images stay on disk.
+    Only round labels are forwarded; frame-level landmarks and images stay on
+    disk. Alerts are ignored because the labeled round already carries the
+    result and score.
     """
 
     text = strip_ansi(line).strip()
@@ -153,16 +154,31 @@ def normalize_posture_event(
     if not isinstance(data, dict):
         return None
     event_type = str(data.get("type") or "")
-    if event_type not in {"round_labeled", "alert"}:
+    if event_type != "round_labeled":
         return None
+    round_data = data.get("data") or {}
+    kind = str(round_data.get("pred") or "")
+    if kind not in {"upright", "slouch"}:
+        return None
+    confidence_label = str(round_data.get("confidence") or "low")
+    confidence = 0.9 if confidence_label == "high" else 0.5
+    raw_score = round_data.get("score")
+    try:
+        score = int(round(float(raw_score)))
+    except (TypeError, ValueError):
+        score = 90 if kind == "upright" else 55
+    round_idx = round_data.get("round_idx")
+    ts = data.get("ts_iso") or iso_now()
     return NormalizedMessage(
-        suffix="lab/posture",
+        suffix="posture",
         payload={
             "v": 1,
             "device_id": device_id,
             "model": profile.model,
-            "ts": data.get("ts_iso") or iso_now(),
-            "event": event_type,
-            "data": data.get("data") or {},
+            "record_id": f"{device_id}:{round_idx}:{ts}",
+            "kind": kind,
+            "score": max(0, min(100, score)),
+            "confidence": confidence,
+            "ts": ts,
         },
     )

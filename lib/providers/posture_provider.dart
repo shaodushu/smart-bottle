@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/api_config.dart';
 import '../models/posture.dart';
 import '../services/clock.dart';
 import '../services/mock/mock_seed.dart';
@@ -74,6 +75,10 @@ class PostureNotifier extends StateNotifier<PostureState> {
   void clearToday() {
     state = state.copyWith(day: PostureDay.empty(dateOnly(_clock.now())));
   }
+
+  void replaceDay(PostureDay day) {
+    state = state.copyWith(day: day);
+  }
 }
 
 final postureProvider = StateNotifierProvider<PostureNotifier, PostureState>((
@@ -81,10 +86,13 @@ final postureProvider = StateNotifierProvider<PostureNotifier, PostureState>((
 ) {
   final repository = ref.watch(repositoryProvider);
   final clock = ref.watch(clockProvider);
+  final initial = ApiConfig.useMock
+      ? MockSeed.postureToday(clock.now())
+      : PostureDay.empty(dateOnly(clock.now()));
   return PostureNotifier(
     repository,
     clock,
     () => ref.read(settingsProvider).demoMode,
-    MockSeed.postureToday(clock.now()),
+    initial,
   );
 });

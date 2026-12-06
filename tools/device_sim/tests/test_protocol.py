@@ -71,18 +71,28 @@ class ProtocolTests(unittest.TestCase):
         assert message is not None
         self.assertTrue(message.payload["online"])
 
-    def test_posture_events_only_forward_labels_and_alerts(self) -> None:
+    def test_posture_events_map_to_formal_records(self) -> None:
         labeled = normalize_posture_event(
             '{"ts_iso":"2026-12-06T10:00:00Z","type":"round_labeled",'
-            '"data":{"round_idx":3,"pred":"slouch","gt":"slouch","alert":true}}',
+            '"data":{"round_idx":3,"pred":"slouch","gt":"slouch",'
+            '"confidence":"high","score":57,"alert":true}}',
             device_id="lab-posture-01",
             profile=self.dock,
         )
         self.assertIsNotNone(labeled)
         assert labeled is not None
-        self.assertEqual(labeled.suffix, "lab/posture")
-        self.assertEqual(labeled.payload["event"], "round_labeled")
-        self.assertEqual(labeled.payload["data"]["pred"], "slouch")
+        self.assertEqual(labeled.suffix, "posture")
+        self.assertEqual(labeled.payload["kind"], "slouch")
+        self.assertEqual(labeled.payload["score"], 57)
+        self.assertEqual(labeled.payload["confidence"], 0.9)
+        self.assertEqual(labeled.payload["record_id"], "lab-posture-01:3:2026-12-06T10:00:00Z")
+
+        alert = normalize_posture_event(
+            '{"type":"alert","data":{"round_idx":3,"state":"slouch","streak":2}}',
+            device_id="lab-posture-01",
+            profile=self.dock,
+        )
+        self.assertIsNone(alert)
 
         frame = normalize_posture_event(
             '{"type":"round_start","data":{"round_idx":1}}',

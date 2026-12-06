@@ -29,6 +29,15 @@ class ReminderSummary {
       nextAtLabel: nextAtLabel ?? this.nextAtLabel,
     );
   }
+
+  factory ReminderSummary.fromApiJson(Map<String, dynamic> json) {
+    return ReminderSummary(
+      todayCount: (json['today_count'] as num?)?.toInt() ?? 0,
+      lastAtLabel: json['last_at_label'] as String? ?? '—',
+      lastSceneLabel: json['last_scene_label'] as String? ?? '—',
+      nextAtLabel: json['next_at_label'] as String? ?? '—',
+    );
+  }
 }
 
 enum ReminderGateResult {

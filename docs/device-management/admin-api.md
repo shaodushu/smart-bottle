@@ -33,13 +33,13 @@ Base：`/api/v1/admin`。除登录外，所有接口要求 `sb_admin_session` Ht
 
 - `GET /stats`：设备总数/在线/离线、按型号与固件版本分布、固件数量、部署/任务 24h 统计、最近事件。
 - `GET /system/status`：`mqtt_connected`、`db_ok`、版本、uptime、服务器时间。
-- `GET /device-onboarding`：MQTT 接入 host/port/用户名、topic 模板与模拟器命令；**不返回密码**。
+- `GET /device-onboarding`：MQTT 接入 host/port/用户名、topic 模板、模拟器命令，以及 App 接入信息（`app_api_base`、`app_mqtt_ws_url`、`app_mqtt_username`、`app_token_configured`、`app_state_topic`）；**不返回密码或 token**。
 
 ## 设备
 
 - `GET /devices?q=&online=true|false&model=&fw_version=&page=&page_size=&sort=last_seen_at&order=desc`
   - 设备字段：`id,name,model,fw_version,online,offline_reason,last_seen_at,last_heartbeat_at,rssi_dbm,uptime_s,free_heap_bytes,ip_address,ssid,weight_g,calibration_error_g,water_temp_c,tds_ppm,turbidity_ntu,battery_pct,distance_cm,chip,mac,notes,last_seen_seconds_ago,active_task`
-- `GET /devices/{id}`：详情 + 最近 60 条心跳 + 最近 5 个任务 + 最近 20 个事件。
+- `GET /devices/{id}`：详情 + 最近 60 条心跳 + 最近 5 个任务 + 最近 20 个事件 + `business`（今日饮水/坐姿/提醒/最近水质）+ `recent_activity`（四类业务事件合并，最多 20 条）。
 - `PATCH /devices/{id}`：`{"name":"...","notes":"..."}`；审计。
 - `GET /devices/{id}/heartbeats?limit=60`
 - `GET /devices/{id}/tasks?page=&page_size=`

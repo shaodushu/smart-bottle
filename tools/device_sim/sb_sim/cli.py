@@ -4,10 +4,12 @@ import argparse
 import hashlib
 import json
 import os
+import random
 import signal
 import sys
 import threading
 import time
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlparse, urlunparse
@@ -59,6 +61,12 @@ class Simulator:
         self.connected = False
         self.seen_tasks: set[tuple[str, int]] = set()
         self.started_at = time.monotonic()
+        self.settings: dict = {
+            "demo_mode": False,
+            "muted": False,
+            "volume": 60,
+            "drink_reminder_minutes": 60,
+        }
         self.password = os.environ.get(args.mqtt_password_env, "")
         if not self.password:
             raise SystemExit(
@@ -155,6 +163,9 @@ class Simulator:
         self.connected = True
         print(f"[sim] connected to {self.args.mqtt_host}:{self.args.mqtt_port}", flush=True)
         client.subscribe(self.topic("ota/command"), qos=1)
+        client.subscribe(self.topic("command"), qos=1)
+        client.subscribe(self.topic("settings"), qos=1)
+        client.subscribe(self.topic("reminder/command"), qos=1)
 
     def _on_subscribe(self, client, userdata, mid, reason_codes, properties) -> None:
         if self.announced:
@@ -187,16 +198,170 @@ class Simulator:
         print(f"[sim] disconnected: {reason_code}", flush=True)
 
     def _on_message(self, client, userdata, message) -> None:
-        if message.topic != self.topic("ota/command"):
-            return
+        topic = str(message.topic)
         try:
             data = json.loads(message.payload.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             return
-        if not isinstance(data, dict) or data.get("type") != "ota":
+        if not isinstance(data, dict):
             return
-        thread = threading.Thread(target=self._handle_ota, args=(data,), daemon=True)
-        thread.start()
+        if topic == self.topic("ota/command"):
+            if data.get("type") != "ota":
+                return
+            thread = threading.Thread(target=self._handle_ota, args=(data,), daemon=True)
+            thread.start()
+        elif topic == self.topic("command"):
+            thread = threading.Thread(
+                target=self._handle_command, args=(data,), daemon=True
+            )
+            thread.start()
+        elif topic == self.topic("reminder/command"):
+            thread = threading.Thread(
+                target=self._handle_reminder_command, args=(data,), daemon=True
+            )
+            thread.start()
+        elif topic == self.topic("settings"):
+            payload = data.get("settings")
+            if isinstance(payload, dict):
+                self.settings.update(payload)
+            print(f"[sim] settings updated: {self.settings}", flush=True)
+
+    def _handle_command(self, command: dict) -> None:
+        request_id = str(command.get("request_id") or "")
+        kind = str(command.get("type") or "")
+        if not request_id:
+            return
+        time.sleep(max(0.0, self.args.command_delay))
+        if kind == "measure_water":
+            ppm = max(0, min(5000, self.telemetry.tds_ppm + random.randint(-6, 6)))
+            temp = round(self.telemetry.water_temp_c + random.uniform(-0.4, 0.4), 1)
+            turbidity = round(
+                max(0.0, self.telemetry.turbidity_ntu + random.uniform(-0.1, 0.1)), 2
+            )
+            self.telemetry.tds_ppm = ppm
+            self.telemetry.water_temp_c = temp
+            self.telemetry.turbidity_ntu = turbidity
+            data = {
+                "ppm": ppm,
+                "water_temp_c": temp,
+                "turbidity_ntu": turbidity,
+            }
+        elif kind == "posture_check":
+            if random.random() < 0.12:
+                data = {"result": "none"}
+            else:
+                upright = random.random() < 0.6
+                data = {
+                    "result": "upright" if upright else "slouch",
+                    "score": random.randint(78, 95)
+                    if upright
+                    else random.randint(45, 65),
+                    "confidence": round(random.uniform(0.85, 0.98), 2),
+                }
+        else:
+            self.publish(
+                "command/result",
+                {
+                    "v": 1,
+                    "device_id": self.device_id,
+                    "request_id": request_id,
+                    "type": kind,
+                    "ok": False,
+                    "error": "unsupported_command",
+                    "ts": iso_now(),
+                },
+            )
+            return
+        self.publish(
+            "command/result",
+            {
+                "v": 1,
+                "device_id": self.device_id,
+                "request_id": request_id,
+                "type": kind,
+                "ok": True,
+                "data": data,
+                "ts": iso_now(),
+            },
+        )
+        if kind == "measure_water":
+            self.publish("heartbeat", self._heartbeat_payload())
+
+    def _handle_reminder_command(self, command: dict) -> None:
+        request_id = str(command.get("request_id") or "")
+        scene = str(command.get("scene") or "drink")
+        voice_id = command.get("voice_id")
+        if not request_id:
+            return
+        if self.settings.get("muted"):
+            action = "skipped"
+            reason = "muted"
+        else:
+            action = "spoken"
+            reason = None
+            time.sleep(0.8)
+        self.publish(
+            "reminder",
+            {
+                "v": 1,
+                "device_id": self.device_id,
+                "event_id": str(uuid.uuid4()),
+                "request_id": request_id,
+                "scene": scene,
+                "action": action,
+                "voice_id": voice_id,
+                "reason": reason,
+                "ts": iso_now(),
+            },
+        )
+        print(f"[sim] reminder {scene} -> {action}", flush=True)
+
+    def _publish_drink_event(self) -> None:
+        if self.profile.has_weight and self.telemetry.weight_g < 120:
+            kind = "refill"
+        else:
+            kind = random.choices(
+                ["drank", "missed", "refill", "away"],
+                weights=[70, 10, 10, 10],
+            )[0]
+        amount_ml = 0
+        away_minutes = 0
+        if kind == "drank":
+            amount_ml = random.randint(80, 160)
+            self.telemetry.weight_g = max(0, self.telemetry.weight_g - amount_ml)
+        elif kind == "refill":
+            amount_ml = random.randint(100, 250)
+            if self.profile.has_weight:
+                self.telemetry.weight_g += amount_ml
+        elif kind == "away":
+            away_minutes = random.randint(10, 40)
+        self.publish(
+            "drink",
+            {
+                "v": 1,
+                "device_id": self.device_id,
+                "event_id": str(uuid.uuid4()),
+                "kind": kind,
+                "amount_ml": amount_ml,
+                "away_minutes": away_minutes,
+                "ts": iso_now(),
+            },
+        )
+
+    def _publish_posture_event(self) -> None:
+        upright = random.random() < 0.65
+        self.publish(
+            "posture",
+            {
+                "v": 1,
+                "device_id": self.device_id,
+                "record_id": str(uuid.uuid4()),
+                "kind": "upright" if upright else "slouch",
+                "score": random.randint(80, 96) if upright else random.randint(45, 65),
+                "confidence": round(random.uniform(0.85, 0.98), 2),
+                "ts": iso_now(),
+            },
+        )
 
     def _report_progress(
         self, task_id: str, attempt: int, state: str, progress: int
@@ -352,6 +517,8 @@ class Simulator:
         )
         try:
             last_lab = 0.0
+            last_drink = 0.0
+            last_posture = 0.0
             while not self.stop_event.is_set():
                 if self.connected:
                     self.publish("heartbeat", self._heartbeat_payload())
@@ -364,6 +531,16 @@ class Simulator:
                     ):
                         self.publish("lab/telemetry", self._lab_payload())
                         last_lab = time.monotonic()
+                    if self.args.demo_events:
+                        if time.monotonic() - last_drink >= self.args.drink_interval:
+                            self._publish_drink_event()
+                            last_drink = time.monotonic()
+                        if (
+                            time.monotonic() - last_posture
+                            >= self.args.posture_interval
+                        ):
+                            self._publish_posture_event()
+                            last_posture = time.monotonic()
                 self.stop_event.wait(self.args.heartbeat_interval)
         except KeyboardInterrupt:
             pass
@@ -425,6 +602,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--download-delay-ms", type=int, default=0)
     run.add_argument("--exit-after-upgrade", action="store_true")
+    run.add_argument(
+        "--demo-events",
+        action="store_true",
+        help="周期性发布喝水/坐姿业务事件，便于 App/管理端联调",
+    )
+    run.add_argument("--drink-interval", type=float, default=30.0)
+    run.add_argument("--posture-interval", type=float, default=60.0)
+    run.add_argument(
+        "--command-delay",
+        type=float,
+        default=1.5,
+        help="收到 measure_water/posture_check 后延迟多少秒回结果",
+    )
 
     bridge = sub.add_parser(
         "bridge", help="把串口/文件/Wokwi JSON lines 转成 MQTT 设备"
@@ -456,6 +646,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["reject", "ignore"],
         default="reject",
         help="bridge 不实现 OTA：默认快速回报 ota_unsupported",
+    )
+    bridge.add_argument(
+        "--command-policy",
+        choices=["synthesize", "ignore"],
+        default="synthesize",
+        help="收到 measure_water/posture_check 时合成结果或忽略",
     )
     bridge.add_argument(
         "--presence",

@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Demo only: allow cleartext HTTP/MQTT-WebSocket to the lab/cloud IP.
+         Remove before a release build. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

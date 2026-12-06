@@ -3,6 +3,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'config/app_config.dart';
+import 'providers/bootstrap_provider.dart';
+import 'providers/realtime_provider.dart';
 import 'providers/settings_provider.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
@@ -13,6 +15,8 @@ class SmartBottleApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(bootstrapProvider);
+    ref.watch(realtimeProvider);
     final settings = ref.watch(settingsProvider);
     final router = ref.watch(routerProvider);
 

@@ -5,6 +5,7 @@ import os
 import signal
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
@@ -64,6 +65,13 @@ class Bridge:
         self.started_at = time.monotonic()
         self.last_heartbeat_at = 0.0
         self.last_telemetry = Telemetry()
+        self.last_posture: dict | None = None
+        self.last_posture_at = 0.0
+        self.settings: dict = {
+            "demo_mode": False,
+            "muted": False,
+            "volume": 60,
+        }
         self.client: mqtt.Client | None = None
         self.jsonl_path = Path(args.jsonl).expanduser() if args.jsonl else None
         if self.jsonl_path is not None:
@@ -174,6 +182,9 @@ class Bridge:
             flush=True,
         )
         client.subscribe(self.topic("ota/command"), qos=1)
+        client.subscribe(self.topic("command"), qos=1)
+        client.subscribe(self.topic("settings"), qos=1)
+        client.subscribe(self.topic("reminder/command"), qos=1)
 
     def _on_subscribe(self, client, userdata, mid, reason_codes, properties) -> None:
         self._send_presence()
@@ -183,15 +194,97 @@ class Bridge:
         print(f"[bridge] disconnected: {reason_code}", flush=True)
 
     def _on_message(self, client, userdata, message) -> None:
-        if message.topic != self.topic("ota/command"):
-            return
+        topic = str(message.topic)
         try:
             data = json.loads(message.payload.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             return
         if not isinstance(data, dict):
             return
-        self._handle_ota_command(data)
+        if topic == self.topic("ota/command"):
+            self._handle_ota_command(data)
+        elif topic == self.topic("command"):
+            self._handle_device_command(data)
+        elif topic == self.topic("settings"):
+            settings = data.get("settings")
+            if isinstance(settings, dict):
+                self.settings.update(settings)
+            print(f"[bridge] settings updated: {self.settings}", flush=True)
+        elif topic == self.topic("reminder/command"):
+            self._handle_reminder_command(data)
+
+    def _handle_device_command(self, command: dict) -> None:
+        request_id = str(command.get("request_id") or "")
+        kind = str(command.get("type") or "")
+        if not request_id:
+            return
+        if self.args.command_policy == "ignore":
+            print(f"[bridge] command ignored: {kind}", flush=True)
+            return
+        if kind == "measure_water":
+            data = {
+                "ppm": int(self.last_telemetry.tds_ppm),
+                "water_temp_c": round(float(self.last_telemetry.water_temp_c), 1),
+                "turbidity_ntu": round(float(self.last_telemetry.turbidity_ntu), 2),
+            }
+        elif kind == "posture_check":
+            if (
+                self.last_posture is not None
+                and time.monotonic() - self.last_posture_at <= 60
+            ):
+                data = {
+                    "result": self.last_posture.get("kind"),
+                    "score": self.last_posture.get("score", 0),
+                    "confidence": self.last_posture.get("confidence", 0.0),
+                }
+            else:
+                data = {"result": "none"}
+        else:
+            self.publish(
+                "command/result",
+                {
+                    "v": 1,
+                    "device_id": self.device_id,
+                    "request_id": request_id,
+                    "type": kind,
+                    "ok": False,
+                    "error": "unsupported_command",
+                    "ts": iso_now(),
+                },
+            )
+            return
+        self.publish(
+            "command/result",
+            {
+                "v": 1,
+                "device_id": self.device_id,
+                "request_id": request_id,
+                "type": kind,
+                "ok": True,
+                "data": data,
+                "ts": iso_now(),
+            },
+        )
+
+    def _handle_reminder_command(self, command: dict) -> None:
+        request_id = str(command.get("request_id") or "")
+        if not request_id:
+            return
+        muted = bool(self.settings.get("muted"))
+        self.publish(
+            "reminder",
+            {
+                "v": 1,
+                "device_id": self.device_id,
+                "event_id": str(uuid.uuid4()),
+                "request_id": request_id,
+                "scene": command.get("scene") or "drink",
+                "action": "skipped" if muted else "spoken",
+                "voice_id": command.get("voice_id"),
+                "reason": "muted" if muted else None,
+                "ts": iso_now(),
+            },
+        )
 
     def _handle_ota_command(self, command: dict) -> None:
         task_id = str(command.get("task_id") or "")
@@ -270,6 +363,9 @@ class Bridge:
             readings = message.payload.get("readings")
             if isinstance(readings, dict):
                 self._update_telemetry(readings)
+        elif message.suffix == "posture":
+            self.last_posture = message.payload
+            self.last_posture_at = time.monotonic()
 
     def _hold(self) -> None:
         print("[bridge] 输入结束，--hold 保持在线（Ctrl-C 退出）", flush=True)

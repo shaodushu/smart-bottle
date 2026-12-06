@@ -77,6 +77,36 @@ export default function OnboardingPage() {
         </div>
       </Card>
 
+      <Card variant="borderless" title="App 接入" style={{ marginTop: 16 }}>
+        <Descriptions column={2} size="small" bordered>
+          <Descriptions.Item label="App API" span={2}>
+            <Typography.Text className="mono" copyable={{ text: info.app_api_base }}>
+              {info.app_api_base}
+            </Typography.Text>
+          </Descriptions.Item>
+          <Descriptions.Item label="MQTT over WebSocket" span={2}>
+            <Typography.Text className="mono" copyable={{ text: info.app_mqtt_ws_url }}>
+              {info.app_mqtt_ws_url}
+            </Typography.Text>
+          </Descriptions.Item>
+          <Descriptions.Item label="App MQTT 用户名">{info.app_mqtt_username}</Descriptions.Item>
+          <Descriptions.Item label="App token">
+            <Tag color={info.app_token_configured ? "success" : "warning"}>
+              {info.app_token_configured ? "已配置" : "未配置"}
+            </Tag>
+          </Descriptions.Item>
+          <Descriptions.Item label="App state topic" span={2}>
+            <Typography.Text className="mono" copyable={{ text: info.app_state_topic }}>
+              {info.app_state_topic}
+            </Typography.Text>
+          </Descriptions.Item>
+        </Descriptions>
+        <div className="muted" style={{ fontSize: 13, marginTop: 12 }}>
+          密码和 token 只放在服务器 <span className="mono">deploy/.env</span>，本页不展示。Flutter 用
+          <span className="mono"> --dart-define=USE_MOCK=false </span> 和对应 API/MQTT 参数联调。
+        </div>
+      </Card>
+
       <Card variant="borderless" title="Topic 模板" style={{ marginTop: 16 }}>
         <Table
           rowKey="key"

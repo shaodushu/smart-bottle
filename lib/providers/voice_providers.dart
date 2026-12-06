@@ -22,14 +22,28 @@ class VoiceLibraryNotifier extends StateNotifier<VoiceLibrary> {
     await _store.saveVoices(next);
   }
 
+  Future<void> applyLibrary(VoiceLibrary library) async {
+    await _persist(library);
+  }
+
   Future<void> select(VoiceScene scene, String id) async {
-    await _persist(state.select(scene, id));
-    await _repository.selectVoice(scene, id);
+    final next = state.select(scene, id);
+    try {
+      await _repository.selectVoice(scene, id);
+    } catch (_) {
+      return;
+    }
+    await _persist(next);
   }
 
   Future<void> resetToBuiltin(VoiceScene scene) async {
-    await _persist(state.resetToBuiltin(scene));
-    await _repository.resetVoice(scene);
+    final next = state.resetToBuiltin(scene);
+    try {
+      await _repository.resetVoice(scene);
+    } catch (_) {
+      return;
+    }
+    await _persist(next);
   }
 
   Future<bool> add(VoiceScene scene, VoiceClip clip) async {
@@ -39,6 +53,11 @@ class VoiceLibraryNotifier extends StateNotifier<VoiceLibrary> {
   }
 
   Future<void> remove(VoiceScene scene, String id) async {
+    try {
+      await _repository.removeVoice(scene, id);
+    } catch (_) {
+      return;
+    }
     await _persist(state.remove(scene, id));
   }
 }

@@ -78,6 +78,20 @@ class DrinkEvent {
       awayMinutes: awayMinutes ?? this.awayMinutes,
     );
   }
+
+  factory DrinkEvent.fromApiJson(Map<String, dynamic> json) {
+    final rawType = json['type'] as String? ?? 'drank';
+    return DrinkEvent(
+      time: DateTime.tryParse(json['time'] as String? ?? '')?.toLocal() ??
+          DateTime.now(),
+      type: DrinkEventType.values.firstWhere(
+        (value) => value.name == rawType,
+        orElse: () => DrinkEventType.drank,
+      ),
+      amountMl: (json['amount_ml'] as num?)?.toInt() ?? 0,
+      awayMinutes: (json['away_minutes'] as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
 @immutable
@@ -94,6 +108,18 @@ class DrinkDay {
 
   factory DrinkDay.empty(DateTime date, {int goal = 8}) {
     return DrinkDay(date: date, goalAtDay: goal, events: const []);
+  }
+
+  factory DrinkDay.fromApiJson(Map<String, dynamic> json) {
+    final rawEvents = json['events'] as List<dynamic>? ?? const [];
+    return DrinkDay(
+      date: DateTime.tryParse(json['date'] as String? ?? '') ?? DateTime.now(),
+      goalAtDay: (json['goal_at_day'] as num?)?.toInt() ?? 8,
+      events: rawEvents
+          .whereType<Map<String, dynamic>>()
+          .map(DrinkEvent.fromApiJson)
+          .toList(),
+    );
   }
 
   int get drankCount => events.where((event) => event.type.counts).length;

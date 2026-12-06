@@ -90,6 +90,7 @@ ROUND_FIELDS = [
     "n_upright",
     "n_none",
     "round_state",
+    "round_score",
     "round_confidence",
     "gt_round",
     "alert_fired",
@@ -517,6 +518,21 @@ def build_frame_row(
     }
 
 
+def _round_score(rows: list[dict], state: str) -> int:
+    scores = [
+        float(row["score"])
+        for row in rows
+        if row.get("pred") in ("upright", "slouch") and row.get("score") is not None
+    ]
+    if scores:
+        return round(sum(scores) / len(scores))
+    if state == "upright":
+        return 100
+    if state == "slouch":
+        return 55
+    return 0
+
+
 def main() -> None:
     config_arg = argparse.ArgumentParser(add_help=False)
     config_arg.add_argument("--config", type=Path, default=ROOT / "config.json")
@@ -701,6 +717,7 @@ def main() -> None:
             session.event("gt_changed", {"gt": gt})
             return
         summary = pending_round["summary"]
+        round_score = _round_score(pending_round["rows"], summary.state)
         new_streak, alert = update_streak(
             slouch_streak, summary.state, alert_streak
         )
@@ -723,6 +740,7 @@ def main() -> None:
                 "n_upright": summary.n_upright,
                 "n_none": summary.n_none,
                 "round_state": summary.state,
+                "round_score": round_score,
                 "round_confidence": summary.confidence_label,
                 "gt_round": gt,
                 "alert_fired": alert,
@@ -750,6 +768,7 @@ def main() -> None:
                 "gt": gt,
                 "pred": summary.state,
                 "confidence": summary.confidence_label,
+                "score": round_score,
                 "alert": alert,
             },
         )
@@ -802,6 +821,7 @@ def main() -> None:
                 "n_upright": summary.n_upright,
                 "n_none": summary.n_none,
                 "round_state": summary.state,
+                "round_score": _round_score(pending_round["rows"], summary.state),
                 "round_confidence": summary.confidence_label,
                 "gt_round": gt,
                 "alert_fired": False,

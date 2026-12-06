@@ -26,6 +26,13 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Demo only: the lab/cloud API and MQTT-WebSocket use cleartext ws/http.
+		     Remove this exception and switch to HTTPS/wss before release. -->
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>配网时需要连接智能水杯的热点，并向设备发送家庭 Wi-Fi 信息。</string>
 	<key>UIApplicationSceneManifest</key>

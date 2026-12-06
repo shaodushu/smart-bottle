@@ -124,12 +124,12 @@ flowchart LR
 ```
 
 - Topic 前缀：`smartbottle/v1/devices/{device_id}`；设备 ID 同时是 MQTT `client_id`。
-- 设备→后端：`status`（retained）、`heartbeat`、`hello`、`ota/check`、`ota/progress`、`ota/result`。
+- 设备→后端：`status`（retained）、`heartbeat`、`hello`、`ota/*`、`drink`、`posture`、`water`、`reminder`、`command/result`。
 - `heartbeat` 可选携带水温/TDS/浊度/电量/距离/重量/校准误差；后端入库并在设备详情展示。
 - 传感器高频原始流可走 `.../lab/telemetry`（后端不订阅、不入库，仅供实验室观察）。
-- 后端→设备：`ota/command`（绝不 retain）。
+- 后端→设备：`ota/command`、`command`、`reminder/command`（不 retain）、`settings`（retain）。
 - 在线判定：retained online + LWT offline + 30 s 心跳 + 90 s 无消息兜底。
-- App：仍为 Mock，不接 MQTT/后端；App 业务 API（`/bootstrap`、`/drink/events` 等）在服务端未实现。
+- App：REST `/api/v1/app` 取历史/设置/语音；MQTT over WebSocket 只订阅 `smartbottle/v1/app/#`，不订阅设备 topic。
 - 瓶底 BLE → 基座 Wi-Fi：产品口径已定，但仓库没有 BLE 桥接固件；实验室用 C3 直连 MQTT 替代。
 
 ### 4.2 实验室替代链路

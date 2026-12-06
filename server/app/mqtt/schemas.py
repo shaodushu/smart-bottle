@@ -81,3 +81,46 @@ class ResultPayload(BasePayload):
     error_code: str | None = None
     error_message: str | None = None
     ts: str | None = None
+
+
+class DrinkPayload(BasePayload):
+    event_id: str
+    kind: Literal["drank", "missed", "refill", "away"]
+    amount_ml: int = 0
+    away_minutes: int = 0
+    ts: str | None = None
+
+
+class PosturePayload(BasePayload):
+    record_id: str
+    kind: Literal["upright", "slouch"]
+    score: int = 0
+    confidence: float = 0.0
+    ts: str | None = None
+
+
+class WaterPayload(BasePayload):
+    measurement_id: str | None = None
+    ppm: int
+    water_temp_c: float | None = None
+    turbidity_ntu: float | None = None
+    ts: str | None = None
+
+
+class ReminderPayload(BasePayload):
+    event_id: str | None = None
+    request_id: str | None = None
+    scene: Literal["drink", "posture"]
+    action: Literal["spoken", "skipped"]
+    voice_id: str | None = None
+    reason: str | None = None
+    ts: str | None = None
+
+
+class CommandResultPayload(BasePayload):
+    request_id: str
+    type: Literal["measure_water", "posture_check"]
+    ok: bool = True
+    data: dict | None = None
+    error: str | None = None
+    ts: str | None = None

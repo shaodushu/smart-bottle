@@ -17,7 +17,8 @@ class StatusBannerHost extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final device = ref.watch(deviceProvider);
     final debug = ref.watch(debugProvider);
-    final offline = debug.forceOffline || !device.online;
+    final offline =
+        debug.forceOffline || (device.paired && !device.online);
 
     final banners = <Widget>[
       if (offline)

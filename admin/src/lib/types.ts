@@ -102,10 +102,34 @@ export interface TaskBrief {
   completed_at: string | null;
 }
 
+export interface DeviceBusiness {
+  drink_count_today: number;
+  drink_ml_today: number;
+  posture_checks_today: number;
+  posture_upright_today: number;
+  posture_avg_score_today: number;
+  reminder_count_today: number;
+  last_reminder_at: string | null;
+  last_reminder_scene: string | null;
+  last_water_ppm: number | null;
+  last_water_at: string | null;
+  last_drink_at: string | null;
+  last_posture_at: string | null;
+}
+
+export interface ActivityItem {
+  kind: string;
+  at: string;
+  title: string;
+  detail: string | null;
+}
+
 export interface DeviceDetail extends Device {
   heartbeats: Heartbeat[];
   recent_tasks: TaskBrief[];
   recent_events: UploadDeviceEvent[];
+  business: DeviceBusiness;
+  recent_activity: ActivityItem[];
 }
 
 export interface DeviceEvent {
@@ -253,4 +277,9 @@ export interface OnboardingInfo {
   topic_prefix: string;
   topics: Record<string, string>;
   simulator_command: string;
+  app_api_base: string;
+  app_mqtt_ws_url: string;
+  app_mqtt_username: string;
+  app_token_configured: boolean;
+  app_state_topic: string;
 }

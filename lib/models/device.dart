@@ -88,4 +88,22 @@ class Device {
       paired: json['paired'] as bool? ?? demo.paired,
     );
   }
+
+  /// 服务端 app API 的 snake_case 设备字段。
+  factory Device.fromApiJson(Map<String, dynamic> json) {
+    final id = json['id'] as String? ?? demo.id;
+    return Device(
+      id: id,
+      name: json['name'] as String? ?? id,
+      online: json['online'] as bool? ?? false,
+      weightG: (json['weight_g'] as num?)?.toInt() ?? 0,
+      lastHeartbeatLabel:
+          json['last_heartbeat_label'] as String? ?? '还没心跳',
+      signal: json['signal'] as String? ?? '—',
+      calibrationErrorG:
+          (json['calibration_error_g'] as num?)?.toDouble() ?? 0,
+      ssid: json['ssid'] as String? ?? '',
+      paired: json['paired'] as bool? ?? true,
+    );
+  }
 }

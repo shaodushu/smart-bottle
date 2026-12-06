@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../models/user_profile.dart';
 import '../../models/water.dart';
 import '../../providers/debug_provider.dart';
 import '../../providers/dependency_providers.dart';
@@ -11,6 +10,7 @@ import '../../providers/drink_provider.dart';
 import '../../providers/posture_provider.dart';
 import '../../providers/reminder_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/user_provider.dart';
 import '../../providers/water_provider.dart';
 import '../../router/route_paths.dart';
 import '../../theme/app_tokens.dart';
@@ -35,6 +35,7 @@ class HomeScreen extends ConsumerWidget {
     final posture = ref.watch(postureProvider);
     final water = ref.watch(waterProvider);
     final reminder = ref.watch(reminderProvider);
+    final user = ref.watch(userProvider);
     final debug = ref.watch(debugProvider);
     final now = ref.watch(clockProvider).now();
 
@@ -60,7 +61,7 @@ class HomeScreen extends ConsumerWidget {
       children: [
         _HomeHeader(
           greeting:
-              '${UserProfile.demo.greeting(now)}，${UserProfile.demo.name}',
+              '${user.greeting(now)}，${user.name}',
           dateLabel: '${formatMonthDay(now)} ${formatWeekday(now)}',
           onDevice: () => context.push(RoutePaths.device),
           onSettings: () => context.push(RoutePaths.settings),

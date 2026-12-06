@@ -4,18 +4,32 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import AuthContext, get_session, require_admin, require_csrf
+from app.api.deps import AuthContext, get_session, get_settings_dep, require_admin, require_csrf
+from app.core.config import Settings
 from app.core.time import utcnow
-from app.db.models import Deployment, Device, DeviceEvent, DeviceHeartbeat, UpgradeTask
+from app.db.models import (
+    Deployment,
+    Device,
+    DeviceEvent,
+    DeviceHeartbeat,
+    DrinkEvent,
+    PostureRecord,
+    ReminderEvent,
+    UpgradeTask,
+    WaterReading,
+)
 from app.schemas.common import Page
 from app.schemas.device import (
     ActiveTaskOut,
+    ActivityItemOut,
+    DeviceBusinessOut,
     DeviceDetailOut,
     DeviceOut,
     DevicePatch,
     HeartbeatOut,
     TaskBriefOut,
 )
+from app.services.app_service import today_bounds_utc
 from app.services.audit_service import add_audit
 from app.services.deployment_service import active_tasks_for_devices
 
@@ -56,6 +70,156 @@ async def _device_out(
             "active_task": active_out,
         }
     )
+
+
+async def _business_summary(
+    session: AsyncSession,
+    device: Device,
+    settings: Settings,
+) -> tuple[DeviceBusinessOut, list[ActivityItemOut]]:
+    now = utcnow()
+    offset = settings.app_timezone_offset_minutes
+    start, end = today_bounds_utc(now, offset)
+
+    drink_rows = list(
+        (
+            await session.execute(
+                select(DrinkEvent)
+                .where(
+                    DrinkEvent.device_id == device.id,
+                    DrinkEvent.occurred_at >= start,
+                    DrinkEvent.occurred_at < end,
+                )
+                .order_by(DrinkEvent.occurred_at.desc())
+            )
+        ).scalars()
+    )
+    posture_rows = list(
+        (
+            await session.execute(
+                select(PostureRecord)
+                .where(
+                    PostureRecord.device_id == device.id,
+                    PostureRecord.occurred_at >= start,
+                    PostureRecord.occurred_at < end,
+                )
+                .order_by(PostureRecord.occurred_at.desc())
+            )
+        ).scalars()
+    )
+    reminder_rows = list(
+        (
+            await session.execute(
+                select(ReminderEvent)
+                .where(
+                    ReminderEvent.device_id == device.id,
+                    ReminderEvent.occurred_at >= start,
+                    ReminderEvent.occurred_at < end,
+                )
+                .order_by(ReminderEvent.occurred_at.desc())
+            )
+        ).scalars()
+    )
+    last_water = (
+        await session.execute(
+            select(WaterReading)
+            .where(WaterReading.device_id == device.id)
+            .order_by(WaterReading.occurred_at.desc())
+            .limit(1)
+        )
+    ).scalars().first()
+
+    drank = [row for row in drink_rows if row.kind == "drank"]
+    reliable_upright = [
+        row for row in posture_rows if row.kind == "upright" and row.confidence >= 0.6
+    ]
+    seen_reminders: set[str] = set()
+    reminder_count = 0
+    for row in reminder_rows:
+        if row.action == "skipped":
+            continue
+        key = row.request_id or (
+            f"event:{row.event_id}" if row.event_id else f"id:{row.id}"
+        )
+        if key in seen_reminders:
+            continue
+        seen_reminders.add(key)
+        reminder_count += 1
+
+    business = DeviceBusinessOut(
+        drink_count_today=len(drank),
+        drink_ml_today=sum(row.amount_ml for row in drank),
+        posture_checks_today=len(posture_rows),
+        posture_upright_today=len(reliable_upright),
+        posture_avg_score_today=(
+            round(sum(row.score for row in posture_rows) / len(posture_rows))
+            if posture_rows
+            else 0
+        ),
+        reminder_count_today=reminder_count,
+        last_reminder_at=reminder_rows[0].occurred_at if reminder_rows else None,
+        last_reminder_scene=reminder_rows[0].scene if reminder_rows else None,
+        last_water_ppm=last_water.ppm if last_water else device.tds_ppm,
+        last_water_at=last_water.occurred_at if last_water else None,
+        last_drink_at=drank[0].occurred_at if drank else None,
+        last_posture_at=posture_rows[0].occurred_at if posture_rows else None,
+    )
+
+    activity: list[ActivityItemOut] = []
+    for row in drink_rows[:10]:
+        labels = {
+            "drank": f"喝水 {row.amount_ml} ml",
+            "missed": "拿起没喝到",
+            "refill": "加水",
+            "away": f"离开 {row.away_minutes} 分钟",
+        }
+        activity.append(
+            ActivityItemOut(
+                kind="drink",
+                at=row.occurred_at,
+                title=labels.get(row.kind, row.kind),
+            )
+        )
+    for row in posture_rows[:10]:
+        label = "坐直" if row.kind == "upright" else "含胸"
+        activity.append(
+            ActivityItemOut(
+                kind="posture",
+                at=row.occurred_at,
+                title=f"坐姿 {label} · {row.score} 分",
+                detail=f"可信度 {row.confidence:.2f}",
+            )
+        )
+    for row in reminder_rows[:10]:
+        activity.append(
+            ActivityItemOut(
+                kind="reminder",
+                at=row.occurred_at,
+                title=f"提醒 · {'喝水' if row.scene == 'drink' else '坐姿'}",
+                detail=row.reason or row.action,
+            )
+        )
+    water_recent = list(
+        (
+            await session.execute(
+                select(WaterReading)
+                .where(WaterReading.device_id == device.id)
+                .order_by(WaterReading.occurred_at.desc())
+                .limit(10)
+            )
+        ).scalars()
+    )
+    for row in water_recent:
+        activity.append(
+            ActivityItemOut(
+                kind="water",
+                at=row.occurred_at,
+                title=f"水质 {row.ppm} ppm",
+                detail=row.source,
+            )
+        )
+    activity.sort(key=lambda item: item.at, reverse=True)
+    return business, activity[:20]
 
 
 @router.get("", response_model=Page[DeviceOut])
@@ -111,6 +275,7 @@ async def list_devices(
 async def get_device(
     device_id: str,
     session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings_dep),
 ) -> DeviceDetailOut:
     device = await session.get(Device, device_id)
     if device is None:
@@ -118,6 +283,7 @@ async def get_device(
 
     active = await active_tasks_for_devices(session, [device.id])
     base = await _device_out(session, device, active.get(device.id))
+    business, activity = await _business_summary(session, device, settings)
 
     heartbeats_result = await session.execute(
         select(DeviceHeartbeat)
@@ -152,6 +318,8 @@ async def get_device(
         heartbeats=[HeartbeatOut.model_validate(item) for item in heartbeats_result.scalars()],
         recent_tasks=[TaskBriefOut.model_validate(item) for item in tasks_result.scalars()],
         recent_events=events,
+        business=business,
+        recent_activity=activity,
     )
 
 

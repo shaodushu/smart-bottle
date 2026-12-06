@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/api_config.dart';
 import '../models/drink.dart';
 import '../services/clock.dart';
 import '../services/mock/mock_seed.dart';
@@ -85,11 +86,51 @@ class DrinkNotifier extends StateNotifier<DrinkState> {
     state = DrinkState(days: days, selectedIndex: days.length - 1);
   }
 
+  void replaceDays(List<DrinkDay> days) {
+    if (days.isEmpty) return;
+    state = DrinkState(days: days, selectedIndex: days.length - 1);
+  }
+
+  void replaceToday(DateTime date, List<DrinkEvent> events) {
+    final days = [...state.days];
+    final index = days.indexWhere(
+      (day) => dateOnly(day.date) == dateOnly(date),
+    );
+    if (index >= 0) {
+      days[index] = DrinkDay(
+        date: days[index].date,
+        goalAtDay: days[index].goalAtDay,
+        events: events,
+      );
+    } else {
+      days.add(DrinkDay(date: dateOnly(date), goalAtDay: 8, events: events));
+      if (days.length > 7) days.removeAt(0);
+    }
+    days.sort((a, b) => a.date.compareTo(b.date));
+    final selected = days.indexWhere(
+      (day) => dateOnly(day.date) == dateOnly(state.selectedDay.date),
+    );
+    state = DrinkState(
+      days: days,
+      selectedIndex: selected < 0 ? days.length - 1 : selected,
+    );
+  }
+
   DateTime get today => dateOnly(_clock.now());
 }
 
 final drinkProvider = StateNotifierProvider<DrinkNotifier, DrinkState>((ref) {
   final repository = ref.watch(repositoryProvider);
   final clock = ref.watch(clockProvider);
-  return DrinkNotifier(repository, clock, MockSeed.drinkDays(clock.now()));
+  final List<DrinkDay> initial;
+  if (ApiConfig.useMock) {
+    initial = MockSeed.drinkDays(clock.now());
+  } else {
+    final today = dateOnly(clock.now());
+    initial = List<DrinkDay>.generate(
+      7,
+      (index) => DrinkDay.empty(today.subtract(Duration(days: 6 - index))),
+    );
+  }
+  return DrinkNotifier(repository, clock, initial);
 });

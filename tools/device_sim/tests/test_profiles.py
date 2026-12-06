@@ -37,7 +37,10 @@ class ProfileTests(unittest.TestCase):
             ssid="sim-wifi",
         )
         self.assertEqual(heartbeat["weight_g"], 501)
-        self.assertNotIn("tds_ppm", heartbeat)
+        # The real dock sketch reports water fields too; one simulated device
+        # can cover both weight and water for the app demo.
+        self.assertEqual(heartbeat["tds_ppm"], 138)
+        self.assertEqual(heartbeat["water_temp_c"], 25.0)
 
     def test_bottle_base_identity_and_water(self) -> None:
         profile = get_profile("bottle-base-c3")

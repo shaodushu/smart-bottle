@@ -100,6 +100,17 @@ class VoiceClip {
       createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
     );
   }
+
+  factory VoiceClip.fromApiJson(Map<String, dynamic> json) {
+    return VoiceClip(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? '未命名语音',
+      source: VoiceSource.fromName(json['source'] as String?),
+      durationSeconds: (json['duration_seconds'] as num?)?.toDouble() ?? 8.2,
+      subtitle: json['subtitle'] as String?,
+      createdAt: DateTime.tryParse(json['created_at'] as String? ?? ''),
+    );
+  }
 }
 
 @immutable
@@ -253,6 +264,25 @@ class VoiceLibrary {
       clips[scene] = list
           .whereType<Map<String, dynamic>>()
           .map(VoiceClip.fromJson)
+          .toList();
+    }
+    final currentIds = <VoiceScene, String>{};
+    for (final scene in VoiceScene.values) {
+      final id = rawCurrent[scene.name] as String?;
+      if (id != null) currentIds[scene] = id;
+    }
+    return VoiceLibrary(clips: clips, currentIds: currentIds);
+  }
+
+  factory VoiceLibrary.fromApiJson(Map<String, dynamic> json) {
+    final rawClips = json['clips'] as Map<String, dynamic>? ?? const {};
+    final rawCurrent = json['current_ids'] as Map<String, dynamic>? ?? const {};
+    final clips = <VoiceScene, List<VoiceClip>>{};
+    for (final scene in VoiceScene.values) {
+      final list = rawClips[scene.name] as List<dynamic>?;
+      clips[scene] = (list ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(VoiceClip.fromApiJson)
           .toList();
     }
     final currentIds = <VoiceScene, String>{};

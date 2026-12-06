@@ -12,10 +12,12 @@ description: 智能水杯硬件模拟实验台：启动本机 Compose、双型�
 ```bash
 cd /Users/baymax/Code/smart-bottle
 ./tools/hardware_lab/scripts/lab.sh up          # Compose，只绑 127.0.0.1
-./tools/hardware_lab/scripts/lab.sh sim dock    # sim-dock-01 / desk-dock-s3
+./tools/hardware_lab/scripts/lab.sh sim dock --demo-events   # sim-dock-01，含喝水/坐姿事件与命令响应
 ./tools/hardware_lab/scripts/lab.sh sim base    # sim-base-01 / bottle-base-c3（138 ppm / 0.8 NTU）
 ./tools/hardware_lab/scripts/lab.sh status
 ```
+
+App 真实模式：`USE_MOCK=false` + `API_TOKEN` + `MQTT_APP_PASSWORD`，REST 走 `/api/v1/app`，MQTT 只订阅 `smartbottle/v1/app/{device_id}/state`；完整契约见 `docs/device-management/app-api.md`。
 
 管理后台：<http://127.0.0.1:8080>；健康检查：`/healthz`。
 
@@ -67,10 +69,11 @@ cd /Users/baymax/Code/smart-bottle
 ## 验收
 
 ```bash
-cd server && uv run ruff check app tests && uv run pytest -q          # 16 tests
+cd server && uv run ruff check app tests && uv run pytest -q          # 26 tests
 cd admin && npm run lint && npm run build
 cd tools/device_sim && uv run python -m unittest discover -s tests -v # 9 tests
 cd tools/posture_lab && .venv/bin/python -m pytest -q                 # 11 tests
+cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --timeout 90
 ```
 
 ## 常见坑
@@ -83,6 +86,6 @@ cd tools/posture_lab && .venv/bin/python -m pytest -q                 # 11 tests
 
 ## 边界
 
-- 已验证：双型号云端模拟、Wokwi S3/C3 在线编译/运行、串口桥、OTA 拒绝、双模型 OTA E2E、管理端水质展示/趋势、后端 16 tests、admin build。
+- 已验证：双型号云端模拟、Wokwi S3/C3 在线编译/运行、串口桥、OTA 拒绝、双模型 OTA E2E、管理端水质展示/趋势、App REST+app MQTT 联调（本机与云端）、提醒调度/命令回执、后端 26 tests、admin build。
 - 未验证：真板面包板、OV2640/BLE/无线充/音频、真实 OTA flash、Wokwi 电位器程序化调值。
 - 详细材料：`docs/hardware-simulation/`；Obsidian 归档：`docs/obsidian/硬件模拟环境.md`。

@@ -227,6 +227,127 @@ class UpgradeTask(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
 
+class DrinkEvent(Base):
+    __tablename__ = "drink_events"
+    __table_args__ = (
+        UniqueConstraint("device_id", "event_id", name="uq_drink_device_event"),
+        Index("ix_drink_device_time", "device_id", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), index=True
+    )
+    event_id: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(16), index=True)
+    amount_ml: Mapped[int] = mapped_column(Integer, default=0)
+    away_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    received_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class PostureRecord(Base):
+    __tablename__ = "posture_records"
+    __table_args__ = (
+        UniqueConstraint("device_id", "record_id", name="uq_posture_device_record"),
+        Index("ix_posture_device_time", "device_id", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), index=True
+    )
+    record_id: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(16), index=True)
+    score: Mapped[int] = mapped_column(Integer, default=0)
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    received_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class WaterReading(Base):
+    __tablename__ = "water_readings"
+    __table_args__ = (
+        UniqueConstraint("device_id", "measurement_id", name="uq_water_device_measurement"),
+        Index("ix_water_device_time", "device_id", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), index=True
+    )
+    measurement_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    ppm: Mapped[int] = mapped_column(Integer)
+    water_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    turbidity_ntu: Mapped[float | None] = mapped_column(Float, nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    received_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    source: Mapped[str] = mapped_column(String(16), default="measure")
+
+
+class ReminderEvent(Base):
+    __tablename__ = "reminder_events"
+    __table_args__ = (
+        UniqueConstraint("device_id", "event_id", name="uq_reminder_device_event"),
+        Index("ix_reminder_device_request", "device_id", "request_id"),
+        Index("ix_reminder_device_time", "device_id", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), index=True
+    )
+    event_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    scene: Mapped[str] = mapped_column(String(16), index=True)
+    action: Mapped[str] = mapped_column(String(16), default="sent")
+    voice_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    received_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class DeviceSettings(Base):
+    __tablename__ = "device_settings"
+
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True
+    )
+    settings: Mapped[dict] = mapped_column(JSON, default=dict)
+    last_drink_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    last_posture_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class VoiceClip(Base):
+    __tablename__ = "voice_clips"
+    __table_args__ = (Index("ix_voice_device_scene", "device_id", "scene"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), index=True
+    )
+    scene: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(128))
+    source: Mapped[str] = mapped_column(String(16), default="builtin")
+    duration_seconds: Mapped[float] = mapped_column(Float, default=8.0)
+    subtitle: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    text: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    builtin: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class VoiceSelection(Base):
+    __tablename__ = "voice_selections"
+
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True
+    )
+    scene: Mapped[str] = mapped_column(String(16), primary_key=True)
+    clip_id: Mapped[str] = mapped_column(String(36))
+
+
 class DeviceEvent(Base):
     __tablename__ = "device_events"
     __table_args__ = (

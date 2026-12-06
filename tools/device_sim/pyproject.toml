@@ -13,5 +13,8 @@ dependencies = [
 [project.scripts]
 sb-sim = "sb_sim.cli:main"
 
+[tool.setuptools]
+packages = ["sb_sim"]
+
 [tool.uv]
 package = true

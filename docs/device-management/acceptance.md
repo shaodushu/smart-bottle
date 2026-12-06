@@ -6,7 +6,7 @@
 
 | 项 | 结果 |
 | --- | --- |
-| 本地后端 pytest | 14 passed（含签名 URL 篡改/过期） |
+| 本地后端 pytest | 26 passed（含 app API / 业务事件 / 提醒调度） |
 | 管理后台 `npm run lint` | 通过 |
 | 管理后台 `npm run build` | 通过（Next 16 standalone） |
 | Docker Compose 四服务健康 | mosquitto/backend/admin/gateway 全部 healthy |
@@ -17,7 +17,11 @@
 | SHA-256 失败 | 任务 failed（sha256_mismatch） |
 | 失败重试 | attempt 2 成功到 1.3.0 |
 | 生产管理后台 UI | 登录、总览、设备/详情、固件、部署、事件、审计、接入页无 console 错误 |
-| Flutter App 回归 | 未改 `lib/`；`flutter analyze` 无问题，`flutter test` 20 项通过 |
+| Flutter App 回归 | `flutter analyze` 无问题，25 项测试通过（含 API 映射/错误处理） |
+| App 真实模式（本机 lab） | iOS 模拟器绑定 demo-dock-01：REST bootstrap、MQTT app state、测水质、抽查、喝水/坐姿/提醒页均实时更新 |
+| App 真实模式（腾讯云） | 公网 8080 + `ws://<PUBLIC_HOST>:8080/mqtt`；app state、REST、管理端 business 数据一致 |
+| `scripts/e2e_app.py` | 本机与云端均 PASSED（设备上线 → 设置 → 测水质/坐姿 → 喝水/坐姿 → 提醒 → 管理端业务数据） |
+| 管理端今日业务卡片 | 设备详情显示喝水/坐姿/提醒/最近水质与最近业务事件 |
 
 ## 验收清单
 
@@ -34,6 +38,13 @@
 - [x] 事件与审计
 - [x] Docker Compose 一键部署、持久化卷、健康检查
 - [x] 设备模拟器与自动 E2E 脚本
+- [x] App API（bootstrap/喝水/水质/坐姿/提醒/设置/语音）与共享 token
+- [x] App MQTT 只读 `smartbottle/v1/app/#`，不订阅设备 topic
+- [x] 设备选择/手输 ID 绑定、解绑、MQTT 重连与 REST 兜底
+- [x] 服务端提醒调度五道闸与设备回执
+- [x] 管理端今日业务数据与最近业务事件
+- [x] 本地 lab + 腾讯云公网 App 联调
+- [ ] 真实录音/TTS/音频下发（仍 Mock）
 - [ ] 真机 ESP32 固件联调（本期只交付协议与模拟器）
 - [ ] HTTPS / MQTT TLS / 每设备凭证（产品化）
 
@@ -54,6 +65,13 @@ docker compose -f deploy/compose.yaml ps
 set -a; source deploy/.env; set +a
 cd server && uv run python ../scripts/e2e_ota.py --api-base http://127.0.0.1:8080 --full
 
-# Flutter 回归（App 未改）
-cd .. && flutter analyze && flutter test
+# App 数据 E2E（本机 lab；云端把 host/port 换成 <PUBLIC_HOST>:8080 并加 --mqtt-transport websockets）
+cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --timeout 90
+
+# Flutter
+cd .. && flutter pub get && flutter analyze && flutter test
+
+# 设备模拟器 / 坐姿
+cd tools/device_sim && uv run python -m unittest discover -s tests -v
+cd tools/posture_lab && .venv/bin/python -m pytest -q
 ```

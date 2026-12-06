@@ -1,6 +1,6 @@
 # MQTT 与 OTA 协议契约
 
-前缀：`smartbottle/v1/devices/{device_id}`。所有 topic 使用 QoS 1；除 `status` 外都不 retain。
+前缀：`smartbottle/v1/devices/{device_id}`。所有 topic 使用 QoS 1；除 `status`、`settings` 与 App state 外都不 retain。
 
 设备 ID 规则：`^[a-z0-9][a-z0-9_-]{2,63}$`，同时作为 MQTT `client_id`。
 
@@ -15,6 +15,14 @@
 | `.../ota/command` | 后端→设备 | 否 | 升级指令或取消指令 |
 | `.../ota/progress` | 设备→后端 | 否 | 下载/校验/写入进度 |
 | `.../ota/result` | 设备→后端 | 否 | 成功/失败结果 |
+| `.../drink` | 设备→后端 | 否 | 喝水业务事件（drank/missed/refill/away） |
+| `.../posture` | 设备→后端 | 否 | 坐姿记录（sim 或 posture_lab 桥） |
+| `.../water` | 设备→后端 | 否 | 非命令触发的水质测量 |
+| `.../reminder` | 设备→后端 | 否 | 提醒已播/跳过回执 |
+| `.../command` | 后端→设备 | 否 | App 触发的测水质/坐姿抽查 |
+| `.../command/result` | 设备→后端 | 否 | 命令结果 |
+| `.../reminder/command` | 后端→设备 | 否 | 提醒调度指令 |
+| `.../settings` | 后端→设备 | 是 | 设置与当前语音 ID（幂等，重连补发） |
 
 指令绝对不能 retain：设备每次重连都会收到 retained 消息，导致重复安装。离线补发由后端数据库的 pending 任务负责。
 
@@ -193,6 +201,79 @@ LWT：
 
 失败时 `state=failed`，常见 `error_code`：`http_404`、`sha256_mismatch`、`flash_error`、`aborted`、`timeout`、`model_mismatch`、`download_error`。
 
+## 业务数据 topic
+
+### drink
+
+```json
+{"v":1,"device_id":"sim-dock-01","event_id":"uuid","kind":"drank|missed|refill|away","amount_ml":120,"away_minutes":0,"ts":"..."}
+```
+
+### posture
+
+```json
+{"v":1,"device_id":"sim-dock-01","record_id":"uuid","kind":"upright|slouch","score":88,"confidence":0.91,"ts":"..."}
+```
+
+`posture_lab` 的 `round_labeled` 由桥转换成该格式；`score` 取该轮有人帧均值。
+
+### water
+
+```json
+{"v":1,"device_id":"sim-base-01","measurement_id":"uuid","ppm":138,"water_temp_c":25.1,"turbidity_ntu":0.8,"ts":"..."}
+```
+
+### reminder
+
+```json
+{"v":1,"device_id":"sim-dock-01","event_id":"uuid","request_id":"...","scene":"drink|posture","action":"spoken|skipped","voice_id":"...","reason":null,"ts":"..."}
+```
+
+### command / command/result
+
+后端下发：
+
+```json
+{"v":1,"type":"measure_water","request_id":"...","issued_at":"..."}
+{"v":1,"type":"posture_check","request_id":"...","issued_at":"..."}
+```
+
+设备回报：
+
+```json
+{"v":1,"device_id":"sim-dock-01","request_id":"...","type":"measure_water","ok":true,"data":{"ppm":138,"water_temp_c":25.1,"turbidity_ntu":0.8},"ts":"..."}
+{"v":1,"device_id":"sim-dock-01","request_id":"...","type":"posture_check","ok":true,"data":{"result":"upright|slouch|none","score":88,"confidence":0.91},"ts":"..."}
+```
+
+- 设备离线不发命令；App API 返回 409。
+- `none` 表示本轮无人，不写坐姿表。
+- 结果按 `(device_id, request_id)` 幂等入库。
+
+### reminder/command / settings
+
+```json
+{"v":1,"type":"reminder","request_id":"...","scene":"drink","voice_id":"...","text":"...","fallback":"内置提示音","issued_at":"..."}
+{"v":1,"type":"settings","settings":{...},"voices":{"drink":"clip_id","posture":"clip_id"},"issued_at":"..."}
+```
+
+- `settings` retain，设备重连后补发；`reminder/command` 不 retain。
+
+## App 实时 topic
+
+后端向 App 发布 retained：
+
+`smartbottle/v1/app/{device_id}/state`
+
+```json
+{"v":1,"device_id":"sim-dock-01","ts":"...","today_date":"2026-12-06",
+ "device":{...},"drink_events":[...],"posture_records":[...],
+ "water_readings":[...],"reminder":{...}}
+```
+
+- App 用账号 `app` 只读 `smartbottle/v1/app/#`，不订阅设备 topic。
+- 发布时机：心跳、业务事件、命令结果、提醒发送/回执、设置/语音变更、设备离线。
+- 详细字段见 [app-api.md](app-api.md)。
+
 ## 后端状态机
 
 ```
@@ -236,13 +317,17 @@ ws://<PUBLIC_HOST>:8080/mqtt
 ```text
 user backend
 topic readwrite smartbottle/v1/devices/#
+topic write smartbottle/v1/app/#
 topic read $SYS/broker/version
 
 user device
 pattern readwrite smartbottle/v1/devices/%c/#
+
+user app
+topic read smartbottle/v1/app/#
 ```
 
-- `backend` 账号给后端；`device` 账号共享给所有设备。
+- `backend` 账号给后端；`device` 账号共享给所有设备；`app` 账号给 Flutter（只读 app state）。
 - `pattern` 使用 `%c`（client_id），设备只能访问自己的命名空间。
 - 已知限制：共享密码下，恶意设备可伪造 client_id 冒充其他设备。Demo 接受；正式化换每设备凭证 / dynamic-security / mTLS。
 

@@ -15,8 +15,8 @@ usage() {
   up                 起本机 Compose（127.0.0.1:8080/1883/3000），等待 healthy
   build              重建镜像后启动
   down               停止 Compose（保留数据卷）
-  sim dock           启动 desk-dock-s3 虚拟设备（sim-dock-01）
-  sim base           启动 bottle-base-c3 虚拟设备（sim-base-01）
+  sim dock           启动 desk-dock-s3 虚拟设备（sim-dock-01；可加 --demo-events）
+  sim base           启动 bottle-base-c3 虚拟设备（sim-base-01；可加 --demo-events）
   bridge [args...]   串口/文件/Wokwi JSON -> MQTT，参数原样传给 sb-sim bridge
   e2e [args...]      跑 scripts/e2e_ota.py（默认 host 127.0.0.1；可加 --model/--full）
   status             读取 retained 设备状态
@@ -75,6 +75,7 @@ cmd_down() {
 
 cmd_sim() {
   local target="${1:-}"
+  shift || true
   load_env
   local common=(
     --mqtt-host 127.0.0.1 --mqtt-port 1883 --mqtt-username device
@@ -84,16 +85,17 @@ cmd_sim() {
   case "$target" in
     dock)
       exec uv run sb-sim run --device-id sim-dock-01 --model desk-dock-s3 \
-        --firmware 1.0.0 --lab-telemetry all --lab-interval 5 "${common[@]}"
+        --firmware 1.0.0 --lab-telemetry all --lab-interval 5 \
+        "${common[@]}" "$@"
       ;;
     base)
       exec uv run sb-sim run --device-id sim-base-01 --model bottle-base-c3 \
         --firmware 1.0.0 --lab-telemetry water --lab-interval 5 \
         --water-temp-c 25.0 --tds-ppm 138 --turbidity-ntu 0.8 --battery-pct 86 \
-        "${common[@]}"
+        "${common[@]}" "$@"
       ;;
     *)
-      echo "用法: lab.sh sim dock|base" >&2
+      echo "用法: lab.sh sim dock|base [--demo-events ...]" >&2
       exit 2
       ;;
   esac

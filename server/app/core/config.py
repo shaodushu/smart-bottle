@@ -27,6 +27,22 @@ class Settings(BaseSettings):
     login_max_failures: int = 5
     login_lock_minutes: int = 15
 
+    # App-facing API / business data
+    app_api_token: str = ""
+    app_user_name: str = "王鱼"
+    app_timezone_offset_minutes: int = 480
+    app_data_retention_days: int = 30
+    app_command_timeout_seconds: float = 12.0
+    water_heartbeat_sample_seconds: int = 300
+    water_heartbeat_delta_ppm: int = 10
+
+    # Reminder scheduling
+    reminder_tick_seconds: int = 30
+    drink_daily_cap: int = 8
+    posture_daily_cap: int = 10
+    reminder_cooldown_minutes: int = 30
+    posture_interval_minutes: int = 30
+
     # Storage
     database_url: str = "sqlite+aiosqlite:///./data/app.db"
     firmware_dir: Path = Path("./data/firmware")
