@@ -1,0 +1,47 @@
+{
+  "camera": {
+    "index": 0,
+    "width": 1280,
+    "height": 720,
+    "fps": 30
+  },
+  "model": {
+    "path": "models/pose_landmarker_lite.task",
+    "sha256": "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a"
+  },
+  "round": {
+    "frames": 5,
+    "interval_sec": 2.0,
+    "alert_streak": 2
+  },
+  "thresholds": {
+    "visibility_min": 0.5,
+    "confidence_min": 0.6,
+    "brightness_min": 40.0
+  },
+  "score": {
+    "torso_start_deg": 5.0,
+    "torso_full_deg": 15.0,
+    "torso_weight": 40.0,
+    "neck_start_deg": 8.0,
+    "neck_full_deg": 25.0,
+    "neck_weight": 35.0,
+    "shoulder_start_deg": 5.0,
+    "shoulder_full_deg": 15.0,
+    "shoulder_weight": 25.0,
+    "upright_threshold": 70
+  },
+  "calibration": {
+    "seconds": 5.0,
+    "torso_delta_deg": 8.0,
+    "neck_delta_deg": 10.0,
+    "head_drop_delta": -0.08,
+    "shoulder_tilt_delta_deg": 5.0,
+    "hits_for_slouch": 2
+  },
+  "output": {
+    "data_dir": "data",
+    "save_video": false,
+    "save_error_frames": false
+  }
+}

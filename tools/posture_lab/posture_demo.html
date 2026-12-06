@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>坐姿摄像头 Demo · MediaPipe Pose</title>
+<style>
+  :root {
+    --app-bg: #e9eef6;
+    --screen-bg: #f4f7fc;
+    --fg: #131a26;
+    --sub: #7d8899;
+    --line: #e7edf6;
+    --card: #ffffff;
+    --accent: #2f6bff;
+    --accent-soft: #eaf0ff;
+    --orange: #ff7a45;
+    --good: #12b76a;
+    --good-bg: #e7f8ef;
+    --warn: #f79009;
+    --warn-bg: #fff3e2;
+    --bad: #f04438;
+    --bad-bg: #feeceb;
+    --radius: 18px;
+    --shadow: 0 10px 30px rgba(28, 48, 90, 0.08);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", Segoe UI, sans-serif;
+    background: radial-gradient(1200px 600px at 10% 0%, #f8fbff 0%, var(--app-bg) 55%, #dfe7f3 100%);
+    color: var(--fg);
+    padding: 22px 18px 40px;
+  }
+  header {
+    max-width: 1120px; margin: 0 auto 16px;
+    display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; letter-spacing: -.2px; }
+  .brand .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 5px var(--accent-soft); }
+  .sub { color: var(--sub); font-size: 12.5px; }
+  main {
+    max-width: 1120px; margin: 0 auto;
+    display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, .8fr);
+    gap: 16px; align-items: start;
+  }
+  .video-card, .panel {
+    background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  .video-card { overflow: hidden; }
+  .video-wrap {
+    position: relative; width: 100%; aspect-ratio: 16 / 9;
+    background: #0f1522; overflow: hidden;
+  }
+  .video-wrap video, .video-wrap canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    transform: scaleX(-1);
+  }
+  .video-wrap video { object-fit: cover; }
+  .video-wrap canvas { pointer-events: none; }
+  .status-pill {
+    position: absolute; left: 14px; top: 14px; z-index: 2;
+    padding: 7px 12px; border-radius: 999px;
+    background: rgba(15, 21, 34, .68); color: #fff;
+    font-size: 12px; font-weight: 700; backdrop-filter: blur(10px);
+  }
+  .hint-overlay {
+    position: absolute; left: 14px; bottom: 14px; right: 14px; z-index: 2;
+    color: rgba(255,255,255,.82); font-size: 11.5px; line-height: 1.5;
+    text-shadow: 0 1px 4px rgba(0,0,0,.4);
+  }
+  .video-footer {
+    display: flex; justify-content: space-between; gap: 10px;
+    padding: 10px 16px; color: var(--sub); font-size: 11.5px;
+    border-top: 1px solid var(--line);
+  }
+  .panel { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .state-card { border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+  .state-label { font-size: 30px; font-weight: 800; line-height: 1.1; letter-spacing: -.5px; }
+  .state-label.good { color: var(--good); }
+  .state-label.bad { color: var(--bad); }
+  .state-label.gray { color: var(--sub); }
+  .state-sub { margin-top: 4px; color: var(--sub); font-size: 12px; line-height: 1.5; }
+  .score-row { display: flex; gap: 18px; margin-top: 12px; }
+  .score-row > div { display: flex; flex-direction: column; gap: 2px; }
+  .score-row span { font-size: 22px; font-weight: 800; line-height: 1; }
+  .score-row small { color: var(--sub); font-size: 10.5px; }
+  .metrics {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    border-top: 1px solid var(--line); padding-top: 12px;
+  }
+  .metrics > div {
+    background: var(--screen-bg); border-radius: 10px; padding: 8px 10px;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .metrics span { color: var(--sub); font-size: 10.5px; }
+  .metrics b { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .actions { display: flex; gap: 8px; }
+  button {
+    font-family: inherit; border: 0; cursor: pointer; border-radius: 12px;
+    padding: 11px 12px; font-size: 13px; font-weight: 700; transition: .15s;
+  }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .primary { flex: 1; background: var(--accent); color: #fff; box-shadow: 0 8px 20px rgba(47,107,255,.22); }
+  .ghost { flex: 1; background: var(--screen-bg); color: var(--fg); border: 1px solid var(--line); }
+  .label-row { display: flex; gap: 8px; }
+  .label { flex: 1; background: var(--screen-bg); color: var(--fg); border: 1px solid var(--line); }
+  .label.good { color: var(--good); background: var(--good-bg); border-color: transparent; }
+  .label.bad { color: var(--bad); background: var(--bad-bg); border-color: transparent; }
+  .label.gray { color: var(--sub); }
+  .hint { color: var(--sub); font-size: 11.5px; line-height: 1.55; }
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+    background: #1f2733; color: #fff; padding: 10px 16px; border-radius: 999px;
+    font-size: 12.5px; opacity: 0; pointer-events: none; transition: .2s; z-index: 20;
+    max-width: min(92vw, 520px); text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .table-wrap { max-height: 190px; overflow: auto; border-top: 1px solid var(--line); padding-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  th { text-align: left; color: var(--sub); font-weight: 600; padding: 6px 4px; }
+  td { padding: 6px 4px; border-top: 1px solid var(--line); }
+  td.good { color: var(--good); font-weight: 700; }
+  td.bad { color: var(--bad); font-weight: 700; }
+  .error-box {
+    display: none; border: 1px solid var(--bad); background: var(--bad-bg);
+    color: var(--bad); border-radius: 12px; padding: 10px 12px; font-size: 12px; line-height: 1.5;
+  }
+  .error-box.show { display: block; }
+  footer { max-width: 1120px; margin: 16px auto 0; color: var(--sub); font-size: 11.5px; text-align: center; line-height: 1.6; }
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; }
+    body { padding: 14px 12px 30px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span> 坐姿摄像头 Demo</div>
+  <div class="sub">MediaPipe Pose · 浏览器端推理 · 不上传</div>
+</header>
+
+<main>
+  <section class="video-card">
+    <div class="video-wrap" id="videoWrap">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div class="status-pill" id="statusPill">初始化中…</div>
+      <div class="hint-overlay">把摄像头对着上半身，距离 60–80 cm；先点「坐直校准」，再抓轮。</div>
+    </div>
+    <div class="video-footer">
+      <span id="fpsText">-- fps</span>
+      <span id="modelText">模型加载中</span>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div id="errorBox" class="error-box"></div>
+
+    <div class="state-card">
+      <div class="state-label gray" id="stateLabel">—</div>
+      <div class="state-sub" id="stateSub">等待摄像头</div>
+      <div class="score-row">
+        <div><span id="scoreText">--</span><small>score</small></div>
+        <div><span id="confidenceText">--</span><small>confidence</small></div>
+        <div><span id="streakText">0</span><small>连续含胸</small></div>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div><span>躯干角</span><b id="torsoText">--</b></div>
+      <div><span>颈角</span><b id="neckText">--</b></div>
+      <div><span>头下垂</span><b id="headDropText">--</b></div>
+      <div><span>肩线倾角</span><b id="shoulderTiltText">--</b></div>
+      <div><span>人物可见度</span><b id="visText">--</b></div>
+      <div><span>髋部可见度</span><b id="hipVisText">--</b></div>
+    </div>
+
+    <div class="actions">
+      <button id="calibrateBtn" class="primary" disabled>坐直校准（5 秒）</button>
+      <button id="clearCalibBtn" class="ghost" disabled>清除校准</button>
+    </div>
+    <div class="actions">
+      <button id="roundBtn" class="primary" disabled>抓一轮（5 帧 / 2 秒）</button>
+    </div>
+    <div class="label-row">
+      <button class="label good" data-label="upright" disabled>坐直</button>
+      <button class="label bad" data-label="slouch" disabled>含胸</button>
+      <button class="label gray" data-label="none" disabled>无人</button>
+    </div>
+    <div class="hint" id="roundHint">先校准，再抓一轮；抓完点上面的标签。</div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>预测</th><th>GT</th><th>帧</th><th>alert</th></tr></thead>
+        <tbody id="roundBody"></tbody>
+      </table>
+    </div>
+    <button id="exportBtn" class="ghost" disabled>导出 CSV</button>
+  </aside>
+</main>
+
+<footer>
+  端侧处理 · 不保存图像 · 不联网上传 · 仅用于坐姿算法验证<br />
+  笔记本摄像头结论只代表「笔记本视角」；产品立板需按 200 mm / 40–60 cm / 0–10° 复测。
+</footer>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
+
+const CFG = {
+  torso: { start: 5, full: 15, weight: 40 },
+  neck: { start: 8, full: 25, weight: 35 },
+  shoulder: { start: 5, full: 15, weight: 25 },
+  uprightThreshold: 70,
+  visibilityMin: 0.5,
+  confidenceMin: 0.6,
+  brightnessMin: 40,
+  calibration: { torso: 8, neck: 10, headDrop: -0.08, shoulder: 5, hits: 2, seconds: 5 },
+  roundFrames: 5,
+  roundInterval: 2000,
+  alertStreak: 2,
+};
+
+const $ = (id) => document.getElementById(id);
+const video = $("video");
+const canvas = $("overlay");
+const ctx = canvas.getContext("2d");
+const videoWrap = $("videoWrap");
+const statusPill = $("statusPill");
+const errorBox = $("errorBox");
+const toast = $("toast");
+
+const ui = {
+  state: $("stateLabel"),
+  sub: $("stateSub"),
+  score: $("scoreText"),
+  confidence: $("confidenceText"),
+  streak: $("streakText"),
+  torso: $("torsoText"),
+  neck: $("neckText"),
+  headDrop: $("headDropText"),
+  shoulderTilt: $("shoulderTiltText"),
+  vis: $("visText"),
+  hipVis: $("hipVisText"),
+  fps: $("fpsText"),
+  model: $("modelText"),
+  calibrate: $("calibrateBtn"),
+  clearCalib: $("clearCalibBtn"),
+  round: $("roundBtn"),
+  roundHint: $("roundHint"),
+  export: $("exportBtn"),
+  roundBody: $("roundBody"),
+  status: statusPill,
+};
+
+const stateCn = { upright: "坐直", slouch: "含胸", none: "无人" };
+const stateClass = { upright: "good", slouch: "bad", none: "gray" };
+
+let landmarker = null;
+let baseline = null;
+let calibrating = false;
+let calibStart = 0;
+let calibFeatures = [];
+let round = null;
+let pendingRound = null;
+let rounds = [];
+let currentGt = null;
+let slouchStreak = 0;
+let lastVideoTime = -1;
+let lastTimestamp = 0;
+let frameCount = 0;
+let fps = 0;
+let fpsWindowStart = performance.now();
+let lastBrightnessCheck = 0;
+let brightness = 100;
+let lastFeatures = null;
+let lastClassification = null;
+let offscreen = document.createElement("canvas");
+offscreen.width = 32;
+offscreen.height = 18;
+const offctx = offscreen.getContext("2d", { willReadFrequently: true });
+
+function toastShow(message) {
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toastShow._timer);
+  toastShow._timer = setTimeout(() => toast.classList.remove("show"), 2200);
+}
+
+function showError(message) {
+  errorBox.textContent = message;
+  errorBox.classList.add("show");
+  console.error(message);
+}
+
+window.addEventListener("error", (event) => showError(event.message || "页面脚本错误"));
+window.addEventListener("unhandledrejection", (event) => {
+  const reason = event.reason;
+  showError(reason?.message || String(reason) || "未处理的异步错误");
+});
+
+function setStatus(text) {
+  statusPill.textContent = text;
+}
+
+function setButtonsEnabled(enabled) {
+  ui.calibrate.disabled = !enabled;
+  ui.clearCalib.disabled = !enabled;
+  ui.round.disabled = !enabled;
+  ui.export.disabled = !enabled;
+  document.querySelectorAll("[data-label]").forEach((button) => {
+    button.disabled = !enabled;
+  });
+}
+
+function syncCanvasSize() {
+  const width = video.videoWidth || 1280;
+  const height = video.videoHeight || 720;
+  if (width && height) {
+    videoWrap.style.aspectRatio = `${width} / ${height}`;
+  }
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+}
+
+function vis(point) {
+  return point?.visibility ?? 0;
+}
+
+function mid(a, b) {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+function dist(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function angleFromVertical(a, b, width, height) {
+  const dx = (a.x - b.x) * width;
+  const dy = (a.y - b.y) * height;
+  if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) return 0;
+  if (Math.abs(dy) < 1e-6) return 90;
+  return (Math.atan2(Math.abs(dx), Math.abs(dy)) * 180) / Math.PI;
+}
+
+function shoulderTiltAngle(left, right, width, height) {
+  const dx = (right.x - left.x) * width;
+  const dy = (left.y - right.y) * height;
+  if (Math.abs(dx) < 1e-6) return Math.abs(dy) > 1e-6 ? 90 : 0;
+  return (Math.atan2(Math.abs(dy), Math.abs(dx)) * 180) / Math.PI;
+}
+
+function noneFeatures(brightnessValue) {
+  return {
+    torso: null,
+    neck: null,
+    headDrop: null,
+    shoulderTilt: null,
+    faceWidth: null,
+    visMin: 0,
+    hipVis: 0,
+    shoulderWidth: 0,
+    brightness: brightnessValue,
+    present: false,
+    lowConfidence: true,
+  };
+}
+
+function extractFeatures(landmarks, width, height, brightnessValue) {
+  if (!landmarks || landmarks.length < 33) return noneFeatures(brightnessValue);
+  const nose = landmarks[0];
+  const leftEar = landmarks[7];
+  const rightEar = landmarks[8];
+  const leftShoulder = landmarks[11];
+  const rightShoulder = landmarks[12];
+  const leftHip = landmarks[23];
+  const rightHip = landmarks[24];
+
+  const shoulderWidth = dist(leftShoulder, rightShoulder);
+  if (shoulderWidth < 1e-6) return noneFeatures(brightnessValue);
+
+  const shoulderVis = Math.min(vis(leftShoulder), vis(rightShoulder));
+  const faceVis = Math.min(vis(leftEar), vis(rightEar), vis(nose));
+  const personVis = Math.max(shoulderVis, faceVis);
+  const hipVis = Math.min(vis(leftHip), vis(rightHip));
+
+  const shoulderMid = mid(leftShoulder, rightShoulder);
+  const hipMid = mid(leftHip, rightHip);
+  const earMid = mid(leftEar, rightEar);
+
+  const torso =
+    hipVis >= 0.3 ? angleFromVertical(shoulderMid, hipMid, width, height) : null;
+  const neck =
+    vis(leftEar) >= 0.3 && vis(rightEar) >= 0.3
+      ? angleFromVertical(earMid, shoulderMid, width, height)
+      : null;
+  const headDrop =
+    vis(nose) >= 0.3 ? (shoulderMid.y - nose.y) / shoulderWidth : null;
+  const shoulderTilt = shoulderTiltAngle(
+    leftShoulder,
+    rightShoulder,
+    width,
+    height,
+  );
+  const faceWidth =
+    vis(leftEar) >= 0.3 && vis(rightEar) >= 0.3
+      ? dist(leftEar, rightEar) / shoulderWidth
+      : null;
+
+  const present =
+    personVis >= CFG.visibilityMin && brightnessValue >= CFG.brightnessMin;
+
+  return {
+    torso,
+    neck,
+    headDrop,
+    shoulderTilt,
+    faceWidth,
+    visMin: personVis,
+    hipVis,
+    shoulderWidth,
+    brightness: brightnessValue,
+    present,
+    lowConfidence: personVis < CFG.confidenceMin,
+  };
+}
+
+function linearPenalty(value, start, full, weight) {
+  if (value <= start) return 0;
+  if (value >= full) return weight;
+  return (weight * (value - start)) / (full - start);
+}
+
+function scoreAbsolute(features) {
+  if (!features.present) {
+    return { score: null, state: "none", reasons: [] };
+  }
+  let penalties = 0;
+  const reasons = [];
+  if (features.torso !== null) {
+    penalties += linearPenalty(
+      features.torso,
+      CFG.torso.start,
+      CFG.torso.full,
+      CFG.torso.weight,
+    );
+    if (features.torso > CFG.torso.start) reasons.push("torso");
+  }
+  if (features.neck !== null) {
+    penalties += linearPenalty(
+      features.neck,
+      CFG.neck.start,
+      CFG.neck.full,
+      CFG.neck.weight,
+    );
+    if (features.neck > CFG.neck.start) reasons.push("neck");
+  }
+  if (features.shoulderTilt !== null) {
+    penalties += linearPenalty(
+      features.shoulderTilt,
+      CFG.shoulder.start,
+      CFG.shoulder.full,
+      CFG.shoulder.weight,
+    );
+    if (features.shoulderTilt > CFG.shoulder.start) {
+      reasons.push("shoulder_tilt");
+    }
+  }
+  if (
+    reasons.length === 0 &&
+    features.torso === null &&
+    features.neck === null &&
+    features.shoulderTilt === null
+  ) {
+    return { score: null, state: "none", reasons: ["no_usable_landmarks"] };
+  }
+  const score = Math.max(0, 100 - penalties);
+  return {
+    score,
+    state: score >= CFG.uprightThreshold ? "upright" : "slouch",
+    reasons,
+  };
+}
+
+function classify(features, baselineValue) {
+  const absolute = scoreAbsolute(features);
+  if (!features.present) {
+    return {
+      state: "none",
+      score: null,
+      confidence: 0,
+      lowConfidence: true,
+      present: false,
+      absoluteState: "none",
+      calibratedState: "none",
+      reasons: [],
+    };
+  }
+
+  let calibratedState = absolute.state;
+  let calibratedScore = absolute.score;
+  let reasons = [...absolute.reasons];
+
+  if (baselineValue && absolute.score !== null) {
+    let hits = 0;
+    let penalties = 0;
+    const hitReasons = [];
+
+    if (features.torso !== null && baselineValue.torso !== null) {
+      const delta = features.torso - baselineValue.torso;
+      if (delta > CFG.calibration.torso) {
+        hits += 1;
+        hitReasons.push("torso_delta");
+        penalties += Math.min(
+          40,
+          ((delta - CFG.calibration.torso) / CFG.calibration.torso) * 40,
+        );
+      }
+    }
+    if (features.neck !== null && baselineValue.neck !== null) {
+      const delta = features.neck - baselineValue.neck;
+      if (delta > CFG.calibration.neck) {
+        hits += 1;
+        hitReasons.push("neck_delta");
+        penalties += Math.min(
+          35,
+          ((delta - CFG.calibration.neck) / CFG.calibration.neck) * 35,
+        );
+      }
+    }
+    if (features.headDrop !== null && baselineValue.headDrop !== null) {
+      const delta = features.headDrop - baselineValue.headDrop;
+      if (delta < CFG.calibration.headDrop) {
+        hits += 1;
+        hitReasons.push("head_drop_delta");
+        const span = Math.abs(CFG.calibration.headDrop);
+        penalties += Math.min(
+          15,
+          ((Math.abs(delta) - span) / span) * 15,
+        );
+      }
+    }
+    if (
+      features.shoulderTilt !== null &&
+      baselineValue.shoulderTilt !== null
+    ) {
+      const delta = features.shoulderTilt - baselineValue.shoulderTilt;
+      if (delta > CFG.calibration.shoulder) {
+        hits += 1;
+        hitReasons.push("shoulder_tilt_delta");
+        penalties += Math.min(
+          10,
+          ((delta - CFG.calibration.shoulder) / CFG.calibration.shoulder) * 10,
+        );
+      }
+    }
+    calibratedState = hits >= CFG.calibration.hits ? "slouch" : "upright";
+    calibratedScore = Math.max(0, 100 - penalties);
+    reasons = hitReasons;
+  }
+
+  const state = baselineValue ? calibratedState : absolute.state;
+  return {
+    state,
+    score: baselineValue ? calibratedScore : absolute.score,
+    confidence: Math.max(0, Math.min(1, features.visMin)),
+    lowConfidence: features.visMin < CFG.confidenceMin,
+    present: true,
+    absoluteState: absolute.state,
+    calibratedState,
+    reasons,
+  };
+}
+
+function median(values) {
+  const clean = values.filter((value) => value !== null && Number.isFinite(value));
+  if (!clean.length) return null;
+  clean.sort((a, b) => a - b);
+  const middle = Math.floor(clean.length / 2);
+  return clean.length % 2
+    ? clean[middle]
+    : (clean[middle - 1] + clean[middle]) / 2;
+}
+
+function medianFeatures(features) {
+  const valid = features.filter((item) => item.present);
+  if (!valid.length) return null;
+  return {
+    torso: median(valid.map((item) => item.torso)),
+    neck: median(valid.map((item) => item.neck)),
+    headDrop: median(valid.map((item) => item.headDrop)),
+    shoulderTilt: median(valid.map((item) => item.shoulderTilt)),
+  };
+}
+
+function baselineIsPlausible(value) {
+  if (value.torso !== null && (value.torso < 0 || value.torso > 60)) return false;
+  if (value.neck !== null && (value.neck < 0 || value.neck > 60)) return false;
+  if (
+    value.headDrop !== null &&
+    (value.headDrop < 0.1 || value.headDrop > 2.5)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function majorityVote(states) {
+  const nSlouch = states.filter((state) => state === "slouch").length;
+  const nUpright = states.filter((state) => state === "upright").length;
+  const nNone = states.filter((state) => state === "none").length;
+  const nPerson = nSlouch + nUpright;
+  if (nPerson === 0) {
+    return { state: "none", confidence: "low", nPerson: 0, nSlouch: 0, nUpright: 0, nNone };
+  }
+  let state;
+  if (nSlouch > nUpright) state = "slouch";
+  else if (nUpright > nSlouch) state = "upright";
+  else state = "slouch";
+  return {
+    state,
+    confidence: nPerson >= 3 ? "high" : "low",
+    nPerson,
+    nSlouch,
+    nUpright,
+    nNone,
+  };
+}
+
+function updateStreak(state) {
+  if (state === "slouch") {
+    slouchStreak += 1;
+    return slouchStreak >= CFG.alertStreak;
+  }
+  if (state === "upright") {
+    slouchStreak = 0;
+    return false;
+  }
+  return false;
+}
+
+function fmt(value, digits = 1) {
+  return value === null || value === undefined || Number.isNaN(value)
+    ? "--"
+    : value.toFixed(digits);
+}
+
+function updateHud(features, classification) {
+  const state = classification.state;
+  ui.state.textContent = stateCn[state] ?? "—";
+  ui.state.className = `state-label ${stateClass[state] ?? "gray"}`;
+  if (!features.present) {
+    ui.sub.textContent = "没看到人：把摄像头对着上半身，或退后到 60–80 cm";
+  } else if (!baseline) {
+    ui.sub.textContent = "绝对阈值（建议先坐直校准，笔记本机位会放大角度）";
+  } else {
+    ui.sub.textContent = "相对本人坐直基线";
+  }
+  if (classification.lowConfidence && features.present) {
+    ui.sub.textContent += " · 低可信";
+  }
+  ui.score.textContent = fmt(classification.score, 0);
+  ui.confidence.textContent = features.present
+    ? `${Math.round(classification.confidence * 100)}%`
+    : "--";
+  ui.streak.textContent = String(slouchStreak);
+  ui.torso.textContent = features.torso === null ? "--" : `${fmt(features.torso)}°`;
+  ui.neck.textContent = features.neck === null ? "--" : `${fmt(features.neck)}°`;
+  ui.headDrop.textContent = fmt(features.headDrop, 2);
+  ui.shoulderTilt.textContent =
+    features.shoulderTilt === null ? "--" : `${fmt(features.shoulderTilt)}°`;
+  ui.vis.textContent = fmt(features.visMin, 2);
+  ui.hipVis.textContent = fmt(features.hipVis, 2);
+}
+
+function drawOverlay(landmarks) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!landmarks) return;
+  const width = canvas.width;
+  const height = canvas.height;
+  const pairs = [
+    [11, 12],
+    [23, 24],
+    [11, 23],
+    [12, 24],
+    [7, 8],
+    [0, 11],
+    [0, 12],
+  ];
+  ctx.lineWidth = Math.max(2, width / 500);
+  ctx.strokeStyle = "#2f6bff";
+  ctx.fillStyle = "#12b76a";
+  for (const [a, b] of pairs) {
+    const pa = landmarks[a];
+    const pb = landmarks[b];
+    if (!pa || !pb) continue;
+    ctx.beginPath();
+    ctx.moveTo(pa.x * width, pa.y * height);
+    ctx.lineTo(pb.x * width, pb.y * height);
+    ctx.stroke();
+  }
+  for (const index of [0, 7, 8, 11, 12, 23, 24]) {
+    const point = landmarks[index];
+    if (!point) continue;
+    ctx.beginPath();
+    ctx.arc(
+      point.x * width,
+      point.y * height,
+      Math.max(4, width / 300),
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  }
+}
+
+function updateFps(now) {
+  frameCount += 1;
+  const elapsed = now - fpsWindowStart;
+  if (elapsed >= 1000) {
+    fps = (frameCount * 1000) / elapsed;
+    frameCount = 0;
+    fpsWindowStart = now;
+    ui.fps.textContent = `${fps.toFixed(0)} fps`;
+  }
+}
+
+function checkBrightness(now) {
+  if (now - lastBrightnessCheck < 300) return;
+  lastBrightnessCheck = now;
+  if (!video.videoWidth) return;
+  offctx.drawImage(video, 0, 0, offscreen.width, offscreen.height);
+  const data = offctx.getImageData(0, 0, offscreen.width, offscreen.height).data;
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+  }
+  brightness = sum / (offscreen.width * offscreen.height);
+}
+
+function startCalibration() {
+  if (calibrating || round || !landmarker) return;
+  calibrating = true;
+  calibStart = performance.now();
+  calibFeatures = [];
+  ui.calibrate.disabled = true;
+  ui.calibrate.textContent = "校准中… 坐直保持";
+  ui.roundHint.textContent = "正在采集坐直基线：保持 5 秒不动。";
+  toastShow("校准开始：坐直，保持 5 秒");
+}
+
+function finishCalibration(now) {
+  if (!calibrating || now - calibStart < CFG.calibration.seconds * 1000) return;
+  const candidate = medianFeatures(calibFeatures);
+  calibrating = false;
+  calibFeatures = [];
+  ui.calibrate.disabled = false;
+  ui.calibrate.textContent = "坐直校准（5 秒）";
+  if (candidate && baselineIsPlausible(candidate)) {
+    baseline = candidate;
+    const detail = `torso ${fmt(candidate.torso)}° · neck ${fmt(candidate.neck)}° · head_drop ${fmt(candidate.headDrop, 2)}`;
+    ui.roundHint.textContent = `校准完成：${detail}`;
+    toastShow("校准完成");
+  } else {
+    const detail = candidate
+      ? `torso ${fmt(candidate.torso)}° · neck ${fmt(candidate.neck)}° · head_drop ${fmt(candidate.headDrop, 2)}`
+      : "没有有效帧";
+    ui.roundHint.textContent = `校准失败：${detail}。请调整机位后再试。`;
+    toastShow("校准失败：关键点不可信，请调整机位");
+  }
+}
+
+function clearCalibration() {
+  baseline = null;
+  ui.roundHint.textContent = "已清除校准；当前使用绝对阈值。";
+  toastShow("已清除校准");
+}
+
+function startRound() {
+  if (!landmarker || calibrating || round || pendingRound) return;
+  round = {
+    index: rounds.length + 1,
+    frames: [],
+    started: performance.now(),
+    nextAt: performance.now(),
+  };
+  ui.round.disabled = true;
+  ui.round.textContent = "抓拍中…";
+  ui.roundHint.textContent = "抓拍中：保持自然坐姿，约 8 秒。";
+  toastShow("开始抓一轮：5 帧 / 2 秒");
+}
+
+function captureRoundFrame(now, features, classification) {
+  if (!round || now < round.nextAt || round.frames.length >= CFG.roundFrames) {
+    return;
+  }
+  round.frames.push({
+    features: { ...features },
+    classification: { ...classification },
+    ts: Date.now(),
+  });
+  round.nextAt += CFG.roundInterval;
+  ui.roundHint.textContent = `抓拍中 ${round.frames.length}/${CFG.roundFrames}…`;
+  if (round.frames.length >= CFG.roundFrames) {
+    const summary = majorityVote(
+      round.frames.map((frame) => frame.classification.state),
+    );
+    pendingRound = {
+      index: round.index,
+      summary,
+      frames: round.frames,
+    };
+    round = null;
+    ui.round.disabled = false;
+    ui.round.textContent = "抓一轮（5 帧 / 2 秒）";
+    ui.roundHint.textContent = `第 ${pendingRound.index} 轮预测：${stateCn[summary.state]}（${summary.confidence === "high" ? "高" : "低"}可信）。请点「坐直/含胸/无人」标注。`;
+    toastShow("本轮抓完，请标注 GT");
+  }
+}
+
+function labelRound(gt) {
+  currentGt = gt;
+  if (!pendingRound) {
+    ui.roundHint.textContent = `当前 GT：${stateCn[gt]}（用于逐帧日志）`;
+    return;
+  }
+  const alert = updateStreak(pendingRound.summary.state);
+  const item = {
+    index: pendingRound.index,
+    pred: pendingRound.summary.state,
+    gt,
+    nFrames: pendingRound.frames.length,
+    alert,
+    summary: pendingRound.summary,
+    frames: pendingRound.frames,
+  };
+  rounds.push(item);
+  renderRounds();
+  ui.roundHint.textContent = `第 ${item.index} 轮已记录：预测 ${stateCn[item.pred]} / GT ${stateCn[gt]}${alert ? " · 触发 alert" : ""}`;
+  pendingRound = null;
+  toastShow(alert ? "已记录，连续含胸触发 alert" : "已记录");
+}
+
+function renderRounds() {
+  ui.roundBody.innerHTML = "";
+  for (const item of rounds) {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${item.index}</td>
+      <td class="${stateClass[item.pred]}">${stateCn[item.pred]}</td>
+      <td>${stateCn[item.gt]}</td>
+      <td>${item.nFrames}</td>
+      <td>${item.alert ? "是" : "-"}</td>
+    `;
+    ui.roundBody.appendChild(row);
+  }
+  ui.export.disabled = rounds.length === 0;
+}
+
+function exportCsv() {
+  if (!rounds.length) return;
+  const lines = [
+    "round_idx,pred,gt,n_frames,alert,torso_deg,neck_deg,head_drop,shoulder_tilt,vis,hip_vis",
+  ];
+  for (const item of rounds) {
+    const frames = item.frames;
+    const avg = (key) => {
+      const values = frames
+        .map((frame) => frame.features[key])
+        .filter((value) => value !== null && Number.isFinite(value));
+      if (!values.length) return "";
+      return (values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(2);
+    };
+    lines.push(
+      [
+        item.index,
+        item.pred,
+        item.gt,
+        item.nFrames,
+        item.alert ? 1 : 0,
+        avg("torso"),
+        avg("neck"),
+        avg("headDrop"),
+        avg("shoulderTilt"),
+        avg("visMin"),
+        avg("hipVis"),
+      ].join(","),
+    );
+  }
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `posture_demo_${new Date().toISOString().replace(/[:.]/g, "-")}.csv`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+  toastShow("已导出 CSV");
+}
+
+async function init() {
+  setButtonsEnabled(false);
+  if (!navigator.mediaDevices?.getUserMedia) {
+    showError("浏览器不支持摄像头或不是安全上下文。请用 http://localhost 打开，不要直接 file://。");
+    setStatus("摄像头不可用");
+    return;
+  }
+
+  try {
+    ui.model.textContent = "模型加载中…";
+    const vision = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm",
+    );
+    const options = {
+      baseOptions: {
+        modelAssetPath: "models/pose_landmarker_lite.task",
+        delegate: "GPU",
+      },
+      runningMode: "VIDEO",
+      numPoses: 1,
+      minPoseDetectionConfidence: 0.5,
+      minPosePresenceConfidence: 0.5,
+      minTrackingConfidence: 0.5,
+    };
+    try {
+      landmarker = await PoseLandmarker.createFromOptions(vision, options);
+    } catch (gpuError) {
+      console.warn("GPU delegate failed, falling back to CPU", gpuError);
+      options.baseOptions.delegate = "CPU";
+      landmarker = await PoseLandmarker.createFromOptions(vision, options);
+    }
+    ui.model.textContent = "模型就绪 · MediaPipe 1.3.0";
+  } catch (error) {
+    showError(`模型加载失败：${error?.message || error}`);
+    setStatus("模型加载失败");
+    return;
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: "user",
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      },
+      audio: false,
+    });
+    video.srcObject = stream;
+    await video.play();
+    syncCanvasSize();
+    video.addEventListener("loadedmetadata", syncCanvasSize);
+    window.addEventListener("resize", syncCanvasSize);
+    setStatus("摄像头就绪 · 请坐直校准");
+    setButtonsEnabled(true);
+    requestAnimationFrame(loop);
+  } catch (error) {
+    showError(`摄像头不可用：${error?.message || error}。请在 Safari 设置里允许摄像头，或换到 localhost/HTTPS。`);
+    setStatus("摄像头不可用");
+  }
+}
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (!landmarker || video.readyState < 2) return;
+
+  syncCanvasSize();
+  checkBrightness(now);
+
+  if (video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    let timestamp = Math.round(now);
+    if (timestamp <= lastTimestamp) timestamp = lastTimestamp + 1;
+    lastTimestamp = timestamp;
+    let result;
+    try {
+      result = landmarker.detectForVideo(video, timestamp);
+    } catch (error) {
+      showError(`推理失败：${error?.message || error}`);
+      return;
+    }
+    const landmarks = result?.landmarks?.[0] ?? null;
+    const features = extractFeatures(
+      landmarks,
+      video.videoWidth,
+      video.videoHeight,
+      brightness,
+    );
+    const classification = classify(features, baseline);
+    lastFeatures = features;
+    lastClassification = classification;
+    updateHud(features, classification);
+    drawOverlay(landmarks);
+
+    if (calibrating) {
+      if (features.present) calibFeatures.push({ ...features });
+      finishCalibration(now);
+    }
+
+    if (round) {
+      captureRoundFrame(now, features, classification);
+    }
+  }
+
+  updateFps(now);
+}
+
+ui.calibrate.addEventListener("click", startCalibration);
+ui.clearCalib.addEventListener("click", clearCalibration);
+ui.round.addEventListener("click", startRound);
+ui.export.addEventListener("click", exportCsv);
+document.querySelectorAll("[data-label]").forEach((button) => {
+  button.addEventListener("click", () => labelRound(button.dataset.label));
+});
+
+window.addEventListener("keydown", (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key === "c") startCalibration();
+  else if (key === "r") startRound();
+  else if (key === "u") labelRound("upright");
+  else if (key === "s") labelRound("slouch");
+  else if (key === "n") labelRound("none");
+  else if (key === "x") clearCalibration();
+});
+
+init();
+</script>
+</body>
+</html>

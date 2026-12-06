@@ -191,6 +191,18 @@ flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROU
 
 测试覆盖：模型边界（水质分级/时段合并/喝水计数/坐姿统计/语音库/提醒五道闸）、Mock 种子、设置校验与回滚、首开 P0、首页数据、4 Tab、主题切换、S7 空态、测量中/超时、配网失败保留表单、语音审核失败保留输入。
 
+## 坐姿摄像头算法验证（tools/posture_lab）
+
+硬件没回来前，先用 Mac 摄像头 + MediaPipe 验证坐姿算法。它是独立的 Python 工具，不是 Flutter App 的一部分，也不改 `lib/` 的生产链路。
+
+- 工具说明、验证协议、数据 schema、限制：`tools/posture_lab/README.md`
+- 安装：`cd tools/posture_lab && python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && bash download_model.sh`
+- 单元测试：`cd tools/posture_lab && .venv/bin/python -m pytest -q`（11 项）
+- 带窗口采集：`.venv/bin/python posture_lab.py --subject S01 --distance 60 --lighting office`
+- 浏览器 Demo：`cd tools/posture_lab && python3 -m http.server 8765 --bind 127.0.0.1`，Safari 打开 `http://127.0.0.1:8765/posture_demo.html`
+- 默认只记录关键点/角度/标签，不保存图像、不上传；`--record-video` / `--save-error-frames` 为显式 opt-in。
+- 笔记本视角的结论只代表「笔记本视角」；产品立板需按 200 mm / 40–60 cm / 0–10° 机位复测。
+
 ## 版本
 
 `0.1.0` · Mock 数据版 · 2026-12-05
