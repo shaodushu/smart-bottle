@@ -19,6 +19,9 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 bash download_model.sh
 
+# 浏览器 Demo 需要本地 MediaPipe JS/WASM（约 30MB，gitignore）
+bash download_web_vendor.sh
+
 # 单元测试（不需要摄像头）
 python -m pytest -q
 
@@ -58,6 +61,20 @@ python posture_lab.py --subject S01 --no-window --max-seconds 12 \
 - 单人可以先按 `r`，自然坐 8 秒（5 帧），抓完再按 `u/s/n` 标注。
 - 10 人正式测试建议由第二个人按键标注，避免受试者按键改变姿势。
 - 校准：受试者坐直 10 秒，按 `c`；工具取 5 秒内有效帧的中位数作为本人基线。之后分类优先用「相对基线的变化」，同时保留绝对阈值结果（CSV 的 `state_abs` / `state_cal`）。
+
+## 浏览器 Demo（Safari）
+
+```bash
+cd /Users/baymax/Code/smart-bottle/tools/posture_lab
+python3 -m http.server 8765 --bind 127.0.0.1
+# 另开一个终端
+open -a Safari "http://127.0.0.1:8765/posture_demo.html"
+```
+
+- 首次使用前运行 `bash download_web_vendor.sh`，把 MediaPipe JS/WASM 下载到 `web_vendor/`；页面同源加载，不依赖第三方 CDN。
+- 摄像头权限：Safari 弹窗点允许；若没弹窗，Safari → 设置 → 网站 → 摄像头里允许 `127.0.0.1`。
+- 页面先点「坐直校准」，再「抓一轮」，抓完点「坐直/含胸/无人」标注。
+- 页面默认只做端侧推理、不保存图像、不上传。
 
 ## 数据目录
 
@@ -173,6 +190,7 @@ python evaluate.py 20261206-101500
 ## 故障排查
 
 - `camera not available`：检查系统设置 → 隐私与安全性 → 摄像头；确认在本地 GUI 会话运行。
+- 页面一直停在「初始化中…」/「模型加载中」：先运行 `bash download_web_vendor.sh`，确认 `web_vendor/vision_bundle.mjs` 和 `web_vendor/wasm/*.wasm` 存在，然后在 Safari 刷新。
 - `module 'mediapipe' has no attribute 'solutions'`：本工具用 MediaPipe 1.3.0 Tasks API，不要照 `mp.solutions.pose` 旧教程改。
 - `opencv` 冲突：只装 `opencv-contrib-python`，不要装 `opencv-python` 或 headless 版。
 - `cv2.imshow` 报 Cocoa 主线程错误：不要放在 Jupyter/后台线程，直接用脚本在终端跑。
