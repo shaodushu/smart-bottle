@@ -9,14 +9,15 @@
 | 本地后端 pytest | 14 passed（含签名 URL 篡改/过期） |
 | 管理后台 `npm run lint` | 通过 |
 | 管理后台 `npm run build` | 通过（Next 16 standalone） |
-| Docker Compose 三服务健康 | mosquitto/backend/admin 全部 healthy |
+| Docker Compose 四服务健康 | mosquitto/backend/admin/gateway 全部 healthy |
 | 管理后台代理登录 + stats | 200，Cookie 正常下发 |
 | 真实 MQTT 在线升级 | 设备 1.0.0 → 1.1.0 成功 |
 | 离线设备补发 | 离线创建部署，重连后 1.1.0 → 1.2.0 成功 |
+| 公网 WebSocket MQTT | 经 8080 网关 `/mqtt` 连接，1.0.0 → 1.2.0（含离线补发）成功 |
 | SHA-256 失败 | 任务 failed（sha256_mismatch） |
 | 失败重试 | attempt 2 成功到 1.3.0 |
 | 生产管理后台 UI | 登录、总览、设备/详情、固件、部署、事件、审计、接入页无 console 错误 |
-| Flutter App 回归 | 未改 `lib/`；`flutter analyze` / `flutter test` 待最终复跑 |
+| Flutter App 回归 | 未改 `lib/`；`flutter analyze` 无问题，`flutter test` 20 项通过 |
 
 ## 验收清单
 

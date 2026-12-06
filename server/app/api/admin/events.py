@@ -87,6 +87,8 @@ async def device_onboarding(settings: Settings = Depends(get_settings_dep)) -> d
     return {
         "mqtt_host": settings.mqtt_public_host,
         "mqtt_port": settings.mqtt_public_port,
+        "mqtt_ws_url": settings.mqtt_ws_public_url,
+        "mqtt_ws_path": "/mqtt",
         "mqtt_username": settings.mqtt_device_username,
         "topic_prefix": prefix,
         "topics": {

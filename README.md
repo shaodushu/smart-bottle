@@ -177,7 +177,7 @@ cp deploy/.env.example deploy/.env
 docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 ```
 
-管理后台：`http://<PUBLIC_HOST>:8080`（网关同源代理 `/api`）；健康检查：`http://<PUBLIC_HOST>:8080/healthz`；MQTT：`1883`。
+管理后台：`http://<PUBLIC_HOST>:8080`（网关同源代理 `/api`）；健康检查：`http://<PUBLIC_HOST>:8080/healthz`；MQTT：`1883`，若被安全组拦截可走 `ws://<PUBLIC_HOST>:8080/mqtt`。
 
 完整文档：[`docs/device-management/`](docs/device-management/)（架构、MQTT 契约、管理端 API、固件/OTA、安全边界、验收清单）。
 

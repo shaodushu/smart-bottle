@@ -47,7 +47,7 @@ docker compose -f deploy/compose.yaml ps
 
 - 管理后台：`http://<PUBLIC_HOST>:8080`（网关同源代理 `/api`；admin 的 3000 只绑本机）
 - 健康检查：`http://<PUBLIC_HOST>:8080/healthz`
-- MQTT：`mqtt://<PUBLIC_HOST>:1883`
+- MQTT：`mqtt://<PUBLIC_HOST>:1883`；若 1883 被安全组拦截，用 WebSocket `ws://<PUBLIC_HOST>:8080/mqtt`
 - 本机调试可把 `<PUBLIC_HOST>` 设为 `127.0.0.1`。
 
 ## 本地开发（不使用 Compose）
@@ -120,7 +120,8 @@ docs/device-management/ 协议、API、安全、验收文档
 | `COOKIE_SECURE` | Demo 明文 HTTP 为 false；HTTPS 后改 true |
 | `PUBLIC_BASE_URL` | 设备可达的后端根地址，用于拼签名下载 URL |
 | `MQTT_HOST` / `MQTT_PORT` | 后端连接 broker 的地址（Compose 内为 `mosquitto:1883`） |
-| `MQTT_PUBLIC_HOST` / `MQTT_PUBLIC_PORT` | 设备侧连接地址，用于接入说明页 |
+| `MQTT_PUBLIC_HOST` / `MQTT_PUBLIC_PORT` | 设备侧 TCP 连接地址，用于接入说明页 |
+| `MQTT_WS_PUBLIC_URL` | 设备侧 WebSocket 地址，例如 `ws://<PUBLIC_HOST>:8080/mqtt` |
 | `MQTT_USERNAME` / `MQTT_PASSWORD` | 后端 MQTT 账号（ACL 可读写全部设备 topic） |
 | `MQTT_DEVICE_USERNAME` / `MQTT_DEVICE_PASSWORD` | 设备共享账号；设备 `client_id` 必须等于 device_id |
 | `DATABASE_URL` | `sqlite+aiosqlite:////data/app.db`（Docker） |

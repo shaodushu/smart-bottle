@@ -50,7 +50,10 @@ class Simulator:
             client_id=self.device_id,
             protocol=mqtt.MQTTv311,
             clean_session=True,
+            transport=args.mqtt_transport,
         )
+        if args.mqtt_transport == "websockets":
+            self.client.ws_set_options(path=args.mqtt_ws_path)
         self.client.username_pw_set(args.mqtt_username, self.password)
         self.client.will_set(
             self.topic("status"),
@@ -362,6 +365,13 @@ def build_parser() -> argparse.ArgumentParser:
         default="MQTT_DEVICE_PASSWORD",
         help="从该环境变量读取 MQTT 密码（默认 MQTT_DEVICE_PASSWORD）",
     )
+    run.add_argument(
+        "--mqtt-transport",
+        choices=["tcp", "websockets"],
+        default="tcp",
+        help="MQTT 传输：tcp（1883）或 websockets（网关 /mqtt）",
+    )
+    run.add_argument("--mqtt-ws-path", default="/mqtt")
     run.add_argument("--heartbeat-interval", type=float, default=30.0)
     run.add_argument(
         "--download-base-url",

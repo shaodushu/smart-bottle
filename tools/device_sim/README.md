@@ -36,6 +36,14 @@ uv run sb-sim run \
 - 收到 OTA：下载签名 URL，边下边算 SHA-256，回报 下载中 → 校验中 → 写入中 → 成功，并更新本地版本。
 - `--exit-after-upgrade`：成功后退出，便于脚本断言。
 - `--download-base-url`：本机运行时改写签名 URL 的 host；容器内用 `http://backend:8080`。
+- WebSocket 入口（1883 被安全组拦截时）：
+
+```bash
+uv run sb-sim run --device-id sim-ws-01 --model desk-dock-s3 --firmware 1.0.0 \
+  --mqtt-host <PUBLIC_HOST> --mqtt-port 8080 --mqtt-transport websockets \
+  --mqtt-ws-path /mqtt --mqtt-username device \
+  --heartbeat-interval 5 --download-base-url http://<PUBLIC_HOST>:8080
+```
 
 ## 故障与离线验证
 

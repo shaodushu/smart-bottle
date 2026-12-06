@@ -188,6 +188,19 @@ pending ──下发──> sent ──进度──> downloading ──> verifyi
 - 90s 无消息由 sweeper 置离线（覆盖 broker 重启后残留的 retained online）。
 - 后端启动时先把缓存在线置 false，再由 retained status / 心跳恢复。
 
+## MQTT over WebSocket 入口
+
+公网 1883 被安全组/网络拦截时，设备可走已开放的 8080 网关：
+
+```
+ws://<PUBLIC_HOST>:8080/mqtt
+```
+
+- 由 nginx 网关反向代理到 Mosquitto 内部 `9001` WebSocket 监听。
+- 账号、密码、ACL、client_id 规则与 TCP 1883 完全一致；topic 不变。
+- ESP-IDF `esp-mqtt` 可用 WebSocket transport；Demo 为明文 `ws://`，正式化用 `wss://`。
+- 设备端只需把 broker 地址从 `mqtt://<host>:1883` 改为 `ws://<host>:8080/mqtt`。
+
 ## Mosquitto 鉴权
 
 `deploy/mosquitto/acl`：

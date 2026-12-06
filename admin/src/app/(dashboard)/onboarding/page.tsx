@@ -63,7 +63,18 @@ export default function OnboardingPage() {
           <Descriptions.Item label="Topic 前缀">
             <span className="mono">{info.topic_prefix}</span>
           </Descriptions.Item>
+          <Descriptions.Item label="MQTT over WebSocket" span={2}>
+            <Typography.Text className="mono" copyable={{ text: info.mqtt_ws_url }}>
+              {info.mqtt_ws_url}
+            </Typography.Text>
+            <span className="muted" style={{ marginLeft: 8 }}>
+              path {info.mqtt_ws_path}
+            </span>
+          </Descriptions.Item>
         </Descriptions>
+        <div className="muted" style={{ fontSize: 13, marginTop: 12 }}>
+          TCP 1883 被网络或安全组拦截时，设备可改用 WebSocket 入口；账号、ACL 与 Topic 完全一致。
+        </div>
       </Card>
 
       <Card variant="borderless" title="Topic 模板" style={{ marginTop: 16 }}>
@@ -113,6 +124,10 @@ export default function OnboardingPage() {
           先在 tools/device_sim 下执行 <span className="mono">uv sync</span>，并设置{" "}
           <span className="mono">MQTT_DEVICE_PASSWORD</span>。模拟器会连接 MQTT、上报心跳并执行
           OTA 下载与回报。
+        </Typography.Paragraph>
+        <Typography.Paragraph className="mono" copyable={{ text: `uv run sb-sim run --device-id <device_id> --model desk-dock-s3 --firmware 1.0.0 --mqtt-host ${info.mqtt_host} --mqtt-port 8080 --mqtt-transport websockets --mqtt-ws-path ${info.mqtt_ws_path} --mqtt-username device --heartbeat-interval 5` }}>
+          WebSocket：uv run sb-sim run ... --mqtt-host {info.mqtt_host} --mqtt-port 8080
+          --mqtt-transport websockets --mqtt-ws-path {info.mqtt_ws_path}
         </Typography.Paragraph>
       </Card>
 

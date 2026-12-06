@@ -124,6 +124,8 @@ def start_simulator(
     firmware: str,
     mqtt_host: str,
     mqtt_port: int,
+    mqtt_transport: str = "tcp",
+    mqtt_ws_path: str = "/mqtt",
     password_env: str,
     download_base_url: str,
     fail_mode: str = "none",
@@ -150,6 +152,10 @@ def start_simulator(
         str(mqtt_port),
         "--mqtt-username",
         "device",
+        "--mqtt-transport",
+        mqtt_transport,
+        "--mqtt-ws-path",
+        mqtt_ws_path,
         "--heartbeat-interval",
         "3",
         "--download-base-url",
@@ -195,6 +201,13 @@ def main() -> int:
     parser.add_argument("--device-id", default="sim-dock-01")
     parser.add_argument("--mqtt-host", default=os.getenv("MQTT_HOST", "127.0.0.1"))
     parser.add_argument("--mqtt-port", type=int, default=int(os.getenv("MQTT_PORT", "1883")))
+    parser.add_argument(
+        "--mqtt-transport",
+        choices=["tcp", "websockets"],
+        default="tcp",
+        help="websockets 时通常配 --mqtt-port 8080 --mqtt-ws-path /mqtt",
+    )
+    parser.add_argument("--mqtt-ws-path", default="/mqtt")
     parser.add_argument("--password-env", default="MQTT_DEVICE_PASSWORD")
     parser.add_argument("--download-base-url", default=os.getenv("E2E_DOWNLOAD_BASE", "http://127.0.0.1:8080"))
     parser.add_argument("--full", action="store_true", help="also test failure + retry")
@@ -215,6 +228,8 @@ def main() -> int:
             firmware="1.0.0",
             mqtt_host=args.mqtt_host,
             mqtt_port=args.mqtt_port,
+            mqtt_transport=args.mqtt_transport,
+            mqtt_ws_path=args.mqtt_ws_path,
             password_env=args.password_env,
             download_base_url=args.download_base_url,
         )
@@ -245,6 +260,8 @@ def main() -> int:
             firmware="1.1.0",
             mqtt_host=args.mqtt_host,
             mqtt_port=args.mqtt_port,
+            mqtt_transport=args.mqtt_transport,
+            mqtt_ws_path=args.mqtt_ws_path,
             password_env=args.password_env,
             download_base_url=args.download_base_url,
         )
@@ -264,6 +281,8 @@ def main() -> int:
                 firmware="1.2.0",
                 mqtt_host=args.mqtt_host,
                 mqtt_port=args.mqtt_port,
+                mqtt_transport=args.mqtt_transport,
+                mqtt_ws_path=args.mqtt_ws_path,
                 password_env=args.password_env,
                 download_base_url=args.download_base_url,
                 fail_mode="sha256",
@@ -288,6 +307,8 @@ def main() -> int:
                 firmware="1.2.0",
                 mqtt_host=args.mqtt_host,
                 mqtt_port=args.mqtt_port,
+                mqtt_transport=args.mqtt_transport,
+                mqtt_ws_path=args.mqtt_ws_path,
                 password_env=args.password_env,
                 download_base_url=args.download_base_url,
             )

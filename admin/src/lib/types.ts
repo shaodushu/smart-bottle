@@ -236,6 +236,8 @@ export interface AuditLog {
 export interface OnboardingInfo {
   mqtt_host: string;
   mqtt_port: number;
+  mqtt_ws_url: string;
+  mqtt_ws_path: string;
   mqtt_username: string;
   topic_prefix: string;
   topics: Record<string, string>;

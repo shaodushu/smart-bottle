@@ -14,9 +14,10 @@ docker compose --env-file .env up -d --build
 docker compose ps
 ```
 
-- 对外入口：网关 `:8080`（管理后台 + `/api` + 固件下载同源）；MQTT `:1883`；admin 的 `:3000` 只绑 `127.0.0.1` 供本机调试。
+- 对外入口：网关 `:8080`（管理后台 + `/api` + 固件下载同源 + MQTT WebSocket `/mqtt`）；MQTT TCP `:1883`；admin 的 `:3000` 只绑 `127.0.0.1`。
 - `PUBLIC_BASE_URL` 必须填设备可达的地址（公网 IP/域名）；它用于固件签名下载 URL。
 - `MQTT_PUBLIC_HOST` 用于管理后台「设备接入」页展示；Compose 内部的 `MQTT_HOST=mosquitto` 只是后端连接 broker 用。
+- `MQTT_WS_PUBLIC_URL` 用于 1883 被拦截时的 WebSocket 入口，例如 `ws://<PUBLIC_HOST>:8080/mqtt`。
 - `ADMIN_ORIGINS` 要包含浏览器实际访问管理后台的 Origin，例如 `http://<PUBLIC_HOST>:8080`（本机调试再加 `http://localhost:3000`）。
 
 ## 密钥

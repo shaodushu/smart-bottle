@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     mqtt_device_username: str = "device"
     mqtt_public_host: str = "127.0.0.1"
     mqtt_public_port: int = 1883
+    mqtt_ws_public_url: str = "ws://127.0.0.1:8080/mqtt"
     mqtt_topic_prefix: str = "smartbottle/v1/devices"
     mqtt_client_id: str = "smartbottle-backend"
 

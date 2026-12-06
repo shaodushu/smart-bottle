@@ -13,7 +13,7 @@
 
 ## Demo 明确不提供
 
-- 明文 HTTP/MQTT，凭证可被链路观察。
+- 明文 HTTP/MQTT（含 `ws://` WebSocket），凭证可被链路观察。
 - 共享 MQTT 设备账号：知道密码的设备可伪造 client_id 冒充其他设备，或造成 client-id 抢占。
 - 单管理员、无 RBAC/SSO/MFA。
 - 无固件签名/安全启动校验；SHA-256 只保证完整性，不保证来源。
