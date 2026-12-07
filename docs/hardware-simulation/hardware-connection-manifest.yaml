@@ -1,0 +1,119 @@
+# 硬件连接单一事实源
+# - real-dock-s3 / real-base-s3: 真实两块 ESP32-S3 板
+# 真实针号未从原理图/网表确认的必须写 TBD，禁止猜测。
+version: 1
+target_chip: esp32s3
+
+real_dock_s3:
+  device_id: real-dock-01
+  model: desk-dock-s3
+  chip: esp32s3
+  flags:
+    USE_EMU_INPUTS: 0
+    USE_WIFI_MQTT: 0  # 0=serial bridge；1=直连 MQTT（需完整命令/提醒/OTA 链路）
+  connections:
+    - signal: OLED SDA
+      pin: GPIO4
+      connector: J4
+      voltage: 3V3
+      notes: SSD1306 0x3C；4.7k 上拉
+    - signal: OLED SCL
+      pin: GPIO5
+      connector: J4
+      voltage: 3V3
+      notes: 4.7k 上拉
+    - signal: HX711 DT
+      pin: GPIO7
+      connector: J2
+      voltage: 3V3
+      notes: 应变片四线等长/屏蔽；DT 可串 1k
+    - signal: HX711 SCK
+      pin: GPIO8
+      connector: J2
+      voltage: 3V3
+      notes: HX711 VCC 5V
+    - signal: DS18B20 DQ
+      pin: GPIO6
+      connector: 直连/排针
+      voltage: 3V3
+      notes: 4.7k 上拉到 3V3
+    - signal: HC-SR04 TRIG
+      pin: GPIO9
+      connector: 排针
+      voltage: 3V3
+      notes: 真板可用 JSN-SR04T
+    - signal: HC-SR04 ECHO
+      pin: GPIO10
+      connector: 排针
+      voltage: 3V3
+      notes: 1k/2k 分压
+    - signal: buzzer
+      pin: GPIO12
+      connector: 排针
+      voltage: 5V
+      notes: NPN/1k 驱动
+    - signal: button
+      pin: GPIO13
+      connector: SW1
+      voltage: 3V3
+      notes: 内部上拉，另一端 GND
+    - signal: LED
+      pin: GPIO14
+      connector: 排针
+      voltage: 3V3
+      notes: 330R
+    - signal: OV2640 DVP
+      pin: TBD
+      connector: J5 (FPC6)
+      voltage: 3V3/5V
+      notes: 按产品原理图/J5 针号；相机产品链路未完成
+    - signal: INMP441 I2S
+      pin: TBD
+      connector: J3
+      voltage: 3V3
+      notes: 按产品原理图/J3 针号
+    - signal: MAX98357A I2S
+      pin: TBD
+      connector: LS1/J3
+      voltage: 5V
+      notes: 4Ω 3W；按产品原理图/网表
+
+real_base_s3:
+  device_id: real-base-01
+  model: desk-dock-s3  # 复用现有枚举，避免 DB check/Flutter 迁移；靠 device_id/name 区分
+  chip: esp32s3
+  flags:
+    USE_ADS1115: 1
+    USE_EMU_INPUTS: 0
+    USE_WIFI_MQTT: 0
+  connections:
+    - signal: I2C SDA
+      pin: GPIO4
+      connector: ADS1115 SDA
+      voltage: 3V3
+      notes: ADS1115 0x48
+    - signal: I2C SCL
+      pin: GPIO5
+      connector: ADS1115 SCL
+      voltage: 3V3
+      notes: 4.7k 上拉
+    - signal: TDS OUT
+      pin: ADS1115 AIN1
+      connector: 探头/分压
+      voltage: 0-3.3V
+      notes: 10k+10k 分压；TDS 探头
+    - signal: turbidity OUT
+      pin: ADS1115 AIN2
+      connector: 探头/分压
+      voltage: 0-3.3V
+      notes: 10k+10k 分压；浊度探头
+    - signal: DS18B20 DQ
+      pin: GPIO6
+      connector: 排针
+      voltage: 3V3
+      notes: 4.7k 上拉
+    - signal: power
+      pin: 5V/3V3/GND
+      connector: USB-C/电源
+      voltage: 5V/3V3
+      notes: 所有模块共地；电池/无线充按产品原理图

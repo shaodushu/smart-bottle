@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 820" width="100%" role="img" aria-labelledby="title desc">
+  <title id="title">真实瓶底检测 ESP32-S3 接线图</title>
+  <desc id="desc">真实瓶底检测 S3：ADS1115 两路模拟输入、TDS/浊度探头、DS18B20、供电与共地。</desc>
+  <rect width="1200" height="820" fill="#f6f8fb"/>
+  <style>
+    .title { font: 700 24px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #0f2740; }
+    .sub { font: 13px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #60758a; }
+    .board { fill: #102a43; stroke: #1f4e79; stroke-width: 3; }
+    .bt { font: 700 18px ui-monospace, Menlo, Consolas, monospace; fill: #e6f1ff; }
+    .bs { font: 11px ui-monospace, Menlo, Consolas, monospace; fill: #8fb3d1; }
+    .pin { font: 11px ui-monospace, Menlo, Consolas, monospace; fill: #d7e7f7; }
+    .pl { stroke: #6b8fb0; stroke-width: 2; }
+    .part { fill: #fffdf7; stroke: #c9a227; stroke-width: 2.5; rx: 11; }
+    .part2 { fill: #f2f7ff; stroke: #2d7ff9; stroke-width: 2.5; rx: 11; }
+    .pt { font: 700 14px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #513c06; }
+    .ps { font: 11px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #74633a; }
+    .w { fill: none; stroke-width: 3; stroke-linecap: round; }
+    .red { stroke: #e05252; } .black { stroke: #30343a; } .blue { stroke: #2d7ff9; }
+    .green { stroke: #1f9d69; } .orange { stroke: #e08b2d; } .purple { stroke: #8a5cf6; }
+    .dash { fill: none; stroke: #9aa7b5; stroke-width: 2.5; stroke-dasharray: 8 7; }
+    .warn { fill: #fff4e5; stroke: #e08b2d; }
+    .warn-text { font: 11px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #8a4b0a; }
+    .section { font: 700 15px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #14395c; }
+    .small { font: 11px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #5e7184; }
+    .tiny { font: 10px ui-monospace, Menlo, Consolas, monospace; fill: #60758a; }
+    .flow { fill: #eef4fb; stroke: #a9c0d8; }
+    .flow-text { font: 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #244a6b; }
+  </style>
+  <text x="60" y="48" class="title">真实瓶底检测 S3 接线图 · real-base-01</text>
+  <text x="60" y="70" class="sub">ESP32-S3 · ADS1115 TDS/浊度 + DS18B20 · 与桌面基座分开设备；C3 不再是活跃真实路径</text>
+  <rect x="930" y="38" width="210" height="30" rx="15" fill="#e8f7f1" stroke="#1f9d69"/>
+  <text x="1035" y="58" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="11" font-weight="700" fill="#116b49">REAL HARDWARE · ESP32-S3</text>
+
+  <rect x="460" y="160" width="300" height="500" rx="16" class="board"/>
+  <rect x="482" y="180" width="256" height="54" rx="8" fill="#173f63" stroke="#2d6a9f"/>
+  <text x="500" y="204" class="bt">ESP32-S3</text>
+  <text x="500" y="222" class="bs">water base · ADS1115 / DS18B20</text>
+  <text x="610" y="250" text-anchor="middle" class="bs">I2C / 3V3 / GND</text>
+  <g class="pin">
+    <text x="480" y="290">GPIO4</text><line x1="460" y1="284" x2="480" y2="284" class="pl"/>
+    <text x="480" y="318">GPIO5</text><line x1="460" y1="312" x2="480" y2="312" class="pl"/>
+    <text x="480" y="346">GPIO6</text><line x1="460" y1="340" x2="480" y2="340" class="pl"/>
+  </g>
+  <g class="pin" text-anchor="end">
+    <text x="740" y="290">3V3</text><line x1="740" y1="284" x2="760" y2="284" class="pl"/>
+    <text x="740" y="318">GND</text><line x1="740" y1="312" x2="760" y2="312" class="pl"/>
+    <text x="740" y="346">5V</text><line x1="740" y1="340" x2="760" y2="340" class="pl"/>
+  </g>
+
+  <!-- ADS1115 -->
+  <rect x="60" y="170" width="300" height="240" class="part2"/>
+  <text x="78" y="196" class="section">ADS1115 · 0x48</text>
+  <text x="78" y="218" class="small">SDA → GPIO4 · SCL → GPIO5</text>
+  <text x="78" y="238" class="small">VDD 3V3 · GND · 4.7k 上拉</text>
+  <rect x="78" y="260" width="260" height="70" rx="7" fill="#fff" stroke="#b9cde4"/>
+  <text x="92" y="282" class="tiny">AIN1 ← TDS 分压（10k/10k）</text>
+  <text x="92" y="302" class="tiny">AIN2 ← 浊度分压（10k/10k）</text>
+  <text x="92" y="322" class="tiny">0.1 µF 滤波；模拟包地</text>
+  <text x="78" y="356" class="warn-text">⚠ 不是 ESP32 ADC 电位器；</text>
+  <text x="78" y="374" class="warn-text">真板必须走 ADS1115。</text>
+  <path d="M 360 284 C 410 284, 430 284, 460 284" class="w blue"/>
+  <path d="M 360 312 C 410 312, 430 312, 460 312" class="w green"/>
+
+  <!-- probes -->
+  <rect x="60" y="450" width="300" height="130" class="part"/>
+  <text x="78" y="476" class="pt">TDS / EC 探头</text>
+  <text x="78" y="496" class="ps">SEN0244 · 5V 供电 · 模拟输出</text>
+  <text x="78" y="516" class="ps">→ 10k/10k 分压 → ADS1115 AIN1</text>
+  <rect x="78" y="534" width="260" height="26" rx="5" fill="#fff" stroke="#c9a227"/>
+  <text x="92" y="552" class="tiny">探头线远离无线充/DC-DC；标定液单点</text>
+
+  <rect x="60" y="600" width="300" height="120" class="part"/>
+  <text x="78" y="626" class="pt">浊度探头</text>
+  <text x="78" y="646" class="ps">SEN0189 · 5V 供电 · 模拟输出</text>
+  <text x="78" y="666" class="ps">→ 10k/10k 分压 → ADS1115 AIN2</text>
+  <text x="78" y="686" class="ps">清水/标准液各读一组</text>
+
+  <!-- DS18B20 -->
+  <rect x="860" y="170" width="280" height="130" class="part"/>
+  <text x="878" y="196" class="pt">DS18B20</text>
+  <text x="878" y="216" class="ps">DQ → GPIO6 · 4.7k 上拉 3V3</text>
+  <text x="878" y="236" class="ps">VDD 3V3 · GND</text>
+  <text x="878" y="256" class="ps">水温换算参与 TDS 温度补偿</text>
+  <path d="M 860 230 C 820 230, 790 340, 740 340" class="w orange"/>
+
+  <!-- power -->
+  <rect x="860" y="340" width="280" height="160" class="part"/>
+  <text x="878" y="366" class="pt">供电 / 共地</text>
+  <text x="878" y="386" class="ps">USB-C 5V 或电池/无线充（产品）</text>
+  <text x="878" y="406" class="ps">3V3：ADS1115 / DS18B20 / 上拉</text>
+  <text x="878" y="426" class="ps">5V：TDS/浊度探头</text>
+  <text x="878" y="446" class="ps">所有模块共地，否则读数漂移</text>
+  <text x="878" y="466" class="warn-text">电池/无线充针号：TBD，按产品原理图</text>
+  <path d="M 860 420 C 820 420, 800 312, 760 312" class="w black"/>
+
+  <!-- TBD warning -->
+  <rect x="460" y="690" width="300" height="48" rx="9" class="warn"/>
+  <text x="476" y="710" class="warn-text">真实针号以原理图/网表为准；</text>
+  <text x="476" y="728" class="warn-text">电池/无线充/连接器 TBD 不猜。</text>
+
+  <rect x="60" y="760" width="1080" height="34" rx="8" class="flow"/>
+  <text x="78" y="782" class="flow-text">数据：real-base-01 → USB 串口 SBJSON → sb-sim bridge → MQTT，或 USE_WIFI_MQTT=1 直连；App 绑定 real-base-01。</text>
+</svg>

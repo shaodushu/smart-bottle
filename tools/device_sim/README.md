@@ -64,7 +64,7 @@ SBJSON:{"type":"telemetry","readings":{"weight_g":412,"tds_ppm":138}}
 ```bash
 uv run sb-sim bridge \
   --device-id wokwi-dock-01 --model desk-dock-s3 \
-  --source file:samples/wokwi-dock-serial.jsonl --hold
+  --source file:samples/desk-dock-serial.jsonl --hold
 ```
 
 真板串口：

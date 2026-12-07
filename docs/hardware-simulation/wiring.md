@@ -6,22 +6,27 @@
 2. **数据链路**：设备 → MQTT → FastAPI → SQLite → 管理后台/App。
 
 > 依据：`docs/obsidian/硬件工程与制造.md`、`docs/obsidian/面包板验证方案.md`、`docs/obsidian/附件/图纸_接线线束图.svg`。连接器逐针网络名 SVG 未给出的，统一标 `TBD`，实施时从 KiCad 原理图/网表确认，禁止猜。
+>
+> **真实硬件统一使用 ESP32-S3，两块板都是 S3；C3 仅 legacy。** 当前真实接线图：
+> [`real-dock-s3-wiring.svg`](real-dock-s3-wiring.svg)、[`real-base-s3-wiring.svg`](real-base-s3-wiring.svg)、
+> [`real-hardware-guide.md`](real-hardware-guide.md)、[`hardware-connection-manifest.yaml`](hardware-connection-manifest.yaml)。
+> Wokwi 网页项目：[S3 桌面基座](https://wokwi.com/projects/482635302091211777)。Wokwi 接线 ≠ 真实产品接线。
 
 ## 1. 产品硬件架构
 
 | 板 | 主控 | 供电 | 承担功能 | 与另一块板的关系 |
 | --- | --- | --- | --- | --- |
-| 检测底座（瓶底） | ESP32-C3-MINI-1-H4，Ø55 mm | 1500 mAh 电池 + 无线充 RX + IP5306 | DS18B20 温度、TDS/EC（SEN0244）、浊度（SEN0189）；pH/余氯预留 | BLE → 桌面基座（仓库暂无桥接固件） |
+| 检测底座（瓶底） | ESP32-S3（真实当前；C3 仅 legacy） | 电池/无线充按产品原理图 | DS18B20 温度、ADS1115 TDS/EC（AIN1）、浊度（AIN2）；pH/余氯预留 | 真实 lab 先直连 MQTT/串口；BLE 桥接仍无固件 |
 | 桌面基座 | ESP32-S3-WROOM-1-N8，Ø70 mm | USB-C 5 V + 无线充 TX | HX711 称重、MAX98357A 语音、SSD1306 OLED、Wi-Fi 网关、OV2640 立板摄像头 | Wi-Fi → 云端/后台；无线充 TX → 瓶底 RX |
 
 ```mermaid
 flowchart LR
-  subgraph BOTTLE["检测底座（ESP32-C3）"]
+  subgraph BOTTLE["检测底座（ESP32-S3）"]
     TDS["TDS/EC SEN0244"] --> AFE["ADS1115 / 分压"]
     TUR["浊度 SEN0189"] --> AFE
-    TEMP["DS18B20"] --> C3["ESP32-C3"]
-    AFE --> C3
-    BATT["1500 mAh + IP5306"] --> C3
+    TEMP["DS18B20"] --> S3["ESP32-S3"]
+    AFE --> S3
+    BATT["1500 mAh + IP5306"] --> S3
     RX["无线充 RX"] --> BATT
   end
   subgraph DOCK["桌面基座（ESP32-S3）"]
@@ -32,13 +37,13 @@ flowchart LR
     S3 --> SPK["MAX98357A + 4Ω 3W"]
     TX["无线充 TX"] --> RX
   end
-  C3 -- "BLE（未实现）" --> S3
+  S3 -. "BLE/桥接（未实现，可先直连）" .-> S3
   S3 -- "Wi-Fi MQTT" --> CLOUD["Mosquitto → FastAPI → SQLite → 管理后台"]
 ```
 
 ## 2. 板间线束（J1–J5）
 
-### 2.1 检测底座
+### 2.1 检测底座（真实 S3；C3 legacy）
 
 | 位号 | 连接器 | 信号 | 去向 | 备注 |
 | --- | --- | --- | --- | --- |
@@ -49,7 +54,7 @@ flowchart LR
 | BT1 | 焊盘 | VBAT/GND | 1500 mAh 电池 | — |
 | RX | 焊盘/线圈 | 无线充输入 | 基座 TX | 同心度、灌封 |
 
-### 2.2 桌面基座
+### 2.2 桌面基座 S3
 
 | 位号 | 连接器 | 信号 | 去向 | 备注 |
 | --- | --- | --- | --- | --- |
@@ -96,7 +101,7 @@ flowchart LR
 | 蜂鸣器 | + | GPIO12 | 蜂鸣器 | 1 kΩ → NPN → 5 V |
 | 按键 | — | GPIO13 | 按键 | 内部上拉，另一端 GND |
 | WS2812B | DIN | GPIO14 | LED | 330 Ω，5 V + 1000 µF |
-| 摄像头 | 5V/U0R/U0T/GPIO0/GPIO15 | 独立 5 V | ❌ | ESP32-CAM MJPEG；Wokwi 不支持 |
+| 摄像头 | 5V/U0R/U0T/GPIO0/GPIO15 | 独立 5 V | OV2640 part（独立 smoke） | ESP32-CAM MJPEG；主固件未接摄像头 |
 
 供电与共地：
 
@@ -107,7 +112,20 @@ flowchart LR
 | ESP32 3V3 | ADS1115 VDD、OLED VCC、DS18B20 VDD、上拉 | 逻辑侧 |
 | GND | 所有模块 GND | 不共地读数会漂 |
 
-> Wokwi 没有 ADS1115 官方件，所以 Wokwi 用 ESP32 ADC + 电位器模拟「分压后的模拟量」；真板必须按上表走 ADS1115，再设 `USE_ADS1115=1`。
+> Wokwi 没有 ADS1115 官方 part，所以仿真用 ESP32 ADC + 电位器模拟「分压后的模拟量」；真板必须按上表走 ADS1115，再设 `USE_ADS1115=1`。
+
+### 3.1 真实瓶底 S3 逐针
+
+| 信号 | 模块脚 | ESP32-S3 | 备注 |
+| --- | --- | --- | --- |
+| I2C SDA | ADS1115 SDA | GPIO4 | 0x48；4.7k 上拉到 3V3 |
+| I2C SCL | ADS1115 SCL | GPIO5 | 4.7k 上拉到 3V3 |
+| TDS OUT | ADS1115 AIN1 | — | 10k/10k 分压；0.1µF |
+| 浊度 OUT | ADS1115 AIN2 | — | 10k/10k 分压；0.1µF |
+| DS18B20 DQ | DQ | GPIO6 | 4.7k 上拉到 3V3 |
+| 供电 | 5V/3V3/GND | — | 探头 5V；逻辑 3V3；共地 |
+
+真实瓶底图：[`real-base-s3-wiring.svg`](real-base-s3-wiring.svg)；固件：`tools/hardware_lab/firmware/bottle-base-s3/`。
 
 ## 4. 数据链路
 
@@ -130,7 +148,7 @@ flowchart LR
 - 后端→设备：`ota/command`、`command`、`reminder/command`（不 retain）、`settings`（retain）。
 - 在线判定：retained online + LWT offline + 30 s 心跳 + 90 s 无消息兜底。
 - App：REST `/api/v1/app` 取历史/设置/语音；MQTT over WebSocket 只订阅 `smartbottle/v1/app/#`，不订阅设备 topic。
-- 瓶底 BLE → 基座 Wi-Fi：产品口径已定，但仓库没有 BLE 桥接固件；实验室用 C3 直连 MQTT 替代。
+- 瓶底 BLE → 基座 Wi-Fi：产品口径已定，但仓库没有 BLE 桥接固件；真实瓶底 S3 先用串口/MQTT 直连。C3 仅 legacy。
 
 ### 4.2 实验室替代链路
 
@@ -155,7 +173,7 @@ flowchart LR
 | S3 Wi-Fi | 串口桥 | MQTT 协议/状态机 | RF/天线/功耗 |
 | OTA flash | `sb-sim` | 后端状态机/重试/补发 | 真实 flash 写入/回滚 |
 | OV2640 摄像头 | Mac 摄像头 `posture_lab` | MediaPipe 算法/特征/统计 | 画质/机位/端侧推理 |
-| BLE→基座 | C3 直连 MQTT | 设备管理/遥测 | BLE 协议/连接 |
+| BLE→基座 | S3 串口/MQTT 直连 | 设备管理/遥测 | BLE 协议/连接 |
 | App | Flutter Mock | UI | App-后端-设备全链路 |
 
 ## 6. 速查

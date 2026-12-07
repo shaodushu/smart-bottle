@@ -17,7 +17,7 @@ usage() {
   down               停止 Compose（保留数据卷）
   sim dock           启动 desk-dock-s3 虚拟设备（sim-dock-01；可加 --demo-events）
   sim base           启动 bottle-base-c3 虚拟设备（sim-base-01；可加 --demo-events）
-  bridge [args...]   串口/文件/Wokwi JSON -> MQTT，参数原样传给 sb-sim bridge
+  bridge [args...]   串口/文件/Wokwi/真板 JSON -> MQTT，参数原样传给 sb-sim bridge
   e2e [args...]      跑 scripts/e2e_ota.py（默认 host 127.0.0.1；可加 --model/--full）
   status             读取 retained 设备状态
   logs [service]     docker compose logs -f（默认 backend）

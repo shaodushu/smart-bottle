@@ -2,26 +2,31 @@
 
 回答三个问题并给出可执行入口：
 
-1. **当前 Mac 能不能模拟硬件设备？** 能模拟「云端设备行为」和「部分固件外设」，不能凭空模拟真实传感器精度与摄像头/无线充/BLE。
-2. **能模拟哪些设备？** `desk-dock-s3`（桌面基座）、`bottle-base-c3`（检测底座）、Mac 摄像头姿态；ESP32-CAM/OV2640 不在 Wokwi 支持范围。
-3. **设备线路走线？** 硬件线束/面包板逐针见 [`wiring.md`](wiring.md)；数据链路见下文。
+1. **当前 Mac 能不能模拟硬件设备？** 能模拟「云端设备行为」和 Wokwi 固件外设，不能凭空模拟真实传感器精度与无线充/BLE。
+2. **能模拟哪些设备？** `desk-dock-s3`（Wokwi 网页/真板）、`bottle-base-c3`（legacy profile）、Mac 摄像头姿态；OV2640/音频不在 Wokwi 范围。
+3. **设备线路走线？** 真实 S3 接线见 [`wiring.md`](wiring.md) 与 [`real-hardware-guide.md`](real-hardware-guide.md)；数据链路见下文。
+
+## 接线图 / 真实硬件
+
+- 真实两块 S3 板：[`real-dock-s3-wiring.svg`](real-dock-s3-wiring.svg) / [HTML](real-dock-s3-wiring.html)、[`real-base-s3-wiring.svg`](real-base-s3-wiring.svg) / [HTML](real-base-s3-wiring.html)
+- 上板指南：[`real-hardware-guide.md`](real-hardware-guide.md) · 单一事实源：[`hardware-connection-manifest.yaml`](hardware-connection-manifest.yaml)
+- **真实 ESP32 统一为 ESP32-S3**；C3 仅 legacy。虚拟硬件使用 Wokwi 网页。
 
 ## 能力矩阵
 
 | 层级 | 本机做法 | 能验证 | 不能验证 |
 | --- | --- | --- | --- |
 | 云端 MQTT 假设备 | `sb-sim run`（`tools/device_sim`） | 上线/LWT、心跳、双模型、OTA 状态机、离线补发、失败重试 | 真实传感器、真实 flash 写入 |
-| 固件/GPIO 仿真 | Wokwi + `sb-sim bridge` | 固件编译、GPIO/I2C/ADC 逻辑、OLED、JSON 上报、串口桥 | OV2640 成像、ADS1115 时序、RF/功耗 |
+| 固件/GPIO 仿真 | Wokwi 网页 + `sb-sim bridge` | 固件编译/运行、GPIO/I2C/ADC、OLED、串口 JSON 上报 | ADS1115 时序、OV2640/音频、RF/功耗 |
 | 实物面包板 | 同一份 Arduino sketch | 真实 TDS/浊度/称重/温度、ADS1115、Wi-Fi | （需硬件） |
 | Mac 摄像头姿态 | `tools/posture_lab` | MediaPipe 关键点、坐姿分类、CSV/统计 | 立板摄像头几何、端侧 S3 推理 |
-| Espressif QEMU | 可选，不推荐主路径 | 固件逻辑/GDB | 无 Wi-Fi/I2C/I2S/摄像头 |
 
 ## 能模拟的型号
 
-| 型号 | 云端 MQTT | Wokwi | 面包板 | 备注 |
+| 型号 | 云端 MQTT | Wokwi 网页 | 面包板 | 备注 |
 | --- | --- | --- | --- | --- |
-| `desk-dock-s3` | ✅ `lab.sh sim dock` | ✅ `firmware/desk-dock-s3/` | ✅ | HX711/OLED/DS18B20/电位器/HC-SR04 |
-| `bottle-base-c3` | ✅ `lab.sh sim base` | ✅ `firmware/bottle-base-c3/` | ✅ | 串口替代 BLE；水质传感器 |
+| `desk-dock-s3` | ✅ `lab.sh sim dock` | ✅ [S3 项目](https://wokwi.com/projects/482635302091211777) | ✅ | HX711/OLED/DS18B20/电位器/HC-SR04 |
+| `bottle-base-c3` | ✅ `lab.sh sim base` | legacy | ✅ | C3 仅 legacy；真实瓶底用 `bottle-base-s3` |
 | ESP32-CAM / OV2640 | ❌ | ❌ | 需模组 | 用 `posture_lab` 替代算法验证 |
 
 ## 快速开始
@@ -37,33 +42,31 @@ cd /Users/baymax/Code/smart-bottle
 
 管理后台 <http://127.0.0.1:8080>；健康检查 <http://127.0.0.1:8080/healthz>。
 
-串口桥（Wokwi 日志/真板 USB）：
+Wokwi 网页固件仿真：打开 [S3 项目](https://wokwi.com/projects/482635302091211777)（或导入 `firmware/desk-dock-s3/diagram.json` + `sketch.ino`），运行后复制/保存串口日志，再回放：
 
 ```bash
 ./tools/hardware_lab/scripts/lab.sh bridge \
   --device-id wokwi-dock-01 --model desk-dock-s3 \
-  --source file:samples/wokwi-dock-serial.jsonl --hold
+  --source file:/tmp/wokwi-dock.log --replay-delay-ms 200 --hold
+```
+
+Wokwi 网页不能直连本机 MQTT；详见 [`wokwi-web.md`](wokwi-web.md)。
+
+串口桥（真板 USB/回放）：
+
+```bash
+./tools/hardware_lab/scripts/lab.sh bridge \
+  --device-id lab-dock-01 --model desk-dock-s3 \
+  --source file:samples/desk-dock-serial.jsonl --hold
 ```
 
 OTA 回归：
 
 ```bash
 ./tools/hardware_lab/scripts/lab.sh e2e --device-id e2e-dock-01 --full
+# legacy C3 回归（不再作为真实路径）
 ./tools/hardware_lab/scripts/lab.sh e2e --device-id e2e-base-01 --model bottle-base-c3 --full
 ```
-
-## Wokwi CLI 固件仿真（可选主演示）
-
-需要数据来自 Wokwi 固件而不是 `sb-sim run` 时，使用：
-
-```bash
-./tools/hardware_lab/wokwi_cli/run_demo.sh start
-```
-
-- 固件经 PlatformIO 编译，Wokwi CLI 跑仿真，串口 stdout 管道进 `sb-sim bridge`，设备以 `wokwi-dock-01` 出现在后端/App。
-- 设备/水质/重量/喝水来自固件；坐姿/提醒回执由 bridge 合成。
-- Wokwi 免费 CI 单次 5 分钟且有月度配额；配额用尽后脚本会报错退出。
-- 详见 `tools/hardware_lab/wokwi_cli/README.md` 和技能 `wokwi-cli-demo`。
 
 ## 数据链路（当前实现）
 
@@ -94,11 +97,11 @@ flowchart LR
 ## 当前限制
 
 - **无真机**：面包板部分交付固件/接线/标定清单，验收状态为「未验证」。
-- **Wokwi 无 OV2640/ADS1115 官方件**：摄像头用 Mac `posture_lab`；ADS1115 在 Wokwi 用 ESP32 ADC + 电位器替代。
-- **Wokwi 免费版不能访问本机 MQTT**：默认串口桥；私有网关/SLB 隧道不作为默认。
-- **BLE 未实现**：瓶底 C3 在实验室直连 MQTT，代替 BLE→基座。
+- **Wokwi 网页不能访问本机 MQTT**：串口日志回放是快照/延迟链路，不是实时设备。
+- **Wokwi 无 OV2640/音频/ADS1115**：摄像头用 `posture_lab`；ADS1115 用 ESP32 ADC + 电位器替代。
+- **BLE 未实现**：真实瓶底 S3 先用串口/MQTT 直连；BLE→基座仍无桥接固件。C3 仅 legacy。
 - **App 已接入真实数据**：`USE_MOCK=false` 走 `/api/v1/app` + app MQTT state；Mock 模式仍是 `USE_MOCK=true` 的默认。
-- **固件本地不能编译**：本机没有 arduino-cli；Wokwi 在线编译，或按 README 安装后编译。
+- **固件编译**：Wokwi 网页在线编译；真板按 Arduino CLI/PlatformIO 编译。
 
 ## 安全
 

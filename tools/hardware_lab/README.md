@@ -2,12 +2,14 @@
 
 在本机把「设备上线 / 心跳 / 遥测 / OTA / 坐姿」跑起来，不依赖真机。完整调研结论、能力矩阵与限制见 [`docs/hardware-simulation/README.md`](../../docs/hardware-simulation/README.md)。
 
+接线图：真实 [`real-dock-s3-wiring.svg`](../../docs/hardware-simulation/real-dock-s3-wiring.svg) / [`real-base-s3-wiring.svg`](../../docs/hardware-simulation/real-base-s3-wiring.svg) · 上板指南 [`real-hardware-guide.md`](../../docs/hardware-simulation/real-hardware-guide.md)。全部 ESP32 统一 S3；C3 仅 legacy。
+
 ## 四条链路
 
 | 链路 | 运行位置 | 入口 |
 | --- | --- | --- |
 | 云端 MQTT 假设备 | Mac | `lab.sh sim dock` / `sim base` |
-| 固件/GPIO（Wokwi） | 浏览器 + Mac 串口桥 | `firmware/desk-dock-s3/`、`firmware/bottle-base-c3/` |
+| 固件/GPIO（Wokwi 网页） | 浏览器 + 串口桥 | `firmware/desk-dock-s3/diagram.json` + `sketch.ino`；指南 [`wokwi-web.md`](../../docs/hardware-simulation/wokwi-web.md) |
 | 实物面包板 | 真机 | 接线见 [`docs/hardware-simulation/wiring.md`](../../docs/hardware-simulation/wiring.md) |
 | Mac 摄像头姿态 | Mac | `lab.sh posture` / `tools/posture_lab` |
 
@@ -26,11 +28,15 @@ cd /Users/baymax/Code/smart-bottle
 # 3. 看 retained 在线状态
 ./tools/hardware_lab/scripts/lab.sh status
 
-# 4. 回放 Wokwi/串口日志（示例）
+# 4. Wokwi 网页运行后保存串口日志，再回放
 ./tools/hardware_lab/scripts/lab.sh bridge \
   --device-id wokwi-dock-01 --model desk-dock-s3 \
-  --source file:../device_sim/samples/wokwi-dock-serial.jsonl \
-  --hold
+  --source file:/tmp/wokwi-dock.log --replay-delay-ms 200 --hold
+
+# 5. 或回放通用串口日志
+./tools/hardware_lab/scripts/lab.sh bridge \
+  --device-id lab-dock-01 --model desk-dock-s3 \
+  --source file:../device_sim/samples/desk-dock-serial.jsonl --hold
 ```
 
 管理后台：<http://127.0.0.1:8080>；健康检查：<http://127.0.0.1:8080/healthz>。
@@ -56,10 +62,11 @@ SBJSON:{"type":"ota/result","task_id":"...","attempt":1,"state":"success"}
 
 ```text
 firmware/desk-dock-s3/   ESP32-S3 DevKitC-1 + HX711 + SSD1306 + DS18B20 + 电位器 + HC-SR04
-firmware/bottle-base-c3/ ESP32-C3 DevKitM-1 + DS18B20 + 电位器（串口）
+firmware/bottle-base-s3/ ESP32-S3 + ADS1115（TDS/浊度）+ DS18B20（真实瓶底）
+firmware/bottle-base-c3/ legacy；真实产品不再使用 C3
 ```
 
-Wokwi 使用：新建项目 → 导入对应目录的 `diagram.json` / `sketch.ino` → 运行；串口输出保存为文件后用 `lab.sh bridge` 回放。真板烧录同一份 sketch，按需打开 `USE_ADS1115` / `USE_WIFI_MQTT`，凭据只放本地 `secrets.h`。
+Wokwi 网页使用：打开 [S3 项目](https://wokwi.com/projects/482635302091211777) 或导入 `diagram.json`/`sketch.ino`；运行后把 `SBJSON` 串口日志回放给 `lab.sh bridge`。Wokwi 网页不直连本机 MQTT，详见 [`wokwi-web.md`](../../docs/hardware-simulation/wokwi-web.md)。真板烧录同一份 sketch，按需打开 `USE_ADS1115` / `USE_WIFI_MQTT`，凭据只放本地 `secrets.h`。
 
 ## 数据
 

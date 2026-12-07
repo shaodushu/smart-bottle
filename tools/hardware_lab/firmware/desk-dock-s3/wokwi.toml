@@ -1,8 +1,0 @@
-[wokwi]
-# 仅在使用 arduino-cli + wokwi-cli 时使用；浏览器导入不需要本文件。
-# 真板编译前先把 sketch.ino 重命名为 desk-dock-s3.ino（Arduino 要求同名）：
-#   arduino-cli compile --fqbn esp32:esp32:esp32s3 --output-dir build .
-# 产物名随 sketch 名变化，把下面两行改成实际文件。
-version = 1
-firmware = "build/desk-dock-s3.ino.bin"
-elf = "build/desk-dock-s3.ino.elf"

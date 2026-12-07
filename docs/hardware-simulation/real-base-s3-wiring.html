@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>真实瓶底检测 S3 接线图</title>
+<style>body{margin:0;padding:26px 18px 44px;background:#f6f8fb;color:#0f2740;font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:1200px;margin:auto}h1{font-size:22px;margin:0 0 6px}p{color:#5e7184;margin:4px 0}.frame{background:#fff;border:1px solid #dbe5ef;border-radius:14px;padding:10px;margin-top:16px;overflow:auto;box-shadow:0 14px 34px rgba(15,39,64,.08)}img{display:block;width:100%;min-width:820px;height:auto}.warn{background:#fff4e5;border:1px solid #e9b56b;color:#7a4310;border-radius:10px;padding:10px 12px;margin-top:14px;font-size:13px}a{color:#1d6fb8}@media(max-width:700px){img{min-width:700px}}</style>
+</head><body><main>
+<h1>真实瓶底检测 S3 接线图 · real-base-01</h1>
+<p>ESP32-S3 · ADS1115（TDS AIN1 / 浊度 AIN2）+ DS18B20。C3 不再是活跃真实路径。</p>
+<div class="frame"><img src="real-base-s3-wiring.svg" alt="真实瓶底检测 S3 接线图"></div>
+<div class="warn">必须用 ADS1115（0x48），不是 ESP32 ADC 电位器；电池/无线充/连接器针号 TBD 以产品原理图为准。</div>
+<p><a href="real-hardware-guide.md">真实硬件 bring-up guide</a> · <a href="hardware-connection-manifest.yaml">连接 manifest</a></p>
+</main></body></html>

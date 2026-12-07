@@ -4,7 +4,7 @@
 
 ## Wokwi 使用
 
-1. 打开 <https://wokwi.com/>，新建 **ESP32-S3 DevKitC-1** 项目。
+1. 打开在线项目 <https://wokwi.com/projects/482635302091211777>，或打开 <https://wokwi.com/> 新建 **ESP32-S3 DevKitC-1** 项目。
 2. 把本目录的 `diagram.json`、`sketch.ino` 粘贴/导入到项目。
 3. 在 Library Manager 添加：`Adafruit GFX Library`、`Adafruit SSD1306`、`HX711`、`OneWire`、`DallasTemperature`（或直接使用 `libraries.txt`）。
 4. 运行；串口监视器 115200 应出现 `SBJSON:{"type":"hello"...}`，之后 1 Hz telemetry、30 s heartbeat。
@@ -14,7 +14,7 @@
 
 ## 串口 → MQTT
 
-把 Wokwi 串口输出保存为文件（或后续用 `wokwi-cli` 管道），然后：
+把 Wokwi 网页串口输出复制/保存为文件（不用 Wokwi CLI/CI），然后：
 
 ```bash
 cd /Users/baymax/Code/smart-bottle
@@ -28,7 +28,7 @@ cd /Users/baymax/Code/smart-bottle
 ```bash
 cd tools/device_sim
 uv run sb-sim bridge --device-id wokwi-dock-01 --model desk-dock-s3 \
-  --source file:samples/wokwi-dock-serial.jsonl --hold
+  --source file:samples/desk-dock-serial.jsonl --hold
 ```
 
 ## 真板烧录

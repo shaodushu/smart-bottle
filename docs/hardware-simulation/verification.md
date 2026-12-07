@@ -26,14 +26,14 @@ docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | grep sb-
 - [x] ✅ `sim-dock-01` 在线，heartbeat 含 `weight_g/calibration_error_g`。
 - [x] ✅ `sim-base-01` 在线，heartbeat 含 `water_temp_c/tds_ppm/turbidity_ntu/battery_pct`。
 - [x] ✅ 后端 `devices` 表：`sim-dock-01 → esp32s3 / 412 g`，`sim-base-01 → esp32c3 / weight NULL`。
-- [x] ✅ 设备详情/心跳历史可见水温、TDS、浊度、电量（C3）；重量/校准误差（基座）。
+- [x] ✅ 设备详情/心跳历史可见水温、TDS、浊度、电量（legacy C3 profile）；重量/校准误差（基座）。
 
 ### 1.2 串口桥
 
 ```bash
 ./tools/hardware_lab/scripts/lab.sh bridge \
   --device-id wokwi-dock-01 --model desk-dock-s3 \
-  --source file:samples/wokwi-dock-serial.jsonl \
+  --source file:samples/desk-dock-serial.jsonl \
   --replay-delay-ms 200 --hold \
   --jsonl ../hardware_lab/data/wokwi-dock.jsonl
 ```
@@ -51,7 +51,7 @@ docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | grep sb-
 ```
 
 - [x] ✅ 两次 `E2E PASSED`：在线升级、离线补发、SHA-256 失败、重试成功。
-- [x] ✅ 对 `wokwi-dock-01` / `wokwi-base-01` 下发 1.4.0：部署 `failed`，任务 `error_code=ota_unsupported`（串口桥不实现 OTA，预期行为）。
+- [x] ✅ 对 `wokwi-dock-01` 下发 1.4.0：部署 `failed`，任务 `error_code=ota_unsupported`（串口桥不实现 OTA，预期行为）。
 
 ### 1.4 后端与姿态测试
 
@@ -83,27 +83,28 @@ uv run python -m unittest discover -s tests -v
 ```
 
 - [x] ✅ 9 passed：双模型 profile、SBJSON 解析、telemetry 包装、posture_lab 事件转正式 posture 记录。
-- [x] ✅ Wokwi CLI 固件仿真经 bridge 接入：`wokwi-dock-01` 在线、HX711 重量变化触发喝水、电位器 `position` 0.05 得到约 72 ppm/0 NTU。
-- [ ] ❌ Wokwi 免费 CI 月度配额已用尽；长时间演示需升级计划或使用网页版/录制串口回放。
 
-## 2. Wokwi 人工验收（P1）
+## 2. Wokwi 网页验收（P1）
 
 ### 2.1 桌面基座
 
-- [ ] ⚠️ 新建 ESP32-S3 DevKitC-1 项目，导入 `firmware/desk-dock-s3/diagram.json` + `sketch.ino`。
-- [ ] ⚠️ Library Manager 安装 `Adafruit GFX Library`、`Adafruit SSD1306`、`HX711`、`OneWire`、`DallasTemperature`。
-- [ ] ⚠️ 编译成功，串口 115200 出现 `SBJSON:{"type":"hello"...}`。
-- [ ] ⚠️ 拖动 DS18B20 温度、两个电位器、HC-SR04 距离 → `water_temp_c/tds_ppm/turbidity_ntu/distance_cm` 变化；HX711 用 Wokwi Automation 设置 `load` → `weight_g` 变化。
-- [ ] ⚠️ OLED 显示重量/TDS/NTU/温度/距离。
-- [ ] ⚠️ 保存串口日志 → `lab.sh bridge --source file:...` → 管理后台出现设备。
+1. 打开 [Wokwi S3 项目](https://wokwi.com/projects/482635302091211777)，或导入 `firmware/desk-dock-s3/diagram.json` + `sketch.ino`；Library Manager 安装 `libraries.txt` 依赖。
+2. 编译运行；Serial Monitor 115200。
+3. 拖动 DS18B20/电位器/超声距离；HX711 用 Automation 场景设 load（或代码写死重量）。
 
-### 2.2 检测底座
+- [ ] ⚠️ 串口出现 `SBJSON:{"type":"hello"...}`、telemetry/heartbeat。
+- [ ] ⚠️ 电位器/温度/重量变化反映到 telemetry。
+- [ ] ⚠️ 保存串口日志 → `lab.sh bridge --source file:...`；后端/App 出现 `wokwi-dock-01`。
+- [ ] ⚠️ Wokwi 网页不能直连本机 MQTT；记录这是串口日志回放，不是实时设备。
+- [ ] ⚠️ 不用 Wokwi CLI/CI（配额/token 不纳入）。
 
-- [ ] ⚠️ 新建 ESP32-C3-DevKitM-1 项目，导入 `firmware/bottle-base-c3/diagram.json` + `sketch.ino`。
-- [ ] ⚠️ 安装 `OneWire`、`DallasTemperature`，编译运行。
-- [ ] ⚠️ 串口出现 hello/telemetry/heartbeat；电位器/温度变化反映到 `tds_ppm/turbidity_ntu/water_temp_c`。
-- [ ] ⚠️ 串口日志经 bridge 后，管理后台显示 `bottle-base-c3`，且 `weight_g` 为空。
-- [ ] ⚠️ 明确记录：此链路绕过 BLE，只验证设备管理与遥测，不验证瓶底→基座 BLE。
+### 2.2 真实 S3 接线/上板
+
+- [x] ✅ 真实两块 S3：[`real-dock-s3-wiring.svg`](real-dock-s3-wiring.svg)、[`real-base-s3-wiring.svg`](real-base-s3-wiring.svg) / HTML 可打开；TBD 项明确。
+- [x] ✅ 单一事实源：[`hardware-connection-manifest.yaml`](hardware-connection-manifest.yaml)；指南：[`real-hardware-guide.md`](real-hardware-guide.md)。
+- [x] ✅ `firmware/bottle-base-s3` 已用 PlatformIO 编译成功（ESP32-S3，ADS1X15 2.6.2）。
+- [ ] ⚠️ 真实上板按 guide 做 I2C 扫描/传感器/标定/App 验收；当前未上板。
+- [ ] ⚠️ C3 仅 legacy，不作为真实路径。
 
 ## 3. 实物面包板（P2，等硬件）
 
@@ -124,13 +125,13 @@ uv run python -m unittest discover -s tests -v
 
 | 项 | 原因 |
 | --- | --- |
-| OV2640 成像 / FPC 接口 | Wokwi 不支持；无摄像头模组 |
-| ADS1115 时序/量程 | Wokwi 无官方件；等真板 |
+| OV2640 成像 / FPC 接口 | Wokwi 不支持；无产品摄像头模组 |
+| ADS1115 时序/量程 | Wokwi 无官方 part；等真板 |
 | TDS/浊度探头精度、长期漂移 | 需真实液体与标定液 |
 | HX711 机械结构/回零 | 需真实支架与砝码 |
 | BLE 瓶底→基座 | 仓库无 BLE 桥接固件 |
 | Wi-Fi RF/天线/功耗 | Wokwi/串口桥不覆盖 |
-| 无线充 TX/RX、IP5306、MAX98357A | 需硬件 |
+| 无线充 TX/RX、IP5306、MAX98357A | Wokwi 不支持；需硬件 |
 | 真实 OTA flash/回滚 | 本期固件未实现 OTA |
 | 立板摄像头几何/端侧 S3 推理 | 需产品机位与固件 |
 
@@ -142,6 +143,7 @@ uv run python -m unittest discover -s tests -v
 | 端口 8080/1883/3000 被占 | `lsof -nP -iTCP:<port>` 查占用；停旧服务或临时改端口 |
 | host 跑 E2E 连不上 broker | 必须 `MQTT_HOST=127.0.0.1`；`lab.sh e2e` 已处理 |
 | bridge 设备刚上线又离线 | 同一 `device_id` 有两个进程（client_id 冲突）；一台设备只留一个进程 |
-| Wokwi 连不上本机 broker | 免费版不能访问局域网；用串口桥，或付费私有网关 |
+| Wokwi 网页不能访问本机 MQTT | 保存串口日志后用 `lab.sh bridge` 回放 |
+| Wokwi 串口没有 `SBJSON` | 波特率 115200；库是否安装；是否用对 sketch/diagram |
 | 固件串口没有 `SBJSON` | 串口波特率 115200；库未安装；`USE_WIFI_MQTT=1` 但缺 `secrets.h` |
 | OTA 任务一直 pending | 设备 ID 与固件 model 不匹配；或设备不在线；看后端日志 |

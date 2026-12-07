@@ -343,7 +343,7 @@ class Bridge:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     def handle_line(self, line: str) -> None:
-        # Wokwi/ESP32 sketches often write the same SBJSON line to both
+        # ESP32 sketches often write the same SBJSON line to both
         # Serial and Serial0; drop the immediate duplicate.
         stripped = line.strip()
         now = time.monotonic()

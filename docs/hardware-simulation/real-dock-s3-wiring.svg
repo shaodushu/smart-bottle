@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 900" width="100%" role="img" aria-labelledby="title desc">
+  <title id="title">真实桌面基座 ESP32-S3 接线图</title>
+  <desc id="desc">真实桌面基座 S3：OLED、HX711、DS18B20、HC-SR04、按键/LED、OV2640 FPC、INMP441/MAX98357A、USB-C 供电。</desc>
+  <rect width="1400" height="900" fill="#f6f8fb"/>
+  <style>
+    .title { font: 700 24px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #0f2740; }
+    .sub { font: 13px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #60758a; }
+    .board { fill: #102a43; stroke: #1f4e79; stroke-width: 3; }
+    .bt { font: 700 18px ui-monospace, Menlo, Consolas, monospace; fill: #e6f1ff; }
+    .bs { font: 11px ui-monospace, Menlo, Consolas, monospace; fill: #8fb3d1; }
+    .pin { font: 11px ui-monospace, Menlo, Consolas, monospace; fill: #d7e7f7; }
+    .pl { stroke: #6b8fb0; stroke-width: 2; }
+    .part { fill: #fffdf7; stroke: #c9a227; stroke-width: 2.5; rx: 11; }
+    .part2 { fill: #f2f7ff; stroke: #2d7ff9; stroke-width: 2.5; rx: 11; }
+    .part3 { fill: #fff7ed; stroke: #e08b2d; stroke-width: 2.5; rx: 11; }
+    .pt { font: 700 14px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #513c06; }
+    .ps { font: 11px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #74633a; }
+    .w { fill: none; stroke-width: 3; stroke-linecap: round; }
+    .red { stroke: #e05252; } .black { stroke: #30343a; } .blue { stroke: #2d7ff9; }
+    .green { stroke: #1f9d69; } .orange { stroke: #e08b2d; } .purple { stroke: #8a5cf6; }
+    .dash { fill: none; stroke: #9aa7b5; stroke-width: 2.5; stroke-dasharray: 8 7; }
+    .warn { fill: #fff4e5; stroke: #e08b2d; }
+    .warn-text { font: 11px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #8a4b0a; }
+    .section { font: 700 15px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #14395c; }
+    .small { font: 11px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #5e7184; }
+    .tiny { font: 10px ui-monospace, Menlo, Consolas, monospace; fill: #60758a; }
+    .conn { font: 700 10px ui-monospace, Menlo, Consolas, monospace; fill: #1d6fb8; }
+    .flow { fill: #eef4fb; stroke: #a9c0d8; }
+    .flow-text { font: 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #244a6b; }
+  </style>
+  <text x="60" y="48" class="title">真实桌面基座 S3 接线图 · real-dock-01</text>
+  <text x="60" y="70" class="sub">ESP32-S3-WROOM-1 / DevKitC-1 · 不是虚拟 board.json；相机/音频针号未确认处标 TBD，禁止猜</text>
+  <rect x="1120" y="38" width="220" height="30" rx="15" fill="#e8f7f1" stroke="#1f9d69"/>
+  <text x="1230" y="58" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="11" font-weight="700" fill="#116b49">REAL HARDWARE · ESP32-S3</text>
+
+  <rect x="580" y="150" width="360" height="590" rx="16" class="board"/>
+  <rect x="602" y="170" width="316" height="54" rx="8" fill="#173f63" stroke="#2d6a9f"/>
+  <text x="620" y="194" class="bt">ESP32-S3</text>
+  <text x="620" y="212" class="bs">desk dock · HX711 / OLED / camera / audio</text>
+  <text x="760" y="238" text-anchor="middle" class="bs">GPIO / 3V3 / 5V / GND</text>
+  <g class="pin">
+    <text x="600" y="274">GPIO4</text><line x1="580" y1="268" x2="600" y2="268" class="pl"/>
+    <text x="600" y="302">GPIO5</text><line x1="580" y1="296" x2="600" y2="296" class="pl"/>
+    <text x="600" y="330">GPIO7</text><line x1="580" y1="324" x2="600" y2="324" class="pl"/>
+    <text x="600" y="358">GPIO8</text><line x1="580" y1="352" x2="600" y2="352" class="pl"/>
+    <text x="600" y="386">GPIO6</text><line x1="580" y1="380" x2="600" y2="380" class="pl"/>
+    <text x="600" y="414">GPIO9</text><line x1="580" y1="408" x2="600" y2="408" class="pl"/>
+    <text x="600" y="442">GPIO10</text><line x1="580" y1="436" x2="600" y2="436" class="pl"/>
+    <text x="600" y="470">GPIO12</text><line x1="580" y1="464" x2="600" y2="464" class="pl"/>
+    <text x="600" y="498">GPIO13</text><line x1="580" y1="492" x2="600" y2="492" class="pl"/>
+    <text x="600" y="526">GPIO14</text><line x1="580" y1="520" x2="600" y2="520" class="pl"/>
+  </g>
+  <g class="pin" text-anchor="end">
+    <text x="920" y="274">3V3</text><line x1="920" y1="268" x2="940" y2="268" class="pl"/>
+    <text x="920" y="302">GND</text><line x1="920" y1="296" x2="940" y2="296" class="pl"/>
+    <text x="920" y="330">5V</text><line x1="920" y1="324" x2="940" y2="324" class="pl"/>
+    <text x="920" y="358">DVP / J5</text><line x1="920" y1="352" x2="940" y2="352" class="pl"/>
+    <text x="920" y="386">I2S / J3</text><line x1="920" y1="380" x2="940" y2="380" class="pl"/>
+    <text x="920" y="414">LS1</text><line x1="920" y1="408" x2="940" y2="408" class="pl"/>
+    <text x="920" y="442">USB-C</text><line x1="920" y1="436" x2="940" y2="436" class="pl"/>
+  </g>
+
+  <!-- OLED -->
+  <rect x="60" y="150" width="290" height="150" class="part"/>
+  <text x="78" y="176" class="pt">SSD1306 OLED · J4</text>
+  <text x="78" y="196" class="ps">0x3C · SDA4 / SCL5 · 3V3</text>
+  <rect x="78" y="212" width="120" height="62" rx="5" fill="#0b1220" stroke="#334155"/>
+  <text x="138" y="248" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="14" fill="#7dd3fc">S3 DOCK</text>
+  <text x="218" y="230" class="ps">SDA → GPIO4</text>
+  <text x="218" y="250" class="ps">SCL → GPIO5</text>
+  <text x="218" y="270" class="ps">VCC 3V3 / GND</text>
+  <path d="M 350 232 C 470 232, 500 268, 580 268" class="w blue"/>
+  <path d="M 350 252 C 470 252, 500 296, 580 296" class="w green"/>
+
+  <!-- HX711 -->
+  <rect x="60" y="330" width="290" height="140" class="part"/>
+  <text x="78" y="356" class="pt">HX711 + 应变片 · J2</text>
+  <text x="78" y="376" class="ps">DT → GPIO7 · SCK → GPIO8</text>
+  <text x="78" y="396" class="ps">VCC 5V · 四线等长/屏蔽</text>
+  <rect x="78" y="412" width="120" height="36" rx="5" fill="#fff" stroke="#c9a227"/>
+  <text x="138" y="435" text-anchor="middle" class="tiny">load cell</text>
+  <path d="M 350 378 C 460 378, 500 324, 580 324" class="w blue"/>
+  <path d="M 350 398 C 460 398, 500 352, 580 352" class="w green"/>
+
+  <!-- DS18B20 -->
+  <rect x="60" y="500" width="290" height="92" class="part"/>
+  <text x="78" y="526" class="pt">DS18B20</text>
+  <text x="78" y="546" class="ps">DQ → GPIO6 · 4.7k 上拉 3V3</text>
+  <text x="78" y="566" class="ps">可选：桌面温度参考</text>
+  <path d="M 350 536 C 470 536, 500 380, 580 380" class="w orange"/>
+
+  <!-- ultrasonic -->
+  <rect x="60" y="620" width="290" height="92" class="part"/>
+  <text x="78" y="646" class="pt">HC-SR04 / JSN-SR04T</text>
+  <text x="78" y="666" class="ps">TRIG → GPIO9 · ECHO → GPIO10</text>
+  <text x="78" y="686" class="ps">ECHO 1k/2k 分压到 3.3V</text>
+  <path d="M 350 656 C 470 656, 500 408, 580 408" class="w blue"/>
+  <path d="M 350 676 C 470 676, 500 436, 580 436" class="w green"/>
+
+  <!-- controls -->
+  <rect x="60" y="742" width="290" height="90" class="part"/>
+  <text x="78" y="768" class="pt">按键 / LED / 蜂鸣器</text>
+  <text x="78" y="788" class="ps">BUTTON13 · LED14 · BUZZER12</text>
+  <text x="78" y="808" class="ps">按键内部上拉；LED 330R；蜂鸣器 NPN/1k</text>
+  <path d="M 350 778 C 470 778, 500 464, 580 464" class="w purple"/>
+  <path d="M 350 798 C 470 798, 500 492, 580 492" class="w red"/>
+  <path d="M 350 818 C 470 818, 500 520, 580 520" class="w black"/>
+
+  <!-- camera -->
+  <rect x="1040" y="150" width="300" height="240" class="part2"/>
+  <text x="1058" y="176" class="section">OV2640 FPC · J5</text>
+  <text x="1058" y="196" class="small">DVP 14 signals · 3V3/5V</text>
+  <text x="1058" y="216" class="small">D0–D7 / PCLK / VSYNC / HREF</text>
+  <text x="1058" y="236" class="small">XCLK / SIOC / SIOD</text>
+  <rect x="1058" y="254" width="264" height="48" rx="6" fill="#fff" stroke="#b9cde4"/>
+  <text x="1070" y="274" class="tiny">FPC6 / 滑盖检测脚</text>
+  <text x="1070" y="292" class="tiny">针号：TBD（以产品原理图 J5 为准）</text>
+  <text x="1058" y="326" class="warn-text">⚠ 相机产品固件链路未完成；</text>
+  <text x="1058" y="344" class="warn-text">先按接线图验证 FPC/供电。</text>
+  <path d="M 1040 280 C 1000 280, 980 352, 940 352" class="dash"/>
+
+  <!-- audio -->
+  <rect x="1040" y="420" width="300" height="240" class="part3"/>
+  <text x="1058" y="446" class="section">INMP441 + MAX98357A</text>
+  <text x="1058" y="466" class="small">I2S mic · J3 · 3V3</text>
+  <text x="1058" y="486" class="small">I2S amp · LS1 · 5V · 4Ω 3W</text>
+  <rect x="1058" y="504" width="264" height="48" rx="6" fill="#fff" stroke="#eccb9b"/>
+  <text x="1070" y="524" class="tiny">SCK / WS / SD / DIN / BCLK / LRC</text>
+  <text x="1070" y="542" class="tiny">针号：TBD（以 J3/LS1 原理图为准）</text>
+  <text x="1058" y="576" class="warn-text">⚠ 音频产品固件链路未完成；</text>
+  <text x="1058" y="594" class="warn-text">官方 audio demo 仅 part 验证。</text>
+  <path d="M 1040 540 C 1000 540, 980 380, 940 380" class="dash"/>
+
+  <!-- power -->
+  <rect x="1040" y="690" width="300" height="112" class="part"/>
+  <text x="1058" y="716" class="pt">USB-C 供电</text>
+  <text x="1058" y="736" class="ps">5V/2A → 板载 LDO 3V3</text>
+  <text x="1058" y="756" class="ps">3V3：OLED/ADS/HX711 逻辑/上拉</text>
+  <text x="1058" y="776" class="ps">5V：HX711 VCC、超声、功放、蜂鸣器</text>
+  <text x="1058" y="796" class="ps">所有模块共地</text>
+  <path d="M 1040 746 C 980 746, 960 324, 940 324" class="w red"/>
+
+  <!-- TBD warning -->
+  <rect x="580" y="770" width="360" height="70" rx="9" class="warn"/>
+  <text x="596" y="792" class="warn-text">真实引脚以原理图/网表/线束图为准；</text>
+  <text x="596" y="810" class="warn-text">J3/J5/LS1 的逐针 TBD 必须先确认，禁止猜。</text>
+  <text x="596" y="828" class="warn-text">虚拟 board.json 不能直接当真实接线。</text>
+
+  <rect x="60" y="850" width="1280" height="34" rx="8" class="flow"/>
+  <text x="78" y="872" class="flow-text">数据：real-dock-01 → USB 串口 SBJSON → sb-sim bridge → MQTT，或 USE_WIFI_MQTT=1 直连；App 绑定 real-dock-01。</text>
+</svg>

@@ -234,27 +234,32 @@ flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROU
 
 ## 硬件模拟环境（Hardware Lab）
 
-没有真机时，在本机模拟设备上线、心跳、遥测、OTA 与坐姿：
+虚拟硬件使用 Wokwi 网页项目：
 
-- 云端 MQTT 假设备：`tools/device_sim`（`sb-sim run`，支持 `desk-dock-s3` / `bottle-base-c3`）
-- 串口桥：`sb-sim bridge`，把 Wokwi/真板 `SBJSON` 串口行转成 MQTT 设备
-- 固件/GPIO：`tools/hardware_lab/firmware/desk-dock-s3`、`bottle-base-c3`（Wokwi 工程 + 面包板共用 sketch）
-- 摄像头：`tools/posture_lab`
-- 一键入口：`tools/hardware_lab/scripts/lab.sh`（`up` / `sim dock|base` / `bridge` / `e2e` / `status`）
+- Wokwi 网页项目：[`desk-dock-s3`](https://wokwi.com/projects/482635302091211777)；本地 `diagram.json` + `sketch.ino` 在 `tools/hardware_lab/firmware/desk-dock-s3/`。
+- 串口桥：Wokwi 网页串口日志/真板 USB → `sb-sim bridge` → MQTT 设备；Wokwi 网页不直连本机 MQTT。
+- 云端 MQTT 假设备：`tools/device_sim`（`sb-sim run`，`desk-dock-s3` / legacy `bottle-base-c3` profile）。
+- 真实 S3 两块板：`tools/hardware_lab/firmware/desk-dock-s3`、`bottle-base-s3`；C3 仅 legacy。
+- 摄像头：`tools/posture_lab`。
+- 一键入口：`tools/hardware_lab/scripts/lab.sh`（`up` / `sim dock|base` / `bridge` / `e2e` / `status`）。
 
 ```bash
 ./tools/hardware_lab/scripts/lab.sh up
 ./tools/hardware_lab/scripts/lab.sh sim dock --demo-events
 ./tools/hardware_lab/scripts/lab.sh sim base
 
-# Wokwi 固件仿真替代 sb-sim 假设备（需要 WOKWI_CLI_TOKEN + wokwi-cli + PlatformIO）
-./tools/hardware_lab/wokwi_cli/run_demo.sh start
+# Wokwi 网页：运行后保存 SBJSON 串口日志，再回放
+./tools/hardware_lab/scripts/lab.sh bridge \
+  --device-id wokwi-dock-01 --model desk-dock-s3 \
+  --source file:/tmp/wokwi-dock.log --replay-delay-ms 200 --hold
 
-# App 数据链路 E2E：设备上线 → 设置 → 测水质/坐姿 → 喝水/坐姿 → 提醒 → 管理端业务数据
+# App 数据链路 E2E
 cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --timeout 90
 ```
 
-完整调研结论、接线/线束、数据链路与验收清单：[`docs/hardware-simulation/`](docs/hardware-simulation/README.md)。
+完整调研结论、接线/线束、数据链路与验收清单：[`docs/hardware-simulation/`](docs/hardware-simulation/README.md)；Wokwi 网页指南：[`wokwi-web.md`](docs/hardware-simulation/wokwi-web.md)。
+
+真实 S3 接线：[`real-dock-s3-wiring.svg`](docs/hardware-simulation/real-dock-s3-wiring.svg)、[`real-base-s3-wiring.svg`](docs/hardware-simulation/real-base-s3-wiring.svg)；上板指南：[`real-hardware-guide.md`](docs/hardware-simulation/real-hardware-guide.md)。全部 ESP32 统一 S3，C3 仅 legacy。
 
 ## 版本
 

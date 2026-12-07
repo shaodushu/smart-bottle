@@ -34,6 +34,8 @@
 | 项目分工、接口契约、四项验收 | [`obsidian/桌面健康助手-2026-12/项目分工.md`](obsidian/桌面健康助手-2026-12/项目分工.md) |
 | 设备管理后台（MQTT / OTA / 部署） | [`device-management/README.md`](device-management/README.md) |
 | 硬件模拟环境（四层替身 / 接线 / 数据链路） | [`hardware-simulation/README.md`](hardware-simulation/README.md) |
+| Wokwi 网页固件仿真 | [`hardware-simulation/wokwi-web.md`](hardware-simulation/wokwi-web.md) |
+| 真实 S3 接线图与上板指南 | [`hardware-simulation/real-dock-s3-wiring.svg`](hardware-simulation/real-dock-s3-wiring.svg) · [`real-base-s3-wiring.svg`](hardware-simulation/real-base-s3-wiring.svg) · [`real-hardware-guide.md`](hardware-simulation/real-hardware-guide.md) |
 | 硬件模拟环境归档（Obsidian） | [`obsidian/硬件模拟环境.md`](obsidian/硬件模拟环境.md) |
 | 12 张产品/系统/电路/结构 SVG | `obsidian/附件/*.svg` |
 | 真原理图预览 | `obsidian/附件/原理图预览/` |
