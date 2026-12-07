@@ -7,6 +7,7 @@
 // The bridge (`sb-sim bridge`) maps these to MQTT. Direct Wi-Fi MQTT is optional.
 
 #include <Arduino.h>
+#include <esp_system.h>
 #include <math.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
@@ -59,6 +60,10 @@ PubSubClient mqtt(netClient);
 #define SCREEN_HEIGHT 64
 #define OLED_ADDR 0x3C
 
+#ifndef HEARTBEAT_INTERVAL_MS
+#define HEARTBEAT_INTERVAL_MS 30000UL
+#endif
+
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 HX711 scale;
 OneWire oneWire(PIN_DS18B20);
@@ -73,6 +78,12 @@ float lastTempC = NAN;
 int lastTdsPpm = 0;
 float lastTurbidityNtu = 0.0f;
 float lastDistanceCm = 0.0f;
+float stableWeightG = 0.0f;
+float baselineWeightG = 0.0f;
+unsigned long lastWeightChangeMs = 0;
+bool baselineReady = false;
+unsigned long drinkSeq = 0;
+uint32_t bootNonce = 0;
 
 const char *deviceId() {
 #if USE_WIFI_MQTT
@@ -275,6 +286,43 @@ void sendTelemetry() {
   emit("telemetry", buf);
 }
 
+void sendDrink(const char *kind, int amountMl, int awayMinutes) {
+  char buf[256];
+  snprintf(
+      buf,
+      sizeof(buf),
+      "{\"type\":\"drink\",\"event_id\":\"wokwi-%08lx-%lu-%lu\",\"kind\":\"%s\","
+      "\"amount_ml\":%d,\"away_minutes\":%d}",
+      (unsigned long)bootNonce, millis(), drinkSeq++, kind, amountMl, awayMinutes);
+  emit("drink", buf);
+}
+
+// Simplified local drink detection for the Wokwi demo: a stable weight drop of
+// at least 15 g counts as a drink, a stable rise counts as a refill.
+void detectDrinkFromWeight() {
+  if (fabsf(lastWeightG - stableWeightG) > 3.0f) {
+    stableWeightG = lastWeightG;
+    lastWeightChangeMs = millis();
+    return;
+  }
+  if (millis() - lastWeightChangeMs < 1000UL) {
+    return;
+  }
+  if (!baselineReady) {
+    baselineWeightG = lastWeightG;
+    baselineReady = true;
+    return;
+  }
+  float delta = lastWeightG - baselineWeightG;
+  if (delta <= -15.0f) {
+    sendDrink("drank", (int)lroundf(-delta), 0);
+    baselineWeightG = lastWeightG;
+  } else if (delta >= 20.0f) {
+    sendDrink("refill", (int)lroundf(delta), 0);
+    baselineWeightG = lastWeightG;
+  }
+}
+
 void readAll() {
   if (scale.is_ready()) {
     float value = scale.get_units(3);
@@ -304,6 +352,7 @@ void handleButton() {
 }
 
 void setup() {
+  bootNonce = esp_random();
   Serial.begin(115200);
   Serial0.begin(115200);
   delay(200);
@@ -336,6 +385,7 @@ void loop() {
 #endif
   handleButton();
   readAll();
+  detectDrinkFromWeight();
   updateDisplay();
 
   unsigned long now = millis();
@@ -343,7 +393,7 @@ void loop() {
     sendTelemetry();
     lastTelemetryMs = now;
   }
-  if (now - lastHeartbeatMs >= 30000UL) {
+  if (now - lastHeartbeatMs >= HEARTBEAT_INTERVAL_MS) {
     sendHeartbeat();
     lastHeartbeatMs = now;
   }

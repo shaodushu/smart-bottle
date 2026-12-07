@@ -666,6 +666,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="连接后是否合成 hello（posture 模式默认关闭）",
     )
     bridge.add_argument("--heartbeat-interval", type=float, default=30.0)
+    bridge.add_argument(
+        "--demo-posture-interval",
+        type=float,
+        default=0.0,
+        help="周期性合成 posture 记录（Wokwi 无摄像头时用于演示）",
+    )
     bridge.add_argument("--mqtt-host", default=os.getenv("MQTT_HOST", "127.0.0.1"))
     bridge.add_argument("--mqtt-port", type=int, default=int(os.getenv("MQTT_PORT", "1883")))
     bridge.add_argument("--mqtt-username", default=os.getenv("MQTT_DEVICE_USER", "device"))

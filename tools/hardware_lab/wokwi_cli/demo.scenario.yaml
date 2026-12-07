@@ -1,0 +1,92 @@
+name: smart bottle wokwi drink demo
+version: 1
+steps:
+  - wait-serial: "# heartbeat"
+  - set-control:
+      part-id: pot_tds
+      control: position
+      value: 0.05
+  - set-control:
+      part-id: pot_turb
+      control: position
+      value: 0.05
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.420
+  - delay: 6s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.300
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.420
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.300
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.420
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.300
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.420
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.300
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.420
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.300
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.420
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.300
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.420
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.300
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.420
+  - delay: 7s
+  - set-control:
+      part-id: hx
+      control: load
+      value: 0.300
+  - delay: 3600s

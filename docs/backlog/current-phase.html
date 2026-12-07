@@ -1,0 +1,889 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>智能饮水瓶 Backlog</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+  /* Palette: cool paper + ink, water-blue accent. Type: Space Grotesk display, Noto Sans SC body, IBM Plex Mono IDs. Layout: single document column, stat strip, milestone rail, grouped backlog tables. */
+  :root {
+    --bg: #f5f8fb;
+    --surface: #ffffff;
+    --surface-2: #edf3f8;
+    --ink: #0f2030;
+    --muted: #5b6b7c;
+    --line: #d8e2ec;
+    --accent: #0b67b2;
+    --accent-soft: #e5f0fa;
+    --p0: #0b67b2;
+    --p1: #a56300;
+    --p2: #5c6d80;
+    --good: #1f7a4f;
+    --warn: #a56300;
+    --bad: #a33a3a;
+    --shadow: 0 1px 2px rgba(15, 32, 48, 0.05), 0 10px 28px rgba(15, 32, 48, 0.05);
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --display: "Space Grotesk", "Noto Sans SC", "PingFang SC", sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b1219;
+      --surface: #121c26;
+      --surface-2: #172431;
+      --ink: #e7eef6;
+      --muted: #9baabc;
+      --line: #263647;
+      --accent: #66b3ff;
+      --accent-soft: #14283d;
+      --p0: #66b3ff;
+      --p1: #e0a64a;
+      --p2: #a9b8c9;
+      --good: #63c79a;
+      --warn: #e0a64a;
+      --bad: #e08a8a;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 30px rgba(0, 0, 0, 0.18);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0b1219;
+    --surface: #121c26;
+    --surface-2: #172431;
+    --ink: #e7eef6;
+    --muted: #9baabc;
+    --line: #263647;
+    --accent: #66b3ff;
+    --accent-soft: #14283d;
+    --p0: #66b3ff;
+    --p1: #e0a64a;
+    --p2: #a9b8c9;
+    --good: #63c79a;
+    --warn: #e0a64a;
+    --bad: #e08a8a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 30px rgba(0, 0, 0, 0.18);
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1100px 460px at 12% -12%, var(--accent-soft), transparent 62%),
+      var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.72;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding-left: max(20px, env(safe-area-inset-left, 0px));
+    padding-right: max(20px, env(safe-area-inset-right, 0px));
+    padding-block: 40px 64px;
+  }
+  a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  h1, h2, h3 {
+    font-family: var(--display);
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+    margin: 0;
+  }
+  p { margin: 0; }
+
+  .masthead {
+    padding-bottom: 26px;
+    border-bottom: 1px solid var(--line);
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .eyebrow::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+  .masthead h1 {
+    font-size: clamp(34px, 5vw, 56px);
+    line-height: 1.05;
+    margin: 12px 0 12px;
+  }
+  .lead {
+    max-width: 72ch;
+    color: var(--muted);
+    font-size: 16px;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .meta span {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 6px;
+    padding: 3px 9px;
+    white-space: nowrap;
+  }
+  .jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .jump a {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 5px 10px;
+  }
+  .jump a:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    text-decoration: none;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+    margin: 28px 0 34px;
+  }
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px 18px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+  .stat .num {
+    font-family: var(--display);
+    font-size: 34px;
+    line-height: 1;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat.p0 .num { color: var(--p0); }
+  .stat.p1 .num { color: var(--p1); }
+  .stat.p2 .num { color: var(--p2); }
+  .stat.out .num { color: var(--muted); }
+  .stat .label {
+    margin-top: 7px;
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .stat .hint {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  section { margin-top: 42px; }
+  .section-head {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+  .kicker {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .section-head h2 {
+    font-size: clamp(24px, 3vw, 30px);
+    line-height: 1.2;
+  }
+  .section-head p {
+    color: var(--muted);
+    max-width: 74ch;
+  }
+
+  .scope {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 14px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+  .card h2 {
+    font-size: 20px;
+    margin-bottom: 10px;
+  }
+  .card h2 .tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-left: 8px;
+    font-weight: 400;
+  }
+  .card ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 8px;
+  }
+  .card li {
+    position: relative;
+    padding-left: 20px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .card li::before {
+    position: absolute;
+    left: 0;
+    top: 0;
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  .scope-in li::before { content: "✓"; color: var(--good); }
+  .scope-out {
+    background: var(--surface-2);
+    box-shadow: none;
+  }
+  .scope-out li::before { content: "×"; color: var(--bad); }
+  .scope-out li strong { color: var(--ink); font-weight: 500; }
+  .scope-note {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--line);
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .baseline {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 10px 18px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+  }
+  .baseline div {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 7px;
+    color: var(--muted);
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+  .baseline div::before {
+    content: "✓";
+    color: var(--good);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .baseline strong { color: var(--ink); font-weight: 500; }
+
+  .milestones {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+    gap: 14px;
+  }
+  .milestone {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--line);
+    border-radius: 10px;
+    padding: 18px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+  .milestone.m1 { border-top-color: var(--p0); }
+  .milestone.m2 { border-top-color: var(--p1); }
+  .milestone.m3 { border-top-color: var(--p2); }
+  .milestone .m-tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .milestone h3 {
+    font-size: 20px;
+    margin: 4px 0 8px;
+  }
+  .milestone p {
+    color: var(--muted);
+    font-size: 13.5px;
+  }
+  .milestone .exit {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--line);
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .milestone .exit strong { color: var(--ink); font-weight: 500; }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+  .table-hint {
+    display: none;
+    margin: 7px 2px 0;
+    color: var(--muted);
+    font-size: 11.5px;
+    text-align: right;
+  }
+  table {
+    width: 100%;
+    min-width: 900px;
+    border-collapse: collapse;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  thead th {
+    position: sticky;
+    top: 0;
+    background: var(--surface-2);
+    color: var(--muted);
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 500;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  tbody td {
+    padding: 13px 14px;
+    border-top: 1px solid var(--line);
+    vertical-align: top;
+  }
+  tbody tr:first-child td { border-top: 0; }
+  tbody tr:hover td { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+  .id {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  .feature strong {
+    display: block;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 13.5px;
+  }
+  .feature span {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .accept { color: var(--muted); font-size: 12.5px; }
+  .owner {
+    color: var(--muted);
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .status {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .status.dev { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); background: var(--accent-soft); }
+  .status.int { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); background: color-mix(in srgb, var(--warn) 9%, var(--surface)); }
+  .status.qa { color: var(--good); border-color: color-mix(in srgb, var(--good) 35%, var(--line)); background: color-mix(in srgb, var(--good) 8%, var(--surface)); }
+  .status.wait { color: var(--p2); }
+
+  .priority-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .p-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    border-radius: 5px;
+    padding: 2px 7px;
+    color: #fff;
+    background: var(--p2);
+  }
+  .p-badge.p0 { background: var(--p0); }
+  .p-badge.p1 { background: var(--p1); }
+  .p-badge.p2 { background: var(--p2); }
+  .priority-head h2 { font-size: 24px; }
+  .priority-head p {
+    flex-basis: 100%;
+    color: var(--muted);
+    font-size: 13.5px;
+  }
+
+  .callout {
+    background: var(--accent-soft);
+    border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+    border-left: 3px solid var(--accent);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .callout h2 { font-size: 20px; margin-bottom: 6px; }
+  .callout p { color: var(--muted); font-size: 13.5px; }
+  .callout ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; }
+  .callout li { margin-top: 6px; }
+  .callout strong { color: var(--ink); font-weight: 500; }
+
+  footer {
+    margin-top: 48px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12.5px;
+    display: grid;
+    gap: 5px;
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 0.92em;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0 4px;
+  }
+
+  @media (max-width: 720px) {
+    .wrap { padding-block: 28px 48px; }
+    .masthead h1 { margin-top: 10px; }
+    .lead { font-size: 15px; }
+    section { margin-top: 34px; }
+    .stat .num { font-size: 30px; }
+    .priority-head h2 { font-size: 22px; }
+    .table-hint { display: block; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="masthead">
+    <div class="eyebrow">智能饮水瓶 · 当前期</div>
+    <h1>功能 Backlog</h1>
+    <p class="lead">给固件、算法、后端、App、管理端和产品对齐的剩余功能清单。每项写明交付与验收口径，本期按 M1 → M2 → M3 推进；已完成基线不作为交付项重复排期。</p>
+    <div class="meta">
+      <span>版本 v1.0</span>
+      <span>2026-12-07</span>
+      <span>范围：真机闭环 + 核心体验</span>
+      <span>共 19 项待办</span>
+    </div>
+    <nav class="jump" aria-label="页面导航">
+      <a href="#scope">范围</a>
+      <a href="#baseline">已完成基线</a>
+      <a href="#milestones">里程碑</a>
+      <a href="#p0">P0</a>
+      <a href="#p1">P1</a>
+      <a href="#p2">P2</a>
+      <a href="#out">不做</a>
+      <a href="#pending">待确认</a>
+    </nav>
+  </header>
+
+  <div class="stats" aria-label="待办统计">
+    <div class="stat p0">
+      <div class="num">7</div>
+      <div class="label">P0 · 真机闭环</div>
+      <div class="hint">不完成就无法做真机验收</div>
+    </div>
+    <div class="stat p1">
+      <div class="num">8</div>
+      <div class="label">P1 · 核心体验</div>
+      <div class="hint">坐姿、语音、离线、校准</div>
+    </div>
+    <div class="stat p2">
+      <div class="num">4</div>
+      <div class="label">P2 · 完善</div>
+      <div class="hint">OTA、安全、看板、验收材料</div>
+    </div>
+    <div class="stat out">
+      <div class="num">9</div>
+      <div class="label">类明确不做</div>
+      <div class="hint">不进入当前期排期</div>
+    </div>
+  </div>
+
+  <section id="scope" aria-labelledby="scope-title">
+    <div class="section-head">
+      <div class="kicker">Scope</div>
+      <h2 id="scope-title">当前期范围</h2>
+      <p>P0 与 P1 是本期的核心交付；P2 放在阶段后段，按剩余时间推进。</p>
+    </div>
+    <div class="scope">
+      <div class="card scope-in">
+        <h2>本期做 <span class="tag">IN</span></h2>
+        <ul>
+          <li>真机固件闭环：配网、传感器、喝水判定、设备事件与命令、提醒播放。</li>
+          <li>核心体验：坐姿拍照与云端判定、语音四来源、App 离线历史、归零/校准。</li>
+          <li>完善项：真实 OTA、安全加固、管理端业务看板、验收材料。</li>
+          <li>保持现有 Demo 口径：App 薄客户端，喝水判定在设备、坐姿判定在云端，业务数据过服务器。</li>
+        </ul>
+        <p class="scope-note">虚拟硬件链路已经可用于联调后端与 App；真机传感器精度和真实网络行为仍需 P0 验证。</p>
+      </div>
+      <div class="card scope-out" id="out">
+        <h2>本期不做 <span class="tag">OUT</span></h2>
+        <ul>
+          <li><strong>Android 真机验证</strong></li>
+          <li><strong>正式签名与上架</strong>（Android/iOS 商店发布）</li>
+          <li><strong>账号 / 登录 / 多人 / 家庭</strong></li>
+          <li><strong>多设备管理</strong></li>
+          <li><strong>消息推送</strong></li>
+          <li><strong>摄像头实时预览</strong></li>
+          <li><strong>语音唤醒</strong></li>
+          <li><strong>数据库与运维</strong>（Postgres、迁移、备份、监控、告警）</li>
+          <li><strong>CI/CD</strong></li>
+        </ul>
+        <p class="scope-note">不做项不进入排期；如要做需单独立项并重新评估依赖。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="baseline" aria-labelledby="baseline-title">
+    <div class="section-head">
+      <div class="kicker">Baseline</div>
+      <h2 id="baseline-title">已完成的联调基线</h2>
+      <p>以下能力已可用于演示和后续开发，不在 Backlog 中重复计数。</p>
+    </div>
+    <div class="baseline">
+      <div><span><strong>虚拟硬件：</strong>双模型 MQTT 在线/心跳/模拟 OTA，喝水/坐姿/水质/提醒事件。</span></div>
+      <div><span><strong>后端：</strong>app API、业务表、提醒调度、命令代理、app state 发布。</span></div>
+      <div><span><strong>管理端：</strong>设备/固件/OTA/事件/审计，设备详情今日业务数据。</span></div>
+      <div><span><strong>App：</strong>真实模式 REST + MQTT、设备选择绑定、喝水/水质/坐姿/提醒页、设置/语音元数据。</span></div>
+      <div><span><strong>部署：</strong>本机 lab 与腾讯云 8080；本机/云端 App 数据 E2E 均通过。</span></div>
+      <div><span><strong>文档：</strong>MQTT 契约、App API、管理端 API、安全边界、验收清单。</span></div>
+    </div>
+  </section>
+
+  <section id="milestones" aria-labelledby="milestones-title">
+    <div class="section-head">
+      <div class="kicker">Sequence</div>
+      <h2 id="milestones-title">三个里程碑</h2>
+      <p>先让真机产生可信数据，再补产品体验，最后做完善与验收。</p>
+    </div>
+    <div class="milestones">
+      <div class="milestone m1">
+        <div class="m-tag">M1 · P0</div>
+        <h3>真机基础闭环</h3>
+        <p>手机配网成功；真机心跳带齐四路数据；喝水、测水质、提醒、设置能从真机到 App。</p>
+        <div class="exit"><strong>退出条件：</strong>真机 10 次喝水 ≥9 次判对，四路数据有实测记录。</div>
+      </div>
+      <div class="milestone m2">
+        <div class="m-tag">M2 · P1</div>
+        <h3>核心体验</h3>
+        <p>坐姿拍照上传与云端判定；语音四来源真实链路；断网可看历史；归零/校准真实可用。</p>
+        <div class="exit"><strong>退出条件：</strong>6 轮坐姿抽查可区分有人/无人/坐直/含胸；四类语音各跑通一次。</div>
+      </div>
+      <div class="milestone m3">
+        <div class="m-tag">M3 · P2</div>
+        <h3>完善与验收</h3>
+        <p>真实 OTA 可回滚；安全加固；管理端业务看板；四项验收材料齐备。</p>
+        <div class="exit"><strong>退出条件：</strong>真机 OTA 成功/失败/断电场景可复现，验收记录与演示材料归档。</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="p0" aria-labelledby="p0-title">
+    <div class="priority-head">
+      <span class="p-badge p0">P0</span>
+      <h2 id="p0-title">真机与固件</h2>
+      <p>阻塞真机验收的前置项；未完成前，后端和 App 只能继续用虚拟硬件联调。</p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">ID</th>
+            <th scope="col">功能</th>
+            <th scope="col">交付 / 验收口径</th>
+            <th scope="col">依赖</th>
+            <th scope="col">建议主责</th>
+            <th scope="col">状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="id">FW-01</td>
+            <td class="feature"><strong>SoftAP 配网 + NVS</strong><span>设备开热点，App 直送 Wi-Fi 凭证</span></td>
+            <td class="accept">手机连设备热点 → App 提交 SSID/密码 → 设备写 NVS → 重启仍连；换网不重烧；失败保留表单可重试。</td>
+            <td class="owner">App 配网页、固件 Wi-Fi</td>
+            <td class="owner">固件 / App</td>
+            <td><span class="status dev">待开发</span></td>
+          </tr>
+          <tr>
+            <td class="id">FW-02</td>
+            <td class="feature"><strong>传感器采样与标定</strong><span>TDS、浊度、称重、温度、超声</span></td>
+            <td class="accept">四路数据进 heartbeat；与标准液、砝码、温度计对比误差在可接受范围；校准流程可复现并留记录。</td>
+            <td class="owner">硬件装配、标定液/砝码</td>
+            <td class="owner">硬件 / 固件</td>
+            <td><span class="status dev">待开发</span></td>
+          </tr>
+          <tr>
+            <td class="id">FW-03</td>
+            <td class="feature"><strong>喝水判定规则</strong><span>设备本地判定，断网可记</span></td>
+            <td class="accept">10 次喝水 ≥9 次判对，含“端起没喝”不计次；按 15g 触发、稳 1s、20min 窗、±5g、放回稳 3s、5s 合并、重启读回。</td>
+            <td class="owner">FW-02、称重结构</td>
+            <td class="owner">固件 / 产品</td>
+            <td><span class="status dev">待开发</span></td>
+          </tr>
+          <tr>
+            <td class="id">FW-04</td>
+            <td class="feature"><strong>设备业务事件与命令</strong><span>drink / water / command / result / reminder</span></td>
+            <td class="accept">真机按契约发事件与命令结果；App/管理端 2 秒内可见；断网事件补传不覆盖。</td>
+            <td class="owner">FW-02/03、MQTT 契约</td>
+            <td class="owner">固件 / 后端</td>
+            <td><span class="status int">待联调</span></td>
+          </tr>
+          <tr>
+            <td class="id">FW-05</td>
+            <td class="feature"><strong>设置与语音选择应用</strong><span>静音、音量、时段、当前语音</span></td>
+            <td class="accept">App 修改后设备实际生效；设置 retained 重连补发；语音 ID 与设备播放一致。</td>
+            <td class="owner">FW-04、settings topic</td>
+            <td class="owner">固件 / App</td>
+            <td><span class="status int">待联调</span></td>
+          </tr>
+          <tr>
+            <td class="id">FW-06</td>
+            <td class="feature"><strong>提醒播放与兜底音</strong><span>服务端指令 → 设备出声</span></td>
+            <td class="accept">收到 reminder/command 播放当前语音或内置兜底音；静音时连兜底音也不播；App 提醒计数增长。</td>
+            <td class="owner">FW-05、音频硬件</td>
+            <td class="owner">固件 / 硬件</td>
+            <td><span class="status dev">待开发</span></td>
+          </tr>
+          <tr>
+            <td class="id">QA-01</td>
+            <td class="feature"><strong>真机基础验收</strong><span>四路读数 + 10 次喝水 + 断网记录</span></td>
+            <td class="accept">形成验收记录：四路实测数据、10 次喝水结果、拔网记录与恢复表现。</td>
+            <td class="owner">FW-01 至 FW-06</td>
+            <td class="owner">产品 / 硬件</td>
+            <td><span class="status qa">待验收</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="table-hint">左右滑动表格查看完整验收口径 →</p>
+  </section>
+
+  <section id="p1" aria-labelledby="p1-title">
+    <div class="priority-head">
+      <span class="p-badge p1">P1</span>
+      <h2 id="p1-title">核心体验</h2>
+      <p>决定产品是否“像样”的一组能力；可以在 P0 进行中并行开发，但依赖真机项需在 M1 后联调。</p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">ID</th>
+            <th scope="col">功能</th>
+            <th scope="col">交付 / 验收口径</th>
+            <th scope="col">依赖</th>
+            <th scope="col">建议主责</th>
+            <th scope="col">状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="id">POS-01</td>
+            <td class="feature"><strong>坐姿拍照上传</strong><span>抽查命令触发 5 帧一组</span></td>
+            <td class="accept">命令触发拍照并按组上传；无人返回 none；只传判定所需数据，不传原图/关键点。</td>
+            <td class="owner">摄像头、FW-04</td>
+            <td class="owner">固件 / 算法</td>
+            <td><span class="status dev">待开发</span></td>
+          </tr>
+          <tr>
+            <td class="id">POS-02</td>
+            <td class="feature"><strong>云端坐姿推理服务</strong><span>5 张多数票与可信度</span></td>
+            <td class="accept">返回 upright / slouch / none、score、confidence；App 与设备收到同一结论；10 人准确率 ≥85%、误报 ≤1 次/小时。</td>
+            <td class="owner">POS-01、后端</td>
+            <td class="owner">算法 / 后端</td>
+            <td><span class="status dev">待开发</span></td>
+          </tr>
+          <tr>
+            <td class="id">POS-03</td>
+            <td class="feature"><strong>产品机位复测</strong><span>立板摄像头 200mm / 40–60cm / 0–10°</span></td>
+            <td class="accept">按产品机位复测准确率与误报，记录样本、光照、距离；不达阈值就调整算法或机位。</td>
+            <td class="owner">立板样机</td>
+            <td class="owner">算法 / 产品</td>
+            <td><span class="status wait">待复测</span></td>
+          </tr>
+          <tr>
+            <td class="id">VOI-01</td>
+            <td class="feature"><strong>语音四来源真实链路</strong><span>内置、文字、录音、上传</span></td>
+            <td class="accept">四类各跑通一次，全程 ≤2 分钟；试听前置；审核失败保留输入；统一音频规格与时长上限。</td>
+            <td class="owner">App、后端、审核标准</td>
+            <td class="owner">App / 后端</td>
+            <td><span class="status dev">待开发</span></td>
+          </tr>
+          <tr>
+            <td class="id">VOI-02</td>
+            <td class="feature"><strong>语音下发与设备播放</strong><span>选中语音一次下发长期可用</span></td>
+            <td class="accept">选中语音经 settings 下发，设备播放；断线重连补发；不下发原文件，设备只认统一规格。</td>
+            <td class="owner">VOI-01、FW-05/06</td>
+            <td class="owner">固件 / 后端</td>
+            <td><span class="status int">待联调</span></td>
+          </tr>
+          <tr>
+            <td class="id">APP-01</td>
+            <td class="feature"><strong>App 离线历史</strong><span>断网可见最近 7 天</span></td>
+            <td class="accept">断网可看最近 7 天喝水/水质/坐姿；重启后仍在；联网后补齐并处理冲突。</td>
+            <td class="owner">App 本地缓存</td>
+            <td class="owner">App</td>
+            <td><span class="status dev">待开发</span></td>
+          </tr>
+          <tr>
+            <td class="id">FW-07</td>
+            <td class="feature"><strong>空杯归零 / 砝码校准</strong><span>设备页操作真实写设备</span></td>
+            <td class="accept">空杯归零、砝码校准结果重启保留；异常/超范围有提示；与后台重量读数一致。</td>
+            <td class="owner">FW-02、砝码</td>
+            <td class="owner">固件 / 硬件</td>
+            <td><span class="status dev">待开发</span></td>
+          </tr>
+          <tr>
+            <td class="id">FW-08</td>
+            <td class="feature"><strong>断网本地提醒兜底</strong><span>设备不依赖云端也能出声</span></td>
+            <td class="accept">拔网后设备仍按本地节拍用兜底音提醒；联网后补传提醒事件，App 计数一致。</td>
+            <td class="owner">FW-06</td>
+            <td class="owner">固件</td>
+            <td><span class="status dev">待开发</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="table-hint">左右滑动表格查看完整验收口径 →</p>
+  </section>
+
+  <section id="p2" aria-labelledby="p2-title">
+    <div class="priority-head">
+      <span class="p-badge p2">P2</span>
+      <h2 id="p2-title">完善与验收</h2>
+      <p>阶段后段推进；不影响核心演示，但影响能否交付和长期维护。</p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">ID</th>
+            <th scope="col">功能</th>
+            <th scope="col">交付 / 验收口径</th>
+            <th scope="col">依赖</th>
+            <th scope="col">建议主责</th>
+            <th scope="col">状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="id">FW-09</td>
+            <td class="feature"><strong>真实 OTA</strong><span>下载、校验、写入、回滚</span></td>
+            <td class="accept">1.0 → 1.1 真机升级成功；坏包/断电不砖；失败可回滚；管理端看到进度与结果。</td>
+            <td class="owner">FW-04、分区表</td>
+            <td class="owner">固件 / 后端</td>
+            <td><span class="status dev">待开发</span></td>
+          </tr>
+          <tr>
+            <td class="id">SEC-01</td>
+            <td class="feature"><strong>安全加固</strong><span>HTTPS/wss、每设备凭证、固件签名</span></td>
+            <td class="accept">共享 token/账号下线；每设备 MQTT 凭证或 mTLS；固件签名/安全启动；全链路 TLS。</td>
+            <td class="owner">产品化排期</td>
+            <td class="owner">后端 / 固件</td>
+            <td><span class="status wait">待排期</span></td>
+          </tr>
+          <tr>
+            <td class="id">ADM-01</td>
+            <td class="feature"><strong>管理端业务看板 / 独立事件页</strong><span>把今日业务数据从设备详情抬到全局</span></td>
+            <td class="accept">独立业务事件页与今日看板；筛选/分页可用；与 App 数据一致；无 console 错误。</td>
+            <td class="owner">后端业务表</td>
+            <td class="owner">管理端 / 后端</td>
+            <td><span class="status dev">待开发</span></td>
+          </tr>
+          <tr>
+            <td class="id">QA-02</td>
+            <td class="feature"><strong>完整验收材料</strong><span>四项验收 + 演示视频/操作手册</span></td>
+            <td class="accept">喝水、坐姿、换声音、断网四项有记录；演示视频与操作手册归档。</td>
+            <td class="owner">M1 / M2</td>
+            <td class="owner">产品 / 全员</td>
+            <td><span class="status qa">待验收</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="table-hint">左右滑动表格查看完整验收口径 →</p>
+  </section>
+
+  <section id="pending" aria-labelledby="pending-title">
+    <div class="callout">
+      <h2 id="pending-title">待产品确认（不自动纳入本期）</h2>
+      <p>下面两项会影响排期，但不在 P0–P2 计数内；需要产品先拍板。</p>
+      <ul>
+        <li><strong>双板组合：</strong>基座 + 底座是否在 App 合并为一个逻辑设备。当前按单设备绑定，水/重量可由同一台 dock 提供；这与“多设备管理”不做项不是同一件事，需产品确认后再单列。</li>
+        <li><strong>语音内容审核：</strong>VOI-01 依赖审核责任人与标准（PRD 待定）。录音/上传/试听可以先开发，但上线前必须定审核口径。</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>
+    <div>口径：喝水判定在设备，坐姿判定在云端，App 只展示；业务数据过服务器，App 不订阅设备 topic。</div>
+    <div>本清单只列剩余功能；已完成基线不作为交付项。不做项不进入排期。</div>
+    <div>智能饮水瓶 Backlog · v1.0 · 2026-12-07 · 源文件 <code>docs/backlog/current-phase.html</code></div>
+  </footer>
+</div>
+
+</body>
+</html>

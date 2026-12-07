@@ -247,6 +247,9 @@ flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROU
 ./tools/hardware_lab/scripts/lab.sh sim dock --demo-events
 ./tools/hardware_lab/scripts/lab.sh sim base
 
+# Wokwi 固件仿真替代 sb-sim 假设备（需要 WOKWI_CLI_TOKEN + wokwi-cli + PlatformIO）
+./tools/hardware_lab/wokwi_cli/run_demo.sh start
+
 # App 数据链路 E2E：设备上线 → 设置 → 测水质/坐姿 → 喝水/坐姿 → 提醒 → 管理端业务数据
 cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --timeout 90
 ```

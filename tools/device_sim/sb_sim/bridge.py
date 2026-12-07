@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import signal
 import threading
 import time
@@ -67,6 +68,8 @@ class Bridge:
         self.last_telemetry = Telemetry()
         self.last_posture: dict | None = None
         self.last_posture_at = 0.0
+        self._last_line = ""
+        self._last_line_at = 0.0
         self.settings: dict = {
             "demo_mode": False,
             "muted": False,
@@ -340,6 +343,18 @@ class Bridge:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     def handle_line(self, line: str) -> None:
+        # Wokwi/ESP32 sketches often write the same SBJSON line to both
+        # Serial and Serial0; drop the immediate duplicate.
+        stripped = line.strip()
+        now = time.monotonic()
+        if (
+            stripped
+            and stripped == self._last_line
+            and now - self._last_line_at < 0.5
+        ):
+            return
+        self._last_line = stripped
+        self._last_line_at = now
         if self.args.format == "posture-events":
             message = normalize_posture_event(
                 line, device_id=self.device_id, profile=self.profile
@@ -392,6 +407,28 @@ class Bridge:
                 self.last_heartbeat_at = time.monotonic()
             self.stop_event.wait(1.0)
 
+    def _posture_loop(self) -> None:
+        interval = self.args.demo_posture_interval
+        if interval <= 0:
+            return
+        while not self.stop_event.is_set():
+            upright = random.random() < 0.65
+            payload = {
+                "v": 1,
+                "device_id": self.device_id,
+                "record_id": str(uuid.uuid4()),
+                "kind": "upright" if upright else "slouch",
+                "score": random.randint(80, 96)
+                if upright
+                else random.randint(45, 65),
+                "confidence": round(random.uniform(0.85, 0.98), 2),
+                "ts": iso_now(),
+            }
+            self.publish("posture", payload)
+            self.last_posture = payload
+            self.last_posture_at = time.monotonic()
+            self.stop_event.wait(max(2.0, interval))
+
     def run(self) -> int:
         if not self.args.dry_run and self.client is not None:
             self.client.connect(
@@ -405,6 +442,10 @@ class Bridge:
                 time.sleep(0.1)
             if not self.connected:
                 raise SystemExit("MQTT 连接超时")
+            if self.args.demo_posture_interval > 0:
+                threading.Thread(
+                    target=self._posture_loop, daemon=True
+                ).start()
 
         print(
             f"[bridge] device={self.device_id} model={self.profile.model} "

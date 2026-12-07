@@ -16,6 +16,9 @@ STANDARD_TYPES = {
     "ota/check",
     "ota/progress",
     "ota/result",
+    "drink",
+    "water",
+    "reminder",
 }
 
 LAB_TYPES = {

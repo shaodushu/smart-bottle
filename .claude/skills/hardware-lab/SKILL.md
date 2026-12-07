@@ -83,9 +83,10 @@ cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:808
 - `deploy/.env`、`deploy/mosquitto/passwd`、`firmware/**/secrets.h` 都是本地 secret，不要提交/打印。
 - 端口冲突：8080/1883/3000 只绑 loopback；先 `lsof -nP -iTCP:<port>`。
 - Wokwi 免费版不能连本机 MQTT；用串口桥，不要用公网 broker。
+- Wokwi CLI 固件仿真（替代 `sb-sim run` 假设备）见技能 `wokwi-cli-demo` 和 `tools/hardware_lab/wokwi_cli/`；免费 CI 单次 5 分钟。
 
 ## 边界
 
-- 已验证：双型号云端模拟、Wokwi S3/C3 在线编译/运行、串口桥、OTA 拒绝、双模型 OTA E2E、管理端水质展示/趋势、App REST+app MQTT 联调（本机与云端）、提醒调度/命令回执、后端 26 tests、admin build。
-- 未验证：真板面包板、OV2640/BLE/无线充/音频、真实 OTA flash、Wokwi 电位器程序化调值。
+- 已验证：双型号云端模拟、Wokwi S3/C3 在线编译/运行、串口桥、OTA 拒绝、双模型 OTA E2E、管理端水质展示/趋势、App REST+app MQTT 联调（本机与云端）、提醒调度/命令回执、Wokwi CLI 固件经 bridge 接入 App、HX711 重量触发喝水事件、电位器 `position` 程序化调值、后端 26 tests、admin build。
+- 未验证：真板面包板、OV2640/BLE/无线充/音频、真实 OTA flash。
 - 详细材料：`docs/hardware-simulation/`；Obsidian 归档：`docs/obsidian/硬件模拟环境.md`。

@@ -83,6 +83,8 @@ uv run python -m unittest discover -s tests -v
 ```
 
 - [x] ✅ 9 passed：双模型 profile、SBJSON 解析、telemetry 包装、posture_lab 事件转正式 posture 记录。
+- [x] ✅ Wokwi CLI 固件仿真经 bridge 接入：`wokwi-dock-01` 在线、HX711 重量变化触发喝水、电位器 `position` 0.05 得到约 72 ppm/0 NTU。
+- [ ] ❌ Wokwi 免费 CI 月度配额已用尽；长时间演示需升级计划或使用网页版/录制串口回放。
 
 ## 2. Wokwi 人工验收（P1）
 

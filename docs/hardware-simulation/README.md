@@ -52,6 +52,19 @@ OTA 回归：
 ./tools/hardware_lab/scripts/lab.sh e2e --device-id e2e-base-01 --model bottle-base-c3 --full
 ```
 
+## Wokwi CLI 固件仿真（可选主演示）
+
+需要数据来自 Wokwi 固件而不是 `sb-sim run` 时，使用：
+
+```bash
+./tools/hardware_lab/wokwi_cli/run_demo.sh start
+```
+
+- 固件经 PlatformIO 编译，Wokwi CLI 跑仿真，串口 stdout 管道进 `sb-sim bridge`，设备以 `wokwi-dock-01` 出现在后端/App。
+- 设备/水质/重量/喝水来自固件；坐姿/提醒回执由 bridge 合成。
+- Wokwi 免费 CI 单次 5 分钟且有月度配额；配额用尽后脚本会报错退出。
+- 详见 `tools/hardware_lab/wokwi_cli/README.md` 和技能 `wokwi-cli-demo`。
+
 ## 数据链路（当前实现）
 
 ```mermaid

@@ -1,0 +1,6 @@
+.pio/
+.venv/
+src/
+logs/
+.run/
+wokwi-serial*.log
