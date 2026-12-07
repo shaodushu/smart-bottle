@@ -35,7 +35,8 @@ App 真实模式：`USE_MOCK=false` + `API_TOKEN` + `MQTT_APP_PASSWORD`，REST �
 - S3 项目：<https://wokwi.com/projects/482635302091211777>
 - 本地工程：`tools/hardware_lab/firmware/desk-dock-s3/{diagram.json,sketch.ino,libraries.txt}`
 - 详细：`docs/hardware-simulation/wokwi-web.md`；Wokwi 文档：<https://docs.wokwi.com/>
-- 不使用 Wokwi CLI/CI；网页运行后把 `SBJSON` 串口日志复制/保存为文件，交给 `lab.sh bridge`。
+- Wokwi for VS Code（推荐实时）：打开 `tools/hardware_lab/wokwi_vscode/`，F1 Start Simulator，RFC2217 端口 4000；`lab.sh bridge --source serial:rfc2217://localhost:4000`。模拟器标签页必须可见。
+- 网页可保存 `SBJSON` 日志回放；CLI 仅短时兜底（token/配额，不提交）。
 - Wokwi 网页不能直连本机 MQTT；日志回放是快照/延迟链路。
 - Wokwi 无 ADS1115 官方件：TDS/浊度用 ESP32 ADC+电位器；真板走 ADS1115。
 - C3 Wokwi 项目仅 legacy；真实/虚拟主线统一 S3。

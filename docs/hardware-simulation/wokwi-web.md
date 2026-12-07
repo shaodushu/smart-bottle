@@ -25,6 +25,30 @@ Wokwi 文档：<https://docs.wokwi.com/>
 5. 应看到 `SBJSON:{"type":"hello"...}`、telemetry/heartbeat；
 6. 拖动 DS18B20、两个电位器、HC-SR04；HX711 用 Wokwi Automation 的 `load`（或在代码里先写死重量）。
 
+## VS Code / CLI 实时串口（推荐）
+
+Wokwi 网页只能保存日志回放；需要“真实虚拟设备”效果时，用 **Wokwi for VS Code** 的 RFC2217 实时串口：
+
+1. 安装 Wokwi for VS Code，F1 → `Wokwi: Request a new License`（个人免费；商业按 Wokwi 条款）。
+2. 打开 `tools/hardware_lab/wokwi_vscode/`，首次运行 `./build.sh`。
+3. F1 → `Wokwi: Start Simulator`；**保持模拟器标签页可见**。
+4. 另一个终端：
+   ```bash
+   ./tools/hardware_lab/scripts/lab.sh bridge \
+     --device-id wokwi-dock-01 --model desk-dock-s3 \
+     --source serial:rfc2217://localhost:4000 --hold
+   ```
+5. App 绑定 `wokwi-dock-01`；串口实时，不是日志回放。
+
+CLI 兜底（受 Wokwi CI 5 分钟/月度配额）：
+
+```bash
+export WOKWI_CLI_TOKEN=...   # 只放环境变量，不提交
+./tools/hardware_lab/wokwi_vscode/run_cli.sh
+```
+
+`wokwi_vscode/README.md` 有完整配置和排障。
+
 ## 串口 → MQTT
 
 Wokwi 网页不能访问本机 MQTT。把串口输出复制/保存为文件（如 `/tmp/wokwi-dock.log`），然后回放：
@@ -49,7 +73,7 @@ App 绑定 `wokwi-dock-01`；管理端核对水质/重量。
 ## 限制
 
 - 网页不能直连本机 MQTT；日志回放是快照/延迟链路，不是实时设备。
-- 不做 Wokwi CLI/CI；不保存 token；免费/付费功能以 Wokwi docs 为准。
+- 主路径是 Wokwi 网页/VS Code；CLI 仅短时兜底，token/配额不提交。免费/付费功能以 Wokwi docs 为准。
 - Wokwi 没有 ADS1115 官方 part：TDS/浊度用 ESP32 ADC + 电位器模拟；真板走 ADS1115。
 - Wokwi 不做 OTA、命令/提醒回执；这些用 `sb-sim run` 或真板 bridge 验证。
 - OV2640/摄像头/音频不在 Wokwi 范围；用 `tools/posture_lab` 或真板。

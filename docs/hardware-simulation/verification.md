@@ -98,6 +98,14 @@ uv run python -m unittest discover -s tests -v
 - [ ] ⚠️ Wokwi 网页不能直连本机 MQTT；记录这是串口日志回放，不是实时设备。
 - [ ] ⚠️ 不用 Wokwi CLI/CI（配额/token 不纳入）。
 
+### 2.1.1 VS Code / CLI 实时链路
+
+- [x] ✅ `wokwi_vscode/wokwi.toml` 含 `rfc2217ServerPort = 4000`；`wokwi-cli lint` 仅 2 个 unsupported-part info。
+- [x] ✅ `wokwi_vscode/build.sh` PlatformIO 编译成功。
+- [ ] ⚠️ Wokwi for VS Code：Start Simulator，保持标签页可见；`lab.sh bridge --source serial:rfc2217://localhost:4000` 实时入库。
+- [ ] ⚠️ CLI 兜底：`WOKWI_CLI_TOKEN` + `run_cli.sh`；免费 5 分钟/月度配额，不能长期挂。
+- [x] ✅ `sources.py` 用 pyserial `serial_for_url`，支持 `rfc2217://` 和普通 `/dev`。
+
 ### 2.2 真实 S3 接线/上板
 
 - [x] ✅ 真实两块 S3：[`real-dock-s3-wiring.svg`](real-dock-s3-wiring.svg)、[`real-base-s3-wiring.svg`](real-base-s3-wiring.svg) / HTML 可打开；TBD 项明确。

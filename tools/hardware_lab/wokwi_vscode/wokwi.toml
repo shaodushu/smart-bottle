@@ -1,0 +1,6 @@
+[wokwi]
+version = 1
+firmware = ".pio/build/desk-dock-s3/firmware.bin"
+elf = ".pio/build/desk-dock-s3/firmware.elf"
+# Wokwi for VS Code exposes a live RFC2217 serial port while the simulator tab is visible.
+rfc2217ServerPort = 4000

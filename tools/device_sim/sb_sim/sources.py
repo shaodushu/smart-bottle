@@ -19,6 +19,7 @@ def read_lines(
       stdin
       file:/path/to/serial.log
       serial:/dev/cu.usbmodem1101
+      serial:rfc2217://localhost:4000  (Wokwi for VS Code)
     """
 
     if source == "stdin":
@@ -53,7 +54,7 @@ def read_lines(
             ) from exc
         while True:
             try:
-                with serial.Serial(port, baud, timeout=1) as handle:
+                with serial.serial_for_url(port, baudrate=baud, timeout=1) as handle:
                     while True:
                         raw = handle.readline()
                         if raw:

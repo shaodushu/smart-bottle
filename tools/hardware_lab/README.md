@@ -9,7 +9,7 @@
 | 链路 | 运行位置 | 入口 |
 | --- | --- | --- |
 | 云端 MQTT 假设备 | Mac | `lab.sh sim dock` / `sim base` |
-| 固件/GPIO（Wokwi 网页） | 浏览器 + 串口桥 | `firmware/desk-dock-s3/diagram.json` + `sketch.ino`；指南 [`wokwi-web.md`](../../docs/hardware-simulation/wokwi-web.md) |
+| 固件/GPIO（Wokwi 网页 / VS Code / CLI） | 浏览器或 VS Code + 串口桥 | `firmware/desk-dock-s3/diagram.json` + `sketch.ino`；实时 VS Code 工程 `wokwi_vscode/`；指南 [`wokwi-web.md`](../../docs/hardware-simulation/wokwi-web.md) |
 | 实物面包板 | 真机 | 接线见 [`docs/hardware-simulation/wiring.md`](../../docs/hardware-simulation/wiring.md) |
 | Mac 摄像头姿态 | Mac | `lab.sh posture` / `tools/posture_lab` |
 
@@ -28,10 +28,10 @@ cd /Users/baymax/Code/smart-bottle
 # 3. 看 retained 在线状态
 ./tools/hardware_lab/scripts/lab.sh status
 
-# 4. Wokwi 网页运行后保存串口日志，再回放
+# 4. Wokwi for VS Code：RFC2217 实时串口（或网页日志回放）
 ./tools/hardware_lab/scripts/lab.sh bridge \
   --device-id wokwi-dock-01 --model desk-dock-s3 \
-  --source file:/tmp/wokwi-dock.log --replay-delay-ms 200 --hold
+  --source serial:rfc2217://localhost:4000 --hold
 
 # 5. 或回放通用串口日志
 ./tools/hardware_lab/scripts/lab.sh bridge \
@@ -66,7 +66,7 @@ firmware/bottle-base-s3/ ESP32-S3 + ADS1115（TDS/浊度）+ DS18B20（真实瓶
 firmware/bottle-base-c3/ legacy；真实产品不再使用 C3
 ```
 
-Wokwi 网页使用：打开 [S3 项目](https://wokwi.com/projects/482635302091211777) 或导入 `diagram.json`/`sketch.ino`；运行后把 `SBJSON` 串口日志回放给 `lab.sh bridge`。Wokwi 网页不直连本机 MQTT，详见 [`wokwi-web.md`](../../docs/hardware-simulation/wokwi-web.md)。真板烧录同一份 sketch，按需打开 `USE_ADS1115` / `USE_WIFI_MQTT`，凭据只放本地 `secrets.h`。
+Wokwi 网页/VS Code：打开 [S3 项目](https://wokwi.com/projects/482635302091211777) 或导入 `diagram.json`/`sketch.ino`；网页保存串口日志回放，VS Code 用 `wokwi_vscode/` + RFC2217 实时桥。Wokwi 不能直连本机 MQTT，详见 [`wokwi-web.md`](../../docs/hardware-simulation/wokwi-web.md) 和 `wokwi_vscode/README.md`。真板烧录同一份 sketch，按需打开 `USE_ADS1115` / `USE_WIFI_MQTT`，凭据只放本地 `secrets.h`。
 
 ## 数据
 

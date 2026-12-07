@@ -237,6 +237,7 @@ flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROU
 虚拟硬件使用 Wokwi 网页项目：
 
 - Wokwi 网页项目：[`desk-dock-s3`](https://wokwi.com/projects/482635302091211777)；本地 `diagram.json` + `sketch.ino` 在 `tools/hardware_lab/firmware/desk-dock-s3/`。
+- Wokwi for VS Code / CLI 实时串口：`tools/hardware_lab/wokwi_vscode/`（VS Code RFC2217 `localhost:4000`，或 `run_cli.sh`）。
 - 串口桥：Wokwi 网页串口日志/真板 USB → `sb-sim bridge` → MQTT 设备；Wokwi 网页不直连本机 MQTT。
 - 云端 MQTT 假设备：`tools/device_sim`（`sb-sim run`，`desk-dock-s3` / legacy `bottle-base-c3` profile）。
 - 真实 S3 两块板：`tools/hardware_lab/firmware/desk-dock-s3`、`bottle-base-s3`；C3 仅 legacy。
@@ -252,6 +253,11 @@ flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROU
 ./tools/hardware_lab/scripts/lab.sh bridge \
   --device-id wokwi-dock-01 --model desk-dock-s3 \
   --source file:/tmp/wokwi-dock.log --replay-delay-ms 200 --hold
+
+# Wokwi for VS Code：RFC2217 实时串口（模拟器标签页保持可见）
+./tools/hardware_lab/scripts/lab.sh bridge \
+  --device-id wokwi-dock-01 --model desk-dock-s3 \
+  --source serial:rfc2217://localhost:4000 --hold
 
 # App 数据链路 E2E
 cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --timeout 90
