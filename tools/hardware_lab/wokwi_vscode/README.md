@@ -4,7 +4,7 @@
 
 ## VS Code（推荐）
 
-1. 安装 **Wokwi for VS Code** 扩展；F1 → `Wokwi: Request a new License` 获取个人免费 license（商业用途按 Wokwi 条款）。
+1. 安装 **Wokwi for VS Code** 扩展；F1 → `Wokwi: Request a new License` 获取 30 天个人/开源 license（可续；商业用途需付费）。VS Code 模拟器不受 Wokwi CI 的 50 分钟/月配额限制。
 2. 打开本目录 `tools/hardware_lab/wokwi_vscode/`。
 3. 首次编译：
    ```bash
@@ -23,7 +23,7 @@
 
 ## Wokwi CLI（短时兜底）
 
-CLI 与 VS Code 是两条路径；CLI 仿真在云端，受 50 分钟/滚动 30 天和单次 5 分钟限制。
+CLI 与 VS Code 是两条路径；CLI 仿真在云端，受 50 分钟/滚动 30 天和单次 5 分钟限制。当前账号 51:46/50 分钟已用尽，CLI 会报配额错误；此时只能用 VS Code。
 
 ```bash
 export WOKWI_CLI_TOKEN=...   # 只放环境变量，不写文件/不提交

@@ -29,7 +29,7 @@ Wokwi 文档：<https://docs.wokwi.com/>
 
 Wokwi 网页只能保存日志回放；需要“真实虚拟设备”效果时，用 **Wokwi for VS Code** 的 RFC2217 实时串口：
 
-1. 安装 Wokwi for VS Code，F1 → `Wokwi: Request a new License`（个人免费；商业按 Wokwi 条款）。
+1. 安装 Wokwi for VS Code，F1 → `Wokwi: Request a new License`（个人/开源 30 天，可续；商业按 Wokwi 条款；VS Code 不受 CI 50 分钟配额限制）。
 2. 打开 `tools/hardware_lab/wokwi_vscode/`，首次运行 `./build.sh`。
 3. F1 → `Wokwi: Start Simulator`；**保持模拟器标签页可见**。
 4. 另一个终端：
