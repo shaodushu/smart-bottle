@@ -16,6 +16,7 @@ from app.db.models import (
     DrinkEvent,
     PostureRecord,
     ReminderEvent,
+    UserDevice,
     VoiceClip,
     VoiceSelection,
     WaterReading,
@@ -746,12 +747,15 @@ async def drink_days(
     offset_minutes: int,
     goal: int,
     now: datetime | None = None,
+    history_since: datetime | None = None,
 ) -> list[DrinkDayOut]:
     current = now or utcnow()
     today = local_now(current, offset_minutes).date()
     first = today - timedelta(days=max(0, count - 1))
     start, _ = day_bounds_utc(first, offset_minutes)
     _, end = day_bounds_utc(today, offset_minutes)
+    if history_since is not None:
+        start = max(start, history_since)
     rows = list(
         (
             await session.execute(
@@ -791,9 +795,12 @@ async def posture_today(
     device_id: str,
     offset_minutes: int,
     now: datetime | None = None,
+    history_since: datetime | None = None,
 ) -> PostureDayOut:
     current = now or utcnow()
     start, end = today_bounds_utc(current, offset_minutes)
+    if history_since is not None and history_since > start:
+        start = history_since
     rows = list(
         (
             await session.execute(
@@ -827,12 +834,16 @@ async def water_readings(
     limit: int,
     low: int,
     high: int,
+    history_since: datetime | None = None,
 ) -> list[WaterReadingOut]:
+    conditions = [WaterReading.device_id == device_id]
+    if history_since is not None:
+        conditions.append(WaterReading.occurred_at >= history_since)
     rows = list(
         (
             await session.execute(
                 select(WaterReading)
-                .where(WaterReading.device_id == device_id)
+                .where(*conditions)
                 .order_by(WaterReading.occurred_at.desc())
                 .limit(limit)
             )
@@ -882,10 +893,13 @@ async def reminder_summary(
     drink_cap: int,
     posture_cap: int,
     now: datetime | None = None,
+    history_since: datetime | None = None,
 ) -> ReminderSummaryOut:
     current = now or utcnow()
     settings = settings_model(settings_row)
     start, end = today_bounds_utc(current, offset_minutes)
+    if history_since is not None and history_since > start:
+        start = history_since
     rows = list(
         (
             await session.execute(
@@ -967,6 +981,7 @@ async def build_app_state(
     drink_cap: int,
     posture_cap: int,
     now: datetime | None = None,
+    history_since: datetime | None = None,
 ) -> AppStateOut:
     current = now or utcnow()
     device = await session.get(Device, device_id)
@@ -975,6 +990,8 @@ async def build_app_state(
     settings_row = await get_settings_or_default(session, device_id, current)
     settings = settings_model(settings_row)
     start, end = today_bounds_utc(current, offset_minutes)
+    if history_since is not None and history_since > start:
+        start = history_since
     drink_rows = list(
         (
             await session.execute(
@@ -1004,7 +1021,12 @@ async def build_app_state(
         ).scalars()
     )
     readings = await water_readings(
-        session, device_id, 6, settings.water_low, settings.water_high
+        session,
+        device_id,
+        6,
+        settings.water_low,
+        settings.water_high,
+        history_since=history_since,
     )
     reminder = await reminder_summary(
         session,
@@ -1015,6 +1037,7 @@ async def build_app_state(
         drink_cap,
         posture_cap,
         current,
+        history_since=history_since,
     )
     return AppStateOut(
         device_id=device_id,
@@ -1053,6 +1076,7 @@ async def build_bootstrap(
     drink_cap: int,
     posture_cap: int,
     now: datetime | None = None,
+    history_since: datetime | None = None,
 ) -> BootstrapOut:
     current = now or utcnow()
     device = await session.get(Device, device_id)
@@ -1066,11 +1090,24 @@ async def build_bootstrap(
         device=app_device(device, current),
         settings=settings,
         drink_days=await drink_days(
-            session, device_id, 7, offset_minutes, settings.drink_goal, current
+            session,
+            device_id,
+            7,
+            offset_minutes,
+            settings.drink_goal,
+            current,
+            history_since=history_since,
         ),
-        posture_today=await posture_today(session, device_id, offset_minutes, current),
+        posture_today=await posture_today(
+            session, device_id, offset_minutes, current, history_since=history_since
+        ),
         water_readings=await water_readings(
-            session, device_id, 20, settings.water_low, settings.water_high
+            session,
+            device_id,
+            20,
+            settings.water_low,
+            settings.water_high,
+            history_since=history_since,
         ),
         voices=await voice_library(session, device_id),
         reminder=await reminder_summary(
@@ -1082,16 +1119,20 @@ async def build_bootstrap(
             drink_cap,
             posture_cap,
             current,
+            history_since=history_since,
         ),
     )
 
 
-async def device_options(session: AsyncSession) -> list[DeviceOptionOut]:
+async def device_options(session: AsyncSession, user_id: str) -> list[DeviceOptionOut]:
     now = utcnow()
     rows = list(
         (
             await session.execute(
-                select(Device).order_by(Device.online.desc(), Device.last_seen_at.desc())
+                select(Device)
+                .join(UserDevice, UserDevice.device_id == Device.id)
+                .where(UserDevice.user_id == user_id)
+                .order_by(Device.online.desc(), Device.last_seen_at.desc())
             )
         ).scalars()
     )

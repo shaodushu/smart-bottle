@@ -16,7 +16,7 @@ abstract interface class SmartBottleRepository {
 
   Future<AppSettings> saveSettings(AppSettings settings);
 
-  Future<Device> bindDevice(Device device, {required String ssid});
+  Future<Device> bindDevice(Device device, {String ssid = '', String? bindCode});
 
   Future<Device> unbindDevice();
 

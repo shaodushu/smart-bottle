@@ -147,7 +147,7 @@ flowchart LR
 - 传感器高频原始流可走 `.../lab/telemetry`（后端不订阅、不入库，仅供实验室观察）。
 - 后端→设备：`ota/command`、`command`、`reminder/command`（不 retain）、`settings`（retain）。
 - 在线判定：retained online + LWT offline + 30 s 心跳 + 90 s 无消息兜底。
-- App：REST `/api/v1/app` 取历史/设置/语音；MQTT over WebSocket 只订阅 `smartbottle/v1/app/#`，不订阅设备 topic。
+- App：REST `/api/v1/app` 取历史/设置/语音；MQTT over WebSocket 用每用户凭证只订阅 `smartbottle/v1/app/u/{user_id}/#`，不订阅设备 topic。
 - 瓶底 BLE → 基座 Wi-Fi：产品口径已定，但仓库没有 BLE 桥接固件；真实瓶底 S3 先用串口/MQTT 直连。C3 仅 legacy。
 
 ### 4.2 实验室替代链路

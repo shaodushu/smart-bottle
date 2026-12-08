@@ -34,7 +34,16 @@ def topic_for(settings: Settings, device_id: str, suffix: str) -> str:
 
 
 def app_state_topic(settings: Settings, device_id: str) -> str:
+    """Legacy shared topic; kept only so startup can clear retained copies."""
     return f"{APP_TOPIC_ROOT}/{device_id}/state"
+
+
+def app_user_topic_prefix(settings: Settings, user_id: str) -> str:
+    return f"{APP_TOPIC_ROOT}/u/{user_id}"
+
+
+def app_user_state_topic(settings: Settings, user_id: str, device_id: str) -> str:
+    return f"{app_user_topic_prefix(settings, user_id)}/{device_id}/state"
 
 
 def subscription_topics(settings: Settings) -> list[str]:

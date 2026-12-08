@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.security import constant_time_equals, hash_session_token
 from app.core.time import utcnow
-from app.db.models import AdminSession, AdminUser
+from app.db.models import AdminSession, AdminUser, AppSession, AppUser, Device, UserDevice
+from app.services.device_service import normalize_device_id
 
 
 @dataclass
@@ -22,30 +23,81 @@ class AuthContext:
     settings: Settings
 
 
+@dataclass
+class AppAuthContext:
+    user: AppUser
+    session: AppSession
+    settings: Settings
+
+
 async def get_settings_dep(request: Request) -> Settings:
     return request.app.state.settings
 
 
-async def require_app_token(
-    request: Request,
-    settings: Settings = Depends(get_settings_dep),
-) -> Settings:
-    """Demo app auth: a single shared bearer token, no user accounts."""
-    if not settings.app_api_token:
-        raise HTTPException(status_code=503, detail="App API 未启用，请先配置 APP_API_TOKEN")
+def _bearer_token(request: Request) -> str | None:
     header = request.headers.get("authorization", "")
     scheme, _, token = header.partition(" ")
-    if scheme.lower() != "bearer" or not constant_time_equals(
-        token.strip(), settings.app_api_token
-    ):
-        raise HTTPException(status_code=401, detail="App token 无效")
-    return settings
+    if scheme.lower() != "bearer":
+        return None
+    token = token.strip()
+    return token or None
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     factory = request.app.state.session_factory
     async with factory() as session:
         yield session
+
+
+async def require_app_user(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings_dep),
+) -> AppAuthContext:
+    """Resolve an app user from an opaque bearer token."""
+    token = _bearer_token(request)
+    if token is None:
+        raise HTTPException(status_code=401, detail="未登录或登录已过期")
+    token_hash = hash_session_token(token)
+    result = await session.execute(
+        select(AppSession, AppUser)
+        .join(AppUser, AppSession.user_id == AppUser.id)
+        .where(AppSession.token_hash == token_hash)
+    )
+    row = result.first()
+    if row is None:
+        raise HTTPException(status_code=401, detail="未登录或登录已过期")
+    app_session, user = row
+    now = utcnow()
+    if (
+        app_session.revoked_at is not None
+        or app_session.expires_at <= now
+        or not user.is_active
+    ):
+        raise HTTPException(status_code=401, detail="未登录或登录已过期")
+    if now - app_session.last_seen_at > timedelta(minutes=1):
+        app_session.last_seen_at = now
+        await session.commit()
+    return AppAuthContext(user=user, session=app_session, settings=settings)
+
+
+async def device_owned_or_404(
+    session: AsyncSession,
+    user_id: str,
+    device_id: str,
+) -> tuple[Device, UserDevice]:
+    """Resolve a device the user owns; strangers get the same 404 as missing ones."""
+    normalized = normalize_device_id(device_id)
+    row = (
+        await session.execute(
+            select(Device, UserDevice)
+            .join(UserDevice, UserDevice.device_id == Device.id)
+            .where(Device.id == normalized, UserDevice.user_id == user_id)
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="设备不存在或未绑定")
+    return row[0], row[1]
 
 
 def check_origin(request: Request, settings: Settings) -> None:

@@ -1,12 +1,21 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_session, require_app_token
+from app.api.deps import (
+    AppAuthContext,
+    device_owned_or_404,
+    get_session,
+    require_app_user,
+)
 from app.core.config import Settings
+from app.core.constants import DeviceEventType
+from app.core.security import normalize_bind_code
 from app.core.time import utcnow
-from app.db.models import Device
+from app.db.models import Device, UserDevice
 from app.mqtt.topics import topic_for
 from app.schemas.app import (
     AppDeviceOut,
@@ -27,6 +36,7 @@ from app.schemas.app import (
     WaterMeasureIn,
     WaterReadingOut,
 )
+from app.schemas.auth_app import BindDeviceIn
 from app.services.app_service import (
     _clamp_float,
     _clamp_int,
@@ -50,8 +60,10 @@ from app.services.app_service import (
     water_grade,
     water_readings,
 )
+from app.services.binding_service import rotate_bind_code
 from app.services.command_service import CommandBroker
 from app.services.device_service import normalize_device_id
+from app.services.event_service import add_device_event
 
 router = APIRouter(prefix="/api/v1/app", tags=["app"])
 
@@ -61,12 +73,8 @@ def _offset(value: int | None, settings: Settings) -> int:
     return max(-720, min(840, offset))
 
 
-async def _device_or_404(session: AsyncSession, device_id: str) -> Device:
-    normalized = normalize_device_id(device_id)
-    device = await session.get(Device, normalized)
-    if device is None:
-        raise HTTPException(status_code=404, detail="设备不存在")
-    return device
+def _user_name(auth: AppAuthContext) -> str:
+    return auth.user.display_name or auth.user.email
 
 
 def _broker(request: Request) -> CommandBroker:
@@ -111,20 +119,88 @@ async def _publish_state(request: Request, device_id: str) -> None:
 
 @router.get("/devices", response_model=list[DeviceOptionOut])
 async def list_devices(
-    request: Request,
     session: AsyncSession = Depends(get_session),
-    _settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> list[DeviceOptionOut]:
-    return await device_options(session)
+    return await device_options(session, auth.user.id)
+
+
+@router.post("/devices/bind", response_model=AppDeviceOut)
+async def bind_device(
+    request: Request,
+    payload: BindDeviceIn,
+    session: AsyncSession = Depends(get_session),
+    auth: AppAuthContext = Depends(require_app_user),
+) -> AppDeviceOut:
+    normalized = normalize_device_id(payload.device_id)
+    device = await session.get(Device, normalized)
+    if device is None:
+        raise HTTPException(status_code=404, detail="设备不存在或绑定码错误")
+
+    now = utcnow()
+    existing = await session.get(UserDevice, (auth.user.id, device.id))
+    if existing is not None:
+        # Already ours: re-binding is a no-op, no code needed.
+        return app_device(device, now)
+
+    if (
+        not device.bind_code
+        or normalize_bind_code(device.bind_code) != normalize_bind_code(payload.bind_code)
+    ):
+        raise HTTPException(status_code=404, detail="设备不存在或绑定码错误")
+
+    owner = await session.scalar(
+        select(UserDevice.user_id).where(UserDevice.device_id == device.id)
+    )
+    if owner is not None:
+        raise HTTPException(status_code=409, detail="设备已被其他账号绑定")
+
+    session.add(UserDevice(user_id=auth.user.id, device_id=device.id, bound_at=now))
+    await add_device_event(
+        session,
+        device.id,
+        DeviceEventType.BOUND.value,
+        message=f"绑定到账号 {auth.user.email}",
+        meta={"user_id": auth.user.id},
+    )
+    await rotate_bind_code(session, device)
+    await session.commit()
+    await _publish_state(request, device.id)
+    return app_device(device, now)
+
+
+@router.delete("/devices/{device_id}", status_code=204)
+async def unbind_device(
+    request: Request,
+    device_id: str,
+    session: AsyncSession = Depends(get_session),
+    auth: AppAuthContext = Depends(require_app_user),
+) -> Response:
+    device, binding = await device_owned_or_404(session, auth.user.id, device_id)
+    await session.delete(binding)
+    await add_device_event(
+        session,
+        device.id,
+        DeviceEventType.UNBOUND.value,
+        message=f"账号 {auth.user.email} 解绑",
+        meta={"user_id": auth.user.id},
+    )
+    await rotate_bind_code(session, device)
+    await session.commit()
+
+    publisher = getattr(request.app.state, "app_state_publisher", None)
+    if publisher is not None:
+        await publisher.clear(device.id, user_id=auth.user.id)
+    return Response(status_code=204)
 
 
 @router.get("/devices/{device_id}", response_model=AppDeviceOut)
 async def get_device(
     device_id: str,
     session: AsyncSession = Depends(get_session),
-    _settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> AppDeviceOut:
-    device = await _device_or_404(session, device_id)
+    device, _ = await device_owned_or_404(session, auth.user.id, device_id)
     return app_device(device, utcnow())
 
 
@@ -134,17 +210,18 @@ async def bootstrap(
     device_id: str,
     tz_offset_minutes: int | None = None,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> BootstrapOut:
-    device = await _device_or_404(session, device_id)
+    device, binding = await device_owned_or_404(session, auth.user.id, device_id)
     result = await build_bootstrap(
         session,
         device.id,
-        offset_minutes=_offset(tz_offset_minutes, settings),
-        user_name=settings.app_user_name,
-        posture_interval_minutes=settings.posture_interval_minutes,
-        drink_cap=settings.drink_daily_cap,
-        posture_cap=settings.posture_daily_cap,
+        offset_minutes=_offset(tz_offset_minutes, auth.settings),
+        user_name=_user_name(auth),
+        posture_interval_minutes=auth.settings.posture_interval_minutes,
+        drink_cap=auth.settings.drink_daily_cap,
+        posture_cap=auth.settings.posture_daily_cap,
+        history_since=binding.bound_at,
     )
     await session.commit()
     await _publish_state(request, device.id)
@@ -156,12 +233,12 @@ async def put_settings(
     request: Request,
     payload: SettingsUpdateIn,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> AppSettingsIn:
-    device = await _device_or_404(session, payload.device_id)
+    device, _ = await device_owned_or_404(session, auth.user.id, payload.device_id)
     row = await update_settings(session, device.id, payload.settings)
     await session.commit()
-    await _publish_settings(request, session, device.id, settings)
+    await _publish_settings(request, session, device.id, auth.settings)
     await session.commit()
     await _publish_state(request, device.id)
     return settings_model(row)
@@ -173,18 +250,17 @@ async def list_drink_days(
     count: int = Query(default=7, ge=1, le=30),
     tz_offset_minutes: int | None = None,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> list[DrinkDayOut]:
-    device = await _device_or_404(session, device_id)
-    row = await get_settings_or_default(
-        session, device.id, utcnow()
-    )
+    device, binding = await device_owned_or_404(session, auth.user.id, device_id)
+    row = await get_settings_or_default(session, device.id, utcnow())
     return await drink_days(
         session,
         device.id,
         count,
-        _offset(tz_offset_minutes, settings),
+        _offset(tz_offset_minutes, auth.settings),
         settings_model(row).drink_goal,
+        history_since=binding.bound_at,
     )
 
 
@@ -193,13 +269,18 @@ async def list_water(
     device_id: str,
     limit: int = Query(default=20, ge=1, le=100),
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> list[WaterReadingOut]:
-    device = await _device_or_404(session, device_id)
+    device, binding = await device_owned_or_404(session, auth.user.id, device_id)
     row = await get_settings_or_default(session, device.id, utcnow())
     model = settings_model(row)
     return await water_readings(
-        session, device.id, limit, model.water_low, model.water_high
+        session,
+        device.id,
+        limit,
+        model.water_low,
+        model.water_high,
+        history_since=binding.bound_at,
     )
 
 
@@ -208,9 +289,9 @@ async def measure_water(
     request: Request,
     payload: WaterMeasureIn,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> WaterReadingOut:
-    device = await _device_or_404(session, payload.device_id)
+    device, _ = await device_owned_or_404(session, auth.user.id, payload.device_id)
     if not device.online:
         raise HTTPException(status_code=409, detail="设备离线，测不了")
     if payload.low >= payload.high:
@@ -241,13 +322,14 @@ async def list_posture(
     device_id: str,
     tz_offset_minutes: int | None = None,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> PostureDayOut:
-    device = await _device_or_404(session, device_id)
+    device, binding = await device_owned_or_404(session, auth.user.id, device_id)
     return await posture_today(
         session,
         device.id,
-        _offset(tz_offset_minutes, settings),
+        _offset(tz_offset_minutes, auth.settings),
+        history_since=binding.bound_at,
     )
 
 
@@ -256,9 +338,9 @@ async def check_posture(
     request: Request,
     payload: PostureCheckIn,
     session: AsyncSession = Depends(get_session),
-    _settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> dict:
-    device = await _device_or_404(session, payload.device_id)
+    device, _ = await device_owned_or_404(session, auth.user.id, payload.device_id)
     if not device.online:
         raise HTTPException(status_code=409, detail="设备离线，抽不了")
     broker = _broker(request)
@@ -302,18 +384,19 @@ async def get_reminders(
     device_id: str,
     tz_offset_minutes: int | None = None,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> ReminderSummaryOut:
-    device = await _device_or_404(session, device_id)
+    device, binding = await device_owned_or_404(session, auth.user.id, device_id)
     row = await get_or_create_settings(session, device.id)
     result = await reminder_summary(
         session,
         device.id,
         row,
-        _offset(tz_offset_minutes, settings),
-        settings.posture_interval_minutes,
-        settings.drink_daily_cap,
-        settings.posture_daily_cap,
+        _offset(tz_offset_minutes, auth.settings),
+        auth.settings.posture_interval_minutes,
+        auth.settings.drink_daily_cap,
+        auth.settings.posture_daily_cap,
+        history_since=binding.bound_at,
     )
     await session.commit()
     return result
@@ -323,9 +406,9 @@ async def get_reminders(
 async def get_voices(
     device_id: str,
     session: AsyncSession = Depends(get_session),
-    _settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> VoiceLibraryOut:
-    device = await _device_or_404(session, device_id)
+    device, _ = await device_owned_or_404(session, auth.user.id, device_id)
     result = await voice_library(session, device.id)
     await session.commit()
     return result
@@ -336,12 +419,12 @@ async def create_voice(
     request: Request,
     payload: VoiceAddIn,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> VoiceClipOut:
-    device = await _device_or_404(session, payload.device_id)
+    device, _ = await device_owned_or_404(session, auth.user.id, payload.device_id)
     clip = await add_voice(session, device.id, payload)
     await session.commit()
-    await _publish_settings(request, session, device.id, settings)
+    await _publish_settings(request, session, device.id, auth.settings)
     await session.commit()
     return clip
 
@@ -351,12 +434,12 @@ async def choose_voice(
     request: Request,
     payload: VoiceSelectIn,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> VoiceLibraryOut:
-    device = await _device_or_404(session, payload.device_id)
+    device, _ = await device_owned_or_404(session, auth.user.id, payload.device_id)
     await select_voice(session, device.id, payload.scene, payload.clip_id)
     await session.commit()
-    await _publish_settings(request, session, device.id, settings)
+    await _publish_settings(request, session, device.id, auth.settings)
     await session.commit()
     return await voice_library(session, device.id)
 
@@ -366,12 +449,12 @@ async def restore_voice(
     request: Request,
     payload: VoiceResetIn,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> VoiceLibraryOut:
-    device = await _device_or_404(session, payload.device_id)
+    device, _ = await device_owned_or_404(session, auth.user.id, payload.device_id)
     await reset_voice(session, device.id, payload.scene)
     await session.commit()
-    await _publish_settings(request, session, device.id, settings)
+    await _publish_settings(request, session, device.id, auth.settings)
     await session.commit()
     return await voice_library(session, device.id)
 
@@ -382,11 +465,11 @@ async def remove_voice(
     clip_id: str,
     device_id: str,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(require_app_token),
+    auth: AppAuthContext = Depends(require_app_user),
 ) -> VoiceLibraryOut:
-    device = await _device_or_404(session, device_id)
+    device, _ = await device_owned_or_404(session, auth.user.id, device_id)
     await delete_voice(session, device.id, clip_id)
     await session.commit()
-    await _publish_settings(request, session, device.id, settings)
+    await _publish_settings(request, session, device.id, auth.settings)
     await session.commit()
     return await voice_library(session, device.id)

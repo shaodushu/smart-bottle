@@ -11,8 +11,10 @@ from app.core.config import Settings
 from app.core.time import utcnow
 from app.db.models import (
     AdminSession,
+    AppSession,
     DeviceHeartbeat,
     DrinkEvent,
+    EmailCode,
     PostureRecord,
     ReminderEvent,
     WaterReading,
@@ -63,13 +65,15 @@ class RetentionWorker:
                 (ReminderEvent, ReminderEvent.received_at),
             ):
                 await session.execute(delete(model).where(column < business_cutoff))
-            await session.execute(
-                delete(AdminSession).where(
-                    (AdminSession.expires_at < now)
-                    | (
-                        AdminSession.revoked_at.is_not(None)
-                        & (AdminSession.revoked_at < session_cutoff)
+            for model in (AdminSession, AppSession):
+                await session.execute(
+                    delete(model).where(
+                        (model.expires_at < now)
+                        | (
+                            model.revoked_at.is_not(None)
+                            & (model.revoked_at < session_cutoff)
+                        )
                     )
                 )
-            )
+            await session.execute(delete(EmailCode).where(EmailCode.created_at < session_cutoff))
             await session.commit()

@@ -85,6 +85,6 @@ flowchart LR
 
 ## 安全
 
-- `deploy/.env`、`deploy/mosquitto/passwd`、固件 `secrets.h` 均已 gitignore；本文档与示例不含真实密码/IP。
+- `deploy/.env`、`deploy/mosquitto/data/dynamic-security.json`（在 `mosquitto_data` 卷里）、固件 `secrets.h` 都是本地 secret；本文档与示例不含真实密码/IP。
 - 实验室 Compose 只绑 `127.0.0.1`（`deploy/compose.lab.yaml`）；真机联调再按需放开。
 - 不要把 Wokwi 项目接到公网 broker；默认串口桥不出公网。

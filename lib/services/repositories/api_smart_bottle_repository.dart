@@ -44,8 +44,16 @@ class ApiSmartBottleRepository implements SmartBottleRepository {
   }
 
   @override
-  Future<Device> bindDevice(Device device, {required String ssid}) async {
-    final remote = await _client.getDevice(device.id);
+  Future<Device> bindDevice(
+    Device device, {
+    String ssid = '',
+    String? bindCode,
+  }) async {
+    final code = bindCode?.trim() ?? '';
+    if (code.isEmpty) {
+      throw const AppApiException('请输入设备绑定码');
+    }
+    final remote = await _client.bindDevice(device.id, code);
     deviceId = remote.id;
     return remote.copyWith(
       paired: true,
@@ -55,7 +63,16 @@ class ApiSmartBottleRepository implements SmartBottleRepository {
 
   @override
   Future<Device> unbindDevice() async {
+    final id = deviceId;
     deviceId = null;
+    if (id != null && id.isNotEmpty) {
+      try {
+        await _client.unbindDevice(id);
+      } on AppApiException catch (error) {
+        // 已不属于该账号（404）时本地照常解绑。
+        if (error.statusCode != 404) rethrow;
+      }
+    }
     return Device.demo.copyWith(paired: false, online: false);
   }
 

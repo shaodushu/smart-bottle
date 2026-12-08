@@ -8,6 +8,7 @@ from app.api.deps import AuthContext, get_session, get_settings_dep, require_adm
 from app.core.config import Settings
 from app.core.time import utcnow
 from app.db.models import (
+    AppUser,
     Deployment,
     Device,
     DeviceEvent,
@@ -16,21 +17,25 @@ from app.db.models import (
     PostureRecord,
     ReminderEvent,
     UpgradeTask,
+    UserDevice,
     WaterReading,
 )
 from app.schemas.common import Page
 from app.schemas.device import (
     ActiveTaskOut,
     ActivityItemOut,
+    BindCodeOut,
     DeviceBusinessOut,
     DeviceDetailOut,
     DeviceOut,
+    DeviceOwnerOut,
     DevicePatch,
     HeartbeatOut,
     TaskBriefOut,
 )
 from app.services.app_service import today_bounds_utc
 from app.services.audit_service import add_audit
+from app.services.binding_service import rotate_bind_code
 from app.services.deployment_service import active_tasks_for_devices
 
 router = APIRouter(
@@ -313,6 +318,23 @@ async def get_device(
         }
         for event in events_result.scalars()
     ]
+    owner_row = (
+        await session.execute(
+            select(AppUser, UserDevice)
+            .join(UserDevice, UserDevice.user_id == AppUser.id)
+            .where(UserDevice.device_id == device.id)
+        )
+    ).first()
+    owner = (
+        DeviceOwnerOut(
+            id=owner_row[0].id,
+            email=owner_row[0].email,
+            display_name=owner_row[0].display_name,
+            bound_at=owner_row[1].bound_at,
+        )
+        if owner_row is not None
+        else None
+    )
     return DeviceDetailOut(
         **base.model_dump(),
         heartbeats=[HeartbeatOut.model_validate(item) for item in heartbeats_result.scalars()],
@@ -320,7 +342,35 @@ async def get_device(
         recent_events=events,
         business=business,
         recent_activity=activity,
+        owner=owner,
+        bind_code=device.bind_code,
+        bind_code_set_at=device.bind_code_set_at,
     )
+
+
+@router.post("/{device_id}/bind-code", response_model=BindCodeOut)
+async def rotate_device_bind_code(
+    device_id: str,
+    request: Request,
+    auth: AuthContext = Depends(require_csrf),
+    session: AsyncSession = Depends(get_session),
+) -> BindCodeOut:
+    device = await session.get(Device, device_id)
+    if device is None:
+        raise HTTPException(status_code=404, detail="设备不存在")
+    code = await rotate_bind_code(session, device)
+    add_audit(
+        session,
+        actor_user_id=auth.user.id,
+        actor_username=auth.user.username,
+        action="device_bind_code_rotated",
+        target_type="device",
+        target_id=device.id,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent", "")[:256] or None,
+    )
+    await session.commit()
+    return BindCodeOut(bind_code=code, created_at=device.bind_code_set_at)
 
 
 @router.patch("/{device_id}", response_model=DeviceOut)

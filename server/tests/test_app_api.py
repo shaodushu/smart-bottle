@@ -3,14 +3,15 @@ from __future__ import annotations
 import pytest
 
 from tests.conftest import (
+    APP_USER_NAME,
     FakeDispatcher,
+    app_headers,
+    create_app_user,
     device_online,
     login,
     message_handler,
     send_mqtt,
 )
-
-APP_HEADERS = {"Authorization": "Bearer test-app-token"}
 
 
 class FakeBroker:
@@ -36,11 +37,16 @@ class FakeBroker:
 async def test_app_api_requires_token_and_lists_devices(client, app) -> None:
     handler = message_handler(app, FakeDispatcher())
     await device_online(handler, "sim-dock-01")
+    _, token = await create_app_user(app, device_id="sim-dock-01")
 
     unauthorized = await client.get("/api/v1/app/devices")
     assert unauthorized.status_code == 401
+    bad_token = await client.get(
+        "/api/v1/app/devices", headers=app_headers("not-a-real-token")
+    )
+    assert bad_token.status_code == 401
 
-    response = await client.get("/api/v1/app/devices", headers=APP_HEADERS)
+    response = await client.get("/api/v1/app/devices", headers=app_headers(token))
     assert response.status_code == 200, response.text
     items = response.json()
     assert any(item["id"] == "sim-dock-01" for item in items)
@@ -90,14 +96,16 @@ async def test_app_bootstrap_settings_and_business_data(client, app) -> None:
         },
     )
 
+    _, token = await create_app_user(app, device_id="sim-dock-01")
+    headers = app_headers(token)
     response = await client.get(
         "/api/v1/app/bootstrap",
         params={"device_id": "sim-dock-01"},
-        headers=APP_HEADERS,
+        headers=headers,
     )
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["user"]["name"] == "王鱼"
+    assert body["user"]["name"] == APP_USER_NAME
     assert body["device"]["id"] == "sim-dock-01"
     assert body["device"]["online"] is True
     assert body["settings"]["drink_goal"] == 8
@@ -121,7 +129,7 @@ async def test_app_bootstrap_settings_and_business_data(client, app) -> None:
                 "water_high": 400,
             },
         },
-        headers=APP_HEADERS,
+        headers=headers,
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["drink_goal"] == 6
@@ -130,7 +138,7 @@ async def test_app_bootstrap_settings_and_business_data(client, app) -> None:
     bootstrap2 = await client.get(
         "/api/v1/app/bootstrap",
         params={"device_id": "sim-dock-01"},
-        headers=APP_HEADERS,
+        headers=headers,
     )
     assert bootstrap2.json()["settings"]["drink_goal"] == 6
 
@@ -152,10 +160,12 @@ async def test_app_voice_library_and_reminders(client, app) -> None:
         },
     )
 
+    _, token = await create_app_user(app, device_id="sim-dock-01")
+    headers = app_headers(token)
     voices = await client.get(
         "/api/v1/app/voices",
         params={"device_id": "sim-dock-01"},
-        headers=APP_HEADERS,
+        headers=headers,
     )
     assert voices.status_code == 200, voices.text
     library = voices.json()
@@ -171,7 +181,7 @@ async def test_app_voice_library_and_reminders(client, app) -> None:
             "text": "该喝水了",
             "duration_seconds": 6.0,
         },
-        headers=APP_HEADERS,
+        headers=headers,
     )
     assert added.status_code == 200, added.text
     clip = added.json()
@@ -180,7 +190,7 @@ async def test_app_voice_library_and_reminders(client, app) -> None:
     selected = await client.post(
         "/api/v1/app/voices/select",
         json={"device_id": "sim-dock-01", "scene": "drink", "clip_id": clip["id"]},
-        headers=APP_HEADERS,
+        headers=headers,
     )
     assert selected.status_code == 200, selected.text
     assert selected.json()["current_ids"]["drink"] == clip["id"]
@@ -188,21 +198,21 @@ async def test_app_voice_library_and_reminders(client, app) -> None:
     removed = await client.delete(
         f"/api/v1/app/voices/{clip['id']}",
         params={"device_id": "sim-dock-01"},
-        headers=APP_HEADERS,
+        headers=headers,
     )
     assert removed.status_code == 200, removed.text
     builtin_id = library["clips"]["drink"][0]["id"]
     forbidden = await client.delete(
         f"/api/v1/app/voices/{builtin_id}",
         params={"device_id": "sim-dock-01"},
-        headers=APP_HEADERS,
+        headers=headers,
     )
     assert forbidden.status_code == 400
 
     reminders = await client.get(
         "/api/v1/app/reminders",
         params={"device_id": "sim-dock-01"},
-        headers=APP_HEADERS,
+        headers=headers,
     )
     assert reminders.status_code == 200, reminders.text
     assert reminders.json()["today_count"] == 1
@@ -213,12 +223,14 @@ async def test_app_voice_library_and_reminders(client, app) -> None:
 async def test_app_measure_and_posture_check(client, app) -> None:
     handler = message_handler(app, FakeDispatcher())
     await device_online(handler, "sim-dock-01")
+    _, token = await create_app_user(app, device_id="sim-dock-01")
+    headers = app_headers(token)
     app.state.command_broker = FakeBroker()
 
     measured = await client.post(
         "/api/v1/app/water/measure",
         json={"device_id": "sim-dock-01", "low": 300, "high": 500},
-        headers=APP_HEADERS,
+        headers=headers,
     )
     assert measured.status_code == 200, measured.text
     assert measured.json()["ppm"] == 168
@@ -227,7 +239,7 @@ async def test_app_measure_and_posture_check(client, app) -> None:
     checked = await client.post(
         "/api/v1/app/posture/check",
         json={"device_id": "sim-dock-01"},
-        headers=APP_HEADERS,
+        headers=headers,
     )
     assert checked.status_code == 200, checked.text
     assert checked.json()["record"]["result"] == "upright"
@@ -284,3 +296,40 @@ async def test_admin_device_detail_includes_business_data(client, app) -> None:
     assert detail["business"]["last_water_ppm"] == 188
     kinds = {item["kind"] for item in detail["recent_activity"]}
     assert {"drink", "posture", "water"} <= kinds
+
+
+@pytest.mark.asyncio
+async def test_app_api_rejects_devices_owned_by_someone_else(client, app) -> None:
+    handler = message_handler(app, FakeDispatcher())
+    await device_online(handler, "sim-dock-01")
+    other_user, _ = await create_app_user(app, device_id="sim-dock-01")
+    _, stranger_token = await create_app_user(
+        app, email="stranger@test.dev", display_name="路人"
+    )
+    headers = app_headers(stranger_token)
+
+    for path in (
+        "/api/v1/app/bootstrap",
+        "/api/v1/app/drink/days",
+        "/api/v1/app/water",
+        "/api/v1/app/posture",
+        "/api/v1/app/reminders",
+        "/api/v1/app/voices",
+        "/api/v1/app/devices/sim-dock-01",
+    ):
+        response = await client.get(
+            path, params={"device_id": "sim-dock-01"}, headers=headers
+        )
+        assert response.status_code == 404, (path, response.text)
+        assert "未绑定" in response.json()["detail"]
+
+    listed = await client.get("/api/v1/app/devices", headers=headers)
+    assert listed.status_code == 200
+    assert listed.json() == []
+
+    settings_denied = await client.put(
+        "/api/v1/app/settings",
+        json={"device_id": "sim-dock-01", "settings": {"drink_goal": 5}},
+        headers=headers,
+    )
+    assert settings_denied.status_code == 404

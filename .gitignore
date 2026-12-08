@@ -73,6 +73,8 @@ deploy/mosquitto/data/
 admin/node_modules/
 admin/.next/
 admin/AGENTS.md
+admin/tsconfig.tsbuildinfo
+.workbuddy/
 tools/device_sim/*.egg-info/
 tools/device_sim/.venv/
 tools/device_sim/__pycache__/

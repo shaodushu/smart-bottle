@@ -50,7 +50,11 @@ class MockSmartBottleRepository implements SmartBottleRepository {
   Future<AppSettings> saveSettings(AppSettings settings) async => settings;
 
   @override
-  Future<Device> bindDevice(Device device, {required String ssid}) async {
+  Future<Device> bindDevice(
+    Device device, {
+    String ssid = '',
+    String? bindCode,
+  }) async {
     return device.copyWith(paired: true, online: true, ssid: ssid);
   }
 

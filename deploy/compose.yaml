@@ -8,22 +8,25 @@ services:
     ports:
       - "${MQTT_PORT:-1883}:1883"
     environment:
-      MQTT_PASSWORD: ${MQTT_PASSWORD}
+      # First start: the dynsec plugin generates dynamic-security.json and an
+      # `admin` client from this password (must be >= 12 characters).
+      MOSQUITTO_DYNSEC_PASSWORD: ${MOSQUITTO_DYNSEC_PASSWORD}
+      MQTT_DYNSEC_ADMIN_USERNAME: ${MQTT_DYNSEC_ADMIN_USERNAME:-admin}
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - ./mosquitto/acl:/mosquitto/config/acl:ro
-      - ./mosquitto/passwd:/mosquitto/config/passwd:ro
       - mosquitto_data:/mosquitto/data
     healthcheck:
+      # The backend/device clients only exist once the backend has booted, so
+      # probe with the dynsec admin account that exists from the first start.
       test:
         [
           "CMD-SHELL",
-          "mosquitto_sub -h 127.0.0.1 -p 1883 -u backend -P \"$$MQTT_PASSWORD\" -t '$$SYS/broker/version' -C 1 -W 3 >/dev/null 2>&1",
+          "mosquitto_sub -h 127.0.0.1 -p 1883 -u $${MQTT_DYNSEC_ADMIN_USERNAME:-admin} -P \"$$MOSQUITTO_DYNSEC_PASSWORD\" -t '$$SYS/broker/version' -C 1 -W 3 >/dev/null 2>&1",
         ]
       interval: 10s
       timeout: 5s
       retries: 6
-      start_period: 5s
+      start_period: 10s
     mem_limit: 128m
     logging:
       driver: json-file

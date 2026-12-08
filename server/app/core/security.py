@@ -1,11 +1,18 @@
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import secrets
+import string
 
 from pwdlib import PasswordHash
 
 password_hash = PasswordHash.recommended()
+
+BIND_CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+EMAIL_CODE_DIGITS = 6
+MQTT_PASSWORD_LENGTH = 32
 
 
 def hash_password(password: str) -> str:
@@ -33,3 +40,36 @@ def generate_csrf_token() -> str:
 
 def constant_time_equals(left: str, right: str) -> bool:
     return secrets.compare_digest(left.encode("utf-8"), right.encode("utf-8"))
+
+
+def generate_email_code() -> str:
+    """Six-digit numeric code, zero padded."""
+    return f"{secrets.randbelow(10**EMAIL_CODE_DIGITS):0{EMAIL_CODE_DIGITS}d}"
+
+
+def hash_email_code(code: str, secret: str) -> str:
+    return hmac.new(
+        secret.encode("utf-8"), f"email:{code.strip()}".encode(), hashlib.sha256
+    ).hexdigest()
+
+
+def generate_bind_code(groups: int = 3, group_len: int = 4) -> str:
+    """Human-transcribable code like `a3f9-k2mq-7bxd`."""
+    parts = [
+        "".join(secrets.choice(BIND_CODE_ALPHABET) for _ in range(group_len))
+        for _ in range(groups)
+    ]
+    return "-".join(parts)
+
+
+def normalize_bind_code(code: str) -> str:
+    return "".join(
+        ch for ch in str(code or "").strip().lower() if ch in string.ascii_lowercase + string.digits
+    )
+
+
+def derive_mqtt_password(secret: str, user_id: str, epoch: int) -> str:
+    digest = hmac.new(
+        secret.encode("utf-8"), f"mqtt:{user_id}:{epoch}".encode(), hashlib.sha256
+    ).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")[:MQTT_PASSWORD_LENGTH]

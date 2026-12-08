@@ -12,6 +12,7 @@ from app.core.config import Settings
 from app.core.constants import DeviceEventType, DeviceModel, OfflineReason
 from app.core.time import utcnow
 from app.db.models import Device, DeviceHeartbeat
+from app.services.binding_service import new_bind_code
 from app.services.event_service import add_device_event
 
 DEVICE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{2,63}$")
@@ -89,6 +90,8 @@ async def get_or_create_device(
         first_seen_at=now,
         created_at=now,
         updated_at=now,
+        bind_code=new_bind_code(),
+        bind_code_set_at=now,
     )
     session.add(device)
     await session.flush()

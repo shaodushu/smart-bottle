@@ -103,7 +103,7 @@ lib/
 ├── config/                       # AppConfig、ApiConfig（Mock/API 开关）
 ├── router/                       # go_router：4 Tab Shell + push 页面
 ├── theme/                        # AppTokens（ThemeExtension）+ 两套 ThemeData
-├── models/                       # 设置、时段、设备、喝水、坐姿、水质、语音、提醒
+├── models/                       # 设置、时段、账号、设备、喝水、坐姿、水质、语音、提醒
 ├── services/
 │   ├── repositories/             # SmartBottleRepository + Mock/API 实现
 │   ├── provisioning/             # SoftAP 配网客户端（Mock + HTTP 骨架）
@@ -118,8 +118,9 @@ lib/
 - 状态管理：`flutter_riverpod 2.6.1`，手写 `StateNotifierProvider`，不生成代码。
 - 路由：`go_router 14.8.1`，`StatefulShellRoute.indexedStack` 管 4 Tab；push 页隐藏底栏。
 - 主题：`AppTokens extends ThemeExtension`，颜色与形态 token 一起切换；互动版默认，极简版无彩色/无阴影/卡片用线、隐藏 mascot。
-- 数据：UI 只依赖 `SmartBottleRepository`；默认注入 `MockSmartBottleRepository`，`USE_MOCK=false` 时注入 `ApiSmartBottleRepository`（REST + app MQTT state）。
-- 持久化：`sb.settings.v1`、`sb.voices.v1`、`sb.device.v1` 存 SharedPreferences；喝水/坐姿/水质历史在 Mock 模式按 Clock 重新生成种子，真实模式从服务端加载。
+- 数据：UI 只依赖 `SmartBottleRepository`；默认注入 `MockSmartBottleRepository`，`USE_MOCK=false` 时注入 `ApiSmartBottleRepository`（REST + 每用户 MQTT state）。
+- 账号：邮箱 + 密码登录，注册/找回密码走邮箱验证码；`AuthNotifier` 管会话，token 变化时重建 repository、断开/重连实时通道。Mock 模式自动登录演示账号，不显示登录页。
+- 持久化：`sb.settings.v1`、`sb.voices.v1`、`sb.device.v1`、`sb.auth.v1` 存 SharedPreferences；喝水/坐姿/水质历史在 Mock 模式按 Clock 重新生成种子，真实模式从服务端加载。退出登录会清掉与账号绑定的本地数据。
 
 ### Mock 与真实 API
 
@@ -128,15 +129,15 @@ lib/
 ```bash
 flutter run --dart-define=USE_MOCK=false \
   --dart-define=API_HOST=<host> --dart-define=API_PORT=<port> \
-  --dart-define=API_TOKEN=<shared-demo-token> \
-  --dart-define=MQTT_WS_URL=ws://<host>:<port>/mqtt \
-  --dart-define=MQTT_APP_USERNAME=app --dart-define=MQTT_APP_PASSWORD=<mqtt-app-password>
+  --dart-define=MQTT_WS_URL=ws://<host>:<port>/mqtt
 ```
+
+真实模式必须先登录：App 用邮箱 + 密码换取 Bearer token 和该账号自己的 MQTT 凭证（dynsec），无需在构建参数里放共享 token。开发便利可用 `API_DEVICE_ID` / `API_BIND_CODE` 自动绑定指定设备（两者都是明文开发参数，不要用于生产分发）。
 
 - 真实公网 IP 不写进 `lib/`、README 或提交信息，只存在于 `docs/obsidian/` 的材料原文；联调用 `--dart-define` 传入。
 - 配网地址单独配置：`PROVISIONING_BASE_URL`，默认 `http://192.168.4.1`。
-- 真实模式：`GET /api/v1/app/bootstrap` 取全部初始数据；喝水/坐姿/水质/提醒/设置/语音走 REST；MQTT 只订阅 `smartbottle/v1/app/{device_id}/state`，不订阅设备 topic。
-- 设备绑定：API 模式在添加设备页从服务端列表选择或手输设备 ID；Mock 模式保留 SoftAP 配网流程。
+- 真实模式：`GET /api/v1/app/bootstrap` 取全部初始数据；喝水/坐姿/水质/提醒/设置/语音走 REST；MQTT 只订阅 `smartbottle/v1/app/u/{user_id}/{device_id}/state`，不订阅设备 topic，也读不到别的账号。
+- 设备绑定：API 模式在添加设备页输入**设备 ID + 绑定码**（绑定码在管理端设备详情查看/轮换）；Mock 模式保留 SoftAP 配网流程。
 - 语音的录音、上传、试听、审核仍为 Mock 动画，不接麦克风/文件/音频插件；`VoiceProcessor` 接口已留好。服务端只同步语音元数据与当前选择。
 - 喝水判定、坐姿判定不在 App 内实现；提醒由服务端调度器按五道闸下发，App 只展示结果和配置，符合 PRD「设备本地判定、云端判定坐姿、App 薄客户端」的分工。
 
@@ -176,8 +177,8 @@ flutter run --dart-define=USE_MOCK=false \
 ```bash
 cp deploy/.env.example deploy/.env
 # 填 SECRET_KEY / ADMIN_PASSWORD / MQTT_PASSWORD / MQTT_DEVICE_PASSWORD
-# 以及 PUBLIC_BASE_URL / MQTT_PUBLIC_HOST / ADMIN_ORIGINS
-./deploy/scripts/gen_mqtt_passwd.sh
+# 以及 MOSQUITTO_DYNSEC_PASSWORD（≥12 字符，首启生成 dynsec 配置）
+# 和 PUBLIC_BASE_URL / MQTT_PUBLIC_HOST / ADMIN_ORIGINS；可选 SMTP_* 用于发验证码
 docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 ```
 
@@ -203,17 +204,17 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 - **水质分级**：原型有「好/中/差」与「优/一般/偏高」两套叫法；App 统一为好/中/差，阈值默认 300/500 ppm。
 - **P7 设备入口**：可操作原型里 `device()` 没有入口；App 补了首页右上和设置页两个入口。
 - **语音**：PRD 要求真实录音/上传/转码/试听；当前 Demo 为 Mock 交互，接口预留，后续替换真实 `VoiceProcessor`。
-- **真实 API**：App API `/api/v1/app` 与 MQTT app state 已实现；默认仍 Mock，联调传 `USE_MOCK=false` 与 token/密码。接口字段见 [`docs/device-management/app-api.md`](docs/device-management/app-api.md)。
+- **真实 API**：App API `/api/v1/app` 与每用户 MQTT app state 已实现；默认仍 Mock，联调传 `USE_MOCK=false` 后邮箱+密码登录（账号体系见 [`docs/device-management/accounts.md`](docs/device-management/accounts.md)）。接口字段见 [`docs/device-management/app-api.md`](docs/device-management/app-api.md)。
 - **iOS 构建**：`flutter build ios --simulator` 受 Flutter 3.44.2 + Xcode 27 的 `lipo` 多架构兼容问题影响；用 `flutter run -d <UDID>` 验证。
 - **Android**：已生成平台目录，未验证构建；Demo debug manifest 已放行明文与 INTERNET。
-- **App 不做**：账号/登录/多人/多设备、云端长期历史/导出、消息推送、摄像头实时预览、语音唤醒、真实设备 BLE 链路；语音音频仍 Mock。
+- **App 不做**：多人/家庭共享、多设备管理、云端长期历史/导出、消息推送、摄像头实时预览、语音唤醒、真实设备 BLE 链路；语音音频仍 Mock。
 - **设备管理后台**：已实做 MQTT 设备链路、在线信息、固件与远程 OTA；App 业务 API 在 `/api/v1/app`，管理端在 `/api/v1/admin`，设备固件下载在 `/api/v1/device`。
 
 ## 开发命令
 
 ```bash
 flutter analyze                 # 0 issues
-flutter test                    # 25 项通过（含 API 映射）
+flutter test                    # 42 项通过（含 API 映射、账号与路由守卫）
 flutter run -d <UDID>           # iOS 模拟器
 flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROUTE=/settings
 ```
@@ -259,8 +260,10 @@ flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROU
   --device-id wokwi-dock-01 --model desk-dock-s3 \
   --source serial:rfc2217://localhost:4000 --idle-timeout 60 --hold
 
-# App 数据链路 E2E
-cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --timeout 90
+# App 数据链路 E2E（需 --password；可自动注册并让管理端轮换绑定码）
+cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 \
+  --email e2e-app@test.dev --password "$APP_PASSWORD" --email-code "$APP_EMAIL_CODE" \
+  --admin-password "$ADMIN_PASSWORD" --timeout 90
 ```
 
 完整调研结论、接线/线束、数据链路与验收清单：[`docs/hardware-simulation/`](docs/hardware-simulation/README.md)；Wokwi 网页指南：[`wokwi-web.md`](docs/hardware-simulation/wokwi-web.md)。

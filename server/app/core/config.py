@@ -27,9 +27,12 @@ class Settings(BaseSettings):
     login_max_failures: int = 5
     login_lock_minutes: int = 15
 
-    # App-facing API / business data
-    app_api_token: str = ""
-    app_user_name: str = "王鱼"
+    # App-facing accounts / business data
+    app_session_ttl_days: int = 30
+    email_code_ttl_seconds: int = 600
+    email_code_cooldown_seconds: int = 60
+    email_code_hourly_limit: int = 5
+    email_code_max_attempts: int = 5
     app_timezone_offset_minutes: int = 480
     app_data_retention_days: int = 30
     app_command_timeout_seconds: float = 12.0
@@ -58,11 +61,25 @@ class Settings(BaseSettings):
     mqtt_username: str = "backend"
     mqtt_password: str = ""
     mqtt_device_username: str = "device"
+    mqtt_device_password: str = ""
     mqtt_public_host: str = "127.0.0.1"
     mqtt_public_port: int = 1883
     mqtt_ws_public_url: str = "ws://127.0.0.1:8080/mqtt"
     mqtt_topic_prefix: str = "smartbottle/v1/devices"
     mqtt_client_id: str = "smartbottle-backend"
+    # Per-user app credentials (Mosquitto dynamic security).
+    mqtt_credential_secret: str = ""
+    mqtt_dynsec_admin_username: str = "admin"
+    mqtt_dynsec_admin_password: str = ""
+
+    # Outgoing email (verification codes). Empty host = log the code instead.
+    smtp_host: str = ""
+    smtp_port: int = 465
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_starttls: bool = False
+    smtp_use_ssl: bool = True
 
     # Device / OTA behavior
     device_offline_after_seconds: int = 90
@@ -85,6 +102,10 @@ class Settings(BaseSettings):
     @property
     def sync_database_url(self) -> str:
         return self.database_url.replace("+aiosqlite", "")
+
+    @property
+    def credential_secret(self) -> str:
+        return self.mqtt_credential_secret or self.secret_key
 
 
 @lru_cache

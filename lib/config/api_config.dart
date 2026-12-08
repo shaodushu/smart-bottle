@@ -23,20 +23,13 @@ class ApiConfig {
 
   static const int port = int.fromEnvironment('API_PORT', defaultValue: 8080);
 
-  /// 共享 Demo token；为空时服务端会拒绝 app API。
-  static const String apiToken = String.fromEnvironment('API_TOKEN');
-
-  static const String mqttUsername = String.fromEnvironment(
-    'MQTT_APP_USERNAME',
-    defaultValue: 'app',
-  );
-
-  static const String mqttPassword = String.fromEnvironment('MQTT_APP_PASSWORD');
-
   static const String mqttWsOverride = String.fromEnvironment('MQTT_WS_URL');
 
   /// 开发便利：直接指定已绑定设备，跳过设备选择。
   static const String presetDeviceId = String.fromEnvironment('API_DEVICE_ID');
+
+  /// 开发便利：真实模式下自动绑定 `API_DEVICE_ID` 时使用的绑定码。
+  static const String bindCode = String.fromEnvironment('API_BIND_CODE');
 
   static String get apiBaseUrl => '$scheme://$host:$port/api/v1';
 
@@ -46,8 +39,6 @@ class ApiConfig {
     return '$wsScheme://$host:$port/mqtt';
   }
 
-  static const String mqttAppTopicPrefix = 'smartbottle/v1/app';
-
   /// SoftAP 配网时设备热点的本地地址，和公网 API 分开配置。
   static const String provisioningBaseUrl = String.fromEnvironment(
     'PROVISIONING_BASE_URL',
@@ -56,8 +47,16 @@ class ApiConfig {
 
   static const Duration requestTimeout = Duration(seconds: 15);
 
+  static String get authLogin => '$apiBaseUrl/app/auth/login';
+  static String get authRegister => '$apiBaseUrl/app/auth/register';
+  static String get authLogout => '$apiBaseUrl/app/auth/logout';
+  static String get authEmailCode => '$apiBaseUrl/app/auth/email-code';
+  static String get authPassword => '$apiBaseUrl/app/auth/password';
+  static String get authPasswordReset => '$apiBaseUrl/app/auth/password/reset';
+  static String get authMe => '$apiBaseUrl/app/auth/me';
   static String device(String id) => '$apiBaseUrl/app/devices/$id';
   static String get devices => '$apiBaseUrl/app/devices';
+  static String get deviceBind => '$apiBaseUrl/app/devices/bind';
   static String get bootstrap => '$apiBaseUrl/app/bootstrap';
   static String get settings => '$apiBaseUrl/app/settings';
   static String get drinkDays => '$apiBaseUrl/app/drink/days';

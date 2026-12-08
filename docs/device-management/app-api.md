@@ -4,15 +4,18 @@ Flutter App 的真实数据接入面。Base：`/api/v1/app`。
 
 ## 鉴权
 
-所有接口要求：
+所有业务接口要求登录后的用户会话：
 
 ```http
-Authorization: Bearer <APP_API_TOKEN>
+Authorization: Bearer <opaque-session-token>
 ```
 
-- `APP_API_TOKEN` 是 Demo 共享 token，配置在 `deploy/.env`；未配置时 app API 返回 503。
-- 无账号/登录/多用户；设置与语音库按 `device_id` 作用域存储。
-- App 不直连设备 topic；实时数据订阅后端发布的 `smartbottle/v1/app/{device_id}/state`（MQTT over WebSocket，账号 `app`，只读）。
+- token 由 `POST /auth/login`（或注册/重置后）签发，落库只存 sha256；有效期默认 30 天，服务端可随时撤销。
+- 每个接口都校验 `device_id` 归属：只返回/操作当前账号绑定的设备；别人的设备一律 404「设备不存在或未绑定」。
+- 设备数据（喝水/坐姿/水质/提醒/设置/语音）按 `device_id` 存储，但读取时按 `bound_at` 过滤——设备换主后新主人看不到前任历史。
+- App 不直连设备 topic；实时数据订阅后端发布的**每用户** topic `smartbottle/v1/app/u/{user_id}/{device_id}/state`（MQTT over WebSocket，凭证随登录返回，dynsec `%u` 只放行本人前缀）。
+
+账号接口见 [accounts.md](accounts.md)。
 
 ## 错误
 
@@ -20,11 +23,12 @@ Authorization: Bearer <APP_API_TOKEN>
 
 | 状态 | 含义 |
 | --- | --- |
-| 401 | token 缺失/错误 |
+| 401 | 未登录或登录已过期（token 缺失/撤销/过期/账号禁用） |
 | 404 | 设备/语音不存在 |
 | 409 | 设备离线、语音数量超限 |
-| 422 | 参数校验失败 |
+| 422 | 参数校验失败（含验证码无效） |
 | 502 | 设备执行命令失败 |
+| 429 | 登录失败次数过多 / 验证码请求过频 |
 | 503 | app API/MQTT 未启用 |
 | 504 | 设备命令超时（默认 12s） |
 
@@ -34,12 +38,20 @@ Authorization: Bearer <APP_API_TOKEN>
 
 ### 设备
 
-- `GET /devices`：设备选择列表。
+- `GET /devices`：当前账号已绑定的设备列表。
   ```json
   [{"id":"sim-dock-01","name":"桌面基座","model":"desk-dock-s3","online":true,
     "last_seen_at":"2026-12-06T14:00:00Z","weight_g":412,"tds_ppm":138,"battery_pct":86}]
   ```
-- `GET /devices/{device_id}`：单台设备当前状态（字段同 bootstrap.device）。
+- `GET /devices/{device_id}`：单台设备当前状态（字段同 bootstrap.device，未绑定 404）。
+- `POST /devices/bind`：用设备 ID + 绑定码把设备绑到当前账号。
+
+  ```json
+  {"device_id":"sim-dock-01","bind_code":"<管理端查看/轮换的绑定码>"}
+  ```
+
+  返回与 `GET /devices/{id}` 相同的设备对象。错误：404「设备不存在或绑定码错误」（两种情况不区分）、409「设备已被其他账号绑定」。重复绑定已属于自己的设备是幂等成功。成功后旧绑定码立即轮换。
+- `DELETE /devices/{device_id}`：解绑（204）。删除归属、轮换绑定码、清掉该账号的 retained state；设备本身的业务数据保留给下一次绑定（按 `bound_at` 隔离）。
 
 ### 启动快照
 
@@ -174,7 +186,7 @@ Authorization: Bearer <APP_API_TOKEN>
 
 后端在心跳、业务事件、命令结果、提醒回执、设置/语音变更后发布 retained：
 
-`smartbottle/v1/app/{device_id}/state`
+`smartbottle/v1/app/u/{user_id}/{device_id}/state`
 
 ```json
 {
@@ -190,9 +202,13 @@ Authorization: Bearer <APP_API_TOKEN>
 
 - App 用 `ts` 丢弃过期消息；早于 bootstrap `server_time` 的 retained 旧状态应忽略。
 - 只放“今日”数据与最近读数，完整 7 日历史仍走 REST。
-- 订阅账号：`app`，只读 `smartbottle/v1/app/#`。App 不订阅设备 `smartbottle/v1/devices/*`。
+- 订阅凭证：登录返回的 `mqtt` 对象（`url/username/password/topic_prefix`）；dynsec 角色只允许订阅 `smartbottle/v1/app/u/%u/#`，拿别人的 user_id 订阅会被 broker 拒绝。
+- 后端只在设备有 owner 时发布；解绑/禁用时向该 topic 发零长度 retained 清除旧值。App 不订阅设备 `smartbottle/v1/devices/*`。
+- `mqtt` 为 `null`（dynsec 不可用或 `MQTT_ENABLED=false`）时 App 退回纯 REST 刷新。
 
 ## Demo 安全边界
 
-- 共享 `APP_API_TOKEN` 与 MQTT `app` 密码会写进 App 构建参数；仅内网/演示使用。
-- 明文 HTTP 与 `ws://`，正式化换 HTTPS/wss、每用户或每设备凭证。
+- 已移除共享 `APP_API_TOKEN` 与 MQTT `app` 账号；真实模式必须登录，设备归属与 MQTT topic 都按账号隔离。
+- 登出只撤销会话并清本地 `sb.auth.v1/sb.device.v1/sb.settings.v1/sb.voices.v1`，服务端归属不受影响；重登后 App 需重新绑定（归属仍是自己，绑定不需绑定码）。
+- App 本地会话存 SharedPreferences 明文，正式化换 secure storage；MQTT 密码为账号级，登出不解绑，改密/重置/禁用才轮换。
+- 明文 HTTP 与 `ws://`，正式化换 HTTPS/wss。

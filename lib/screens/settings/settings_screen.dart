@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../config/api_config.dart';
 import '../../models/time_range.dart';
 import '../../models/voice.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/device_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../router/route_paths.dart';
@@ -27,12 +28,35 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final device = ref.watch(deviceProvider);
+    final auth = ref.watch(authProvider);
 
     return PageScaffold(
       title: '设置',
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
+          const AppSectionLabel('账号', padding: EdgeInsets.only(bottom: 8)),
+          AppList(
+            children: [
+              AppListRow(
+                title: auth.user?.displayName.isNotEmpty == true
+                    ? auth.user!.displayName
+                    : (auth.user?.email ?? '演示账号'),
+                subtitle: auth.user?.email ?? '本地演示数据',
+                trailing: _Value(
+                  text: ApiConfig.useMock ? '演示' : '已登录',
+                  showChevron: true,
+                ),
+                onTap: () => context.push(RoutePaths.profile),
+              ),
+              AppListRow(
+                title: '个人资料与修改密码',
+                showChevron: true,
+                onTap: () => context.push(RoutePaths.profile),
+                isLast: true,
+              ),
+            ],
+          ),
           const AppSectionLabel('外观', padding: EdgeInsets.only(bottom: 8)),
           AppSegmented<AppDesignMode>(
             values: AppDesignMode.values,

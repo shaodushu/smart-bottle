@@ -4,24 +4,25 @@ import 'dart:convert';
 import 'package:mqtt_client/mqtt_client.dart';
 import 'package:mqtt_client/mqtt_server_client.dart';
 
-import '../../config/api_config.dart';
+import '../../models/auth.dart';
 import '../../models/remote_state.dart';
 
-/// App 侧 MQTT：只订阅后端发布的 `smartbottle/v1/app/{deviceId}/state`。
+/// App 侧 MQTT：用账号级凭证订阅 `{topicPrefix}/{deviceId}/state`。
+///
+/// topic 前缀与账号绑定（`smartbottle/v1/app/u/<user_id>`），
+/// broker 端按 dynsec ACL 只放行本人的前缀。
 class AppMqttClient {
-  AppMqttClient({
-    required this.deviceId,
-    String? url,
-    String? username,
-    String? password,
-  }) : _url = url ?? ApiConfig.mqttWsUrl,
-       _username = username ?? ApiConfig.mqttUsername,
-       _password = password ?? ApiConfig.mqttPassword;
+  AppMqttClient({required this.deviceId, required MqttCredentials credentials})
+    : _url = credentials.url,
+      _username = credentials.username,
+      _password = credentials.password,
+      _topicPrefix = credentials.topicPrefix;
 
   final String deviceId;
   final String _url;
   final String _username;
   final String _password;
+  final String _topicPrefix;
 
   final _stateController = StreamController<RemoteState>.broadcast();
   final _connectionController = StreamController<bool>.broadcast();
@@ -36,10 +37,14 @@ class AppMqttClient {
   Stream<RemoteState> get states => _stateController.stream;
   Stream<bool> get connection => _connectionController.stream;
 
+  String get topicPrefix => _topicPrefix;
+
+  String get _stateTopic => '$_topicPrefix/$deviceId/state';
+
   Uri get _uri {
     final parsed = Uri.tryParse(_url);
     if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) {
-      throw StateError('MQTT_WS_URL 不合法：$_url');
+      throw StateError('MQTT URL 不合法：$_url');
     }
     return parsed;
   }
@@ -50,8 +55,8 @@ class AppMqttClient {
   Future<void> connect() async {
     if (_disposed || _connecting || _client != null) return;
     _stopped = false;
-    if (_username.isEmpty || _password.isEmpty) {
-      // 未配置 MQTT 凭据时保持静默，REST 轮询兜底。
+    if (_username.isEmpty || _password.isEmpty || _topicPrefix.isEmpty) {
+      // 未拿到账号凭证时保持静默，REST 轮询兜底。
       return;
     }
     _connecting = true;
@@ -99,10 +104,7 @@ class AppMqttClient {
         _onMessage(message);
       }
     });
-    client.subscribe(
-      '${ApiConfig.mqttAppTopicPrefix}/$deviceId/state',
-      MqttQos.atLeastOnce,
-    );
+    client.subscribe(_stateTopic, MqttQos.atLeastOnce);
     _connectionController.add(true);
   }
 
@@ -115,9 +117,7 @@ class AppMqttClient {
   }
 
   void _onMessage(MqttReceivedMessage<MqttMessage> message) {
-    final expected =
-        '${ApiConfig.mqttAppTopicPrefix}/$deviceId/state';
-    if (message.topic != expected) return;
+    if (message.topic != _stateTopic) return;
     final publish = message.payload;
     if (publish is! MqttPublishMessage) return;
     try {

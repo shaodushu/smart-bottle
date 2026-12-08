@@ -1,19 +1,27 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 import pytest
 import pytest_asyncio
 
 from app.core.config import Settings
+from app.core.security import generate_session_token, hash_password, hash_session_token
+from app.core.time import utcnow
+from app.db.models import AppSession, AppUser, UserDevice
 from app.main import create_app
 from app.mqtt.handlers import MessageHandler
 
 ADMIN_USER = "admin"
 ADMIN_PASSWORD = "admin-password-123"
 ORIGIN = "http://localhost:3000"
+APP_USER_EMAIL = "owner@test.dev"
+APP_USER_PASSWORD = "app-password-123"
+APP_USER_NAME = "王鱼"
 
 
 class FakeDispatcher:
@@ -32,6 +40,9 @@ class FakeMqtt:
     async def publish(self, topic: str, payload: dict, *, retain: bool = False) -> None:
         self.published.append((topic, payload, retain))
 
+    async def clear_retained(self, topic: str) -> None:
+        self.published.append((topic, None, True))
+
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
@@ -40,7 +51,6 @@ def settings(tmp_path: Path) -> Settings:
         secret_key="test-secret-key",
         mqtt_enabled=False,
         enable_docs=False,
-        app_api_token="test-app-token",
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'test.db'}",
         firmware_dir=tmp_path / "firmware",
         public_base_url="http://test",
@@ -155,3 +165,42 @@ async def device_online(
             "weight_g": 400,
         },
     )
+
+
+async def create_app_user(
+    app,
+    *,
+    email: str = APP_USER_EMAIL,
+    password: str = APP_USER_PASSWORD,
+    display_name: str = APP_USER_NAME,
+    device_id: str | None = None,
+) -> tuple[AppUser, str]:
+    """Insert an app user (+ session, + optional device binding) directly."""
+    token = generate_session_token()
+    now = utcnow()
+    bound_at = now - timedelta(days=7)
+    async with app.state.session_factory() as session:
+        user = AppUser(
+            id=str(uuid4()),
+            email=email,
+            password_hash=hash_password(password),
+            display_name=display_name,
+        )
+        session.add(user)
+        await session.flush()
+        session.add(
+            AppSession(
+                id=str(uuid4()),
+                user_id=user.id,
+                token_hash=hash_session_token(token),
+                expires_at=now + timedelta(days=1),
+            )
+        )
+        if device_id is not None:
+            session.add(UserDevice(user_id=user.id, device_id=device_id, bound_at=bound_at))
+        await session.commit()
+    return user, token
+
+
+def app_headers(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}

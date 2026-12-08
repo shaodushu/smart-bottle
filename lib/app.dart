@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'config/app_config.dart';
+import 'providers/auth_provider.dart';
 import 'providers/bootstrap_provider.dart';
 import 'providers/realtime_provider.dart';
 import 'providers/settings_provider.dart';
@@ -15,6 +16,8 @@ class SmartBottleApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // 先建好登录态：router 的守卫与 API 客户端的 token 都依赖它。
+    ref.watch(authProvider);
     ref.watch(bootstrapProvider);
     ref.watch(realtimeProvider);
     final settings = ref.watch(settingsProvider);

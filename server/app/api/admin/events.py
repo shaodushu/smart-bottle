@@ -108,7 +108,7 @@ async def device_onboarding(settings: Settings = Depends(get_settings_dep)) -> d
         ),
         "app_api_base": f"{settings.public_base_url.rstrip('/')}/api/v1/app",
         "app_mqtt_ws_url": settings.mqtt_ws_public_url,
-        "app_mqtt_username": "app",
-        "app_token_configured": bool(settings.app_api_token),
-        "app_state_topic": "smartbottle/v1/app/<device_id>/state",
+        "app_auth": "邮箱 + 密码登录换取用户 Bearer token；MQTT 使用每用户独立凭证",
+        "app_state_topic": "smartbottle/v1/app/u/<user_id>/<device_id>/state",
+        "app_bind_required": True,
     }

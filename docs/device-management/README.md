@@ -6,7 +6,7 @@
 - 管理后台：`admin/`（Next.js 16 + Ant Design）
 - 设备链路：Mosquitto MQTT；固件通过签名 URL 下载
 - 设备模拟器：`tools/device_sim/`
-- App 数据：`/api/v1/app` + MQTT `smartbottle/v1/app/{device_id}/state`，见 [app-api.md](app-api.md)
+- App 数据：`/api/v1/app`（Bearer 用户 token）+ 每用户 MQTT topic `smartbottle/v1/app/u/{user_id}/{device_id}/state`，见 [app-api.md](app-api.md) 与 [accounts.md](accounts.md)
 - 部署：`deploy/compose.yaml`
 
 > 本目录文档使用 `<PUBLIC_HOST>` 等占位符，不包含真实公网 IP、密码或飞书内部信息。
@@ -30,15 +30,16 @@ Mosquitto ◄──────── MQTT ────────► FastAPI :
 
 ## 快速开始（Docker Compose）
 
-前置：Docker + Compose、`deploy/mosquitto/passwd`（由脚本生成）。
+前置：Docker + Compose。broker 用 Mosquitto dynamic-security 插件，无需静态 passwd 文件。
 
 ```bash
 cd /Users/baymax/Code/smart-bottle
 cp deploy/.env.example deploy/.env
 # 编辑 deploy/.env：
 #   SECRET_KEY / ADMIN_PASSWORD / MQTT_PASSWORD / MQTT_DEVICE_PASSWORD
+#   MOSQUITTO_DYNSEC_PASSWORD（≥12 字符，首启自动生成 dynamic-security.json）
 #   PUBLIC_BASE_URL / MQTT_PUBLIC_HOST / ADMIN_ORIGINS 改成设备可达地址
-./deploy/scripts/gen_mqtt_passwd.sh
+#   可选 SMTP_*（不配则验证码写服务端 WARNING 日志）
 
 docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 docker compose -f deploy/compose.yaml ps
@@ -56,12 +57,15 @@ docker compose -f deploy/compose.yaml ps
 1. 启动 Mosquitto（可用 Docker 只跑 broker）：
 
 ```bash
+docker volume create sb-mosquitto-data
 docker run -d --name sb-mosquitto -p 1883:1883 \
+  -e MOSQUITTO_DYNSEC_PASSWORD='<≥12 字符的随机串>' \
   -v "$PWD/deploy/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
-  -v "$PWD/deploy/mosquitto/acl:/mosquitto/config/acl:ro" \
-  -v "$PWD/deploy/mosquitto/passwd:/mosquitto/config/passwd:ro" \
+  -v sb-mosquitto-data:/mosquitto/data \
   eclipse-mosquitto:2
 ```
+
+首次启动会用 `MOSQUITTO_DYNSEC_PASSWORD` 生成 `/mosquitto/data/dynamic-security.json`（只建 `admin` 用户）；后端启动时通过 `$CONTROL` 建角色、`backend`/`device` 客户端并维护每个 App 用户。
 
 2. 后端：
 
@@ -105,7 +109,7 @@ cd server && uv run python ../scripts/e2e_ota.py --api-base http://127.0.0.1:808
 ```
 server/                 FastAPI 后端、SQLite、MQTT、OTA 状态机、pytest
 admin/                  Next.js 管理后台
-deploy/                 Compose、Mosquitto 配置/ACL、密码生成脚本、env 示例
+deploy/                 Compose、Mosquitto 配置、env 示例
 tools/device_sim/       设备模拟器（paho-mqtt + httpx）
 scripts/e2e_ota.py      真实 MQTT + HTTP 端到端验收
 docs/device-management/ 协议、App/管理端 API、安全、验收文档
@@ -123,8 +127,14 @@ docs/device-management/ 协议、App/管理端 API、安全、验收文档
 | `MQTT_HOST` / `MQTT_PORT` | 后端连接 broker 的地址（Compose 内为 `mosquitto:1883`） |
 | `MQTT_PUBLIC_HOST` / `MQTT_PUBLIC_PORT` | 设备侧 TCP 连接地址，用于接入说明页 |
 | `MQTT_WS_PUBLIC_URL` | 设备侧 WebSocket 地址，例如 `ws://<PUBLIC_HOST>:8080/mqtt` |
-| `MQTT_USERNAME` / `MQTT_PASSWORD` | 后端 MQTT 账号（ACL 可读写全部设备 topic） |
-| `MQTT_DEVICE_USERNAME` / `MQTT_DEVICE_PASSWORD` | 设备共享账号；设备 `client_id` 必须等于 device_id |
+| `MQTT_USERNAME` / `MQTT_PASSWORD` | 后端 MQTT 账号（dynsec `backend` 角色，可读写全部设备 topic） |
+| `MQTT_DEVICE_USERNAME` / `MQTT_DEVICE_PASSWORD` | 设备共享账号（dynsec `device` 角色）；设备 `client_id` 必须等于 device_id |
+| `MOSQUITTO_DYNSEC_PASSWORD` | 首启生成 dynsec 配置用，≥12 字符 |
+| `MQTT_DYNSEC_ADMIN_USERNAME` / `MQTT_DYNSEC_ADMIN_PASSWORD` | 后端调 `$CONTROL` 管理 dynsec 的账号 |
+| `MQTT_CREDENTIAL_SECRET` | 派生每用户 MQTT 密码的密钥；留空回退 `SECRET_KEY` |
+| `APP_SESSION_TTL_DAYS` | App 登录会话有效天数，默认 30 |
+| `EMAIL_CODE_TTL_SECONDS` / `EMAIL_CODE_COOLDOWN_SECONDS` / `EMAIL_CODE_HOURLY_LIMIT` | 验证码有效期 / 重发冷却 / 每小时上限 |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_FROM` / `SMTP_STARTTLS` | 验证码邮件；不配则写 WARNING 日志 |
 | `DATABASE_URL` | `sqlite+aiosqlite:////data/app.db`（Docker） |
 | `FIRMWARE_DIR` | `/data/firmware`（Docker） |
 | `DEVICE_OFFLINE_AFTER_SECONDS` | 90s 无消息置离线 |
@@ -137,6 +147,7 @@ docs/device-management/ 协议、App/管理端 API、安全、验收文档
 
 - SQLite 单写者、单 uvicorn worker；表结构启动时 `create_all` 自动创建，未接 Alembic。正式化前补迁移与 Postgres。
 - 设备共享 MQTT 账号 + `%c` client_id ACL 只能防误连，不能防伪造；正式化换每设备凭证 / mTLS。
+- App 侧已按账号隔离：Bearer 会话 + 设备归属校验 + 每用户 MQTT 凭证（dynsec `%u`）；App 本地 token 仍存 SharedPreferences 明文，正式化换安全存储。
 - 明文 HTTP/MQTT；正式化 HTTPS、TLS MQTT、安全启动、限流/WAF。
 - 固件 SHA-256 只保证完整性，不保证来源真实性；设备侧还应做安全启动/签名校验。
 - 详见 [security.md](security.md)。

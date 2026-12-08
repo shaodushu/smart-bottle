@@ -14,6 +14,7 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.height,
     this.expand = false,
+    this.horizontalPadding = 18,
   });
 
   final String label;
@@ -23,6 +24,7 @@ class AppButton extends StatelessWidget {
   final IconData? icon;
   final double? height;
   final bool expand;
+  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +62,7 @@ class AppButton extends StatelessWidget {
             duration: const Duration(milliseconds: 150),
             height: height ?? tokens.buttonHeight,
             alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
+            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
             decoration: BoxDecoration(
               color: background,
               borderRadius: tokens.isMinimal
@@ -86,12 +88,17 @@ class AppButton extends StatelessWidget {
                   Icon(icon, size: 18, color: foreground),
                   const SizedBox(width: 6),
                 ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: tokens.isMinimal ? 14.5 : 15,
-                    fontWeight: FontWeight.w700,
-                    color: foreground,
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.fade,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: tokens.isMinimal ? 14.5 : 15,
+                      fontWeight: FontWeight.w700,
+                      color: foreground,
+                    ),
                   ),
                 ),
               ],

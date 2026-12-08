@@ -260,9 +260,9 @@ LWT：
 
 ## App 实时 topic
 
-后端向 App 发布 retained：
+后端向 App 发布 retained，**按账号隔离**：
 
-`smartbottle/v1/app/{device_id}/state`
+`smartbottle/v1/app/u/{user_id}/{device_id}/state`
 
 ```json
 {"v":1,"device_id":"sim-dock-01","ts":"...","today_date":"2026-12-06",
@@ -270,9 +270,10 @@ LWT：
  "water_readings":[...],"reminder":{...}}
 ```
 
-- App 用账号 `app` 只读 `smartbottle/v1/app/#`，不订阅设备 topic。
+- App 用自己账号的 MQTT 凭证（登录响应 `mqtt` 对象）订阅 `${topic_prefix}/{device_id}/state`，即 `smartbottle/v1/app/u/<本人 user_id>/<device_id>/state`；不订阅设备 topic，也订阅不到别人的前缀。
+- 后端只在设备有 owner 时发布；无 owner、解绑、禁用时向该 topic 发零长度 retained 清除旧值。旧共享 topic `smartbottle/v1/app/{device_id}/state` 已停用，后端启动时清空其 retained。
 - 发布时机：心跳、业务事件、命令结果、提醒发送/回执、设置/语音变更、设备离线。
-- 详细字段见 [app-api.md](app-api.md)。
+- 详细字段见 [app-api.md](app-api.md)；账号与凭证规则见 [accounts.md](accounts.md)。
 
 ## 后端状态机
 
@@ -310,26 +311,23 @@ ws://<PUBLIC_HOST>:8080/mqtt
 - ESP-IDF `esp-mqtt` 可用 WebSocket transport；Demo 为明文 `ws://`，正式化用 `wss://`。
 - 设备端只需把 broker 地址从 `mqtt://<host>:1883` 改为 `ws://<host>:8080/mqtt`。
 
-## Mosquitto 鉴权
+## Mosquitto 鉴权（dynamic-security）
 
-`deploy/mosquitto/acl`：
+不用静态 `passwd`/`acl` 文件；broker 启用 `mosquitto_dynamic_security`，状态在 `/mosquitto/data/dynamic-security.json`（命名卷）。后端启动时**先**完成 dynsec 初始化（带重试）**再**连接 MQTT，通过 `$CONTROL/dynamic-security/v1` 幂等创建三组角色：
 
-```text
-user backend
-topic readwrite smartbottle/v1/devices/#
-topic write smartbottle/v1/app/#
-topic read $SYS/broker/version
+| 角色 | 允许 | topic |
+| --- | --- | --- |
+| `backend` | send / receive / subscribe | `smartbottle/v1/devices/#`、send `smartbottle/v1/app/#`、subscribe `$SYS/broker/version` |
+| `device` | send / receive / subscribe | `smartbottle/v1/devices/%c/#` |
+| `app-user` | receive / subscribe | `smartbottle/v1/app/u/%u/#`（**只读**，send 保持默认拒绝） |
 
-user device
-pattern readwrite smartbottle/v1/devices/%c/#
-
-user app
-topic read smartbottle/v1/app/#
-```
-
-- `backend` 账号给后端；`device` 账号共享给所有设备；`app` 账号给 Flutter（只读 app state）。
-- `pattern` 使用 `%c`（client_id），设备只能访问自己的命名空间。
-- 已知限制：共享密码下，恶意设备可伪造 client_id 冒充其他设备。Demo 接受；正式化换每设备凭证 / dynamic-security / mTLS。
+- `backend` 账号给后端；`device` 账号共享给所有设备；每个 App 账号一个同名（`user_id`）客户端，登录时创建。
+- `%c` 是 client_id（设备必须 `client_id = device_id`），`%u` 是用户名。
+- **`%u`/`%c` 只能独占一个 topic 层级**（Mosquitto 官方约束）：`u/%u/#` 生效，`u/#`、`u/+/#`、`u/%u/x%u/#` 都不生效。
+- 默认 ACL 为 `publishClientSend=false`、`subscribe=false`、receive=true，所以只需给出允许项。
+- `app-user` 的 MQTT 密码由后端 HMAC 派生、不落库；改密/重置/禁用时 epoch+1 并 `setClientPassword`/`disableClient`。
+- 已知限制：`device` 仍是共享账号，恶意设备可伪造 client_id 冒充其他设备。Demo 接受；正式化换每设备凭证 / mTLS。
+- 详细运维（首启初始化、`$CONTROL` 协议、幂等错误、排障）见 [accounts.md](accounts.md)。
 
 ## ESP-IDF 接入要点
 

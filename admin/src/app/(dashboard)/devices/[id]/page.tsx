@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftOutlined, EditOutlined, ReloadOutlined, RocketOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, EditOutlined, KeyOutlined, ReloadOutlined, RocketOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
@@ -13,6 +13,7 @@ import {
   Form,
   Input,
   Modal,
+  Popconfirm,
   Row,
   Skeleton,
   Space,
@@ -20,6 +21,7 @@ import {
   Table,
   Tag,
   Tooltip,
+  Typography,
 } from "antd";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -28,7 +30,7 @@ import { useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Sparkline } from "@/components/Sparkline";
 import { StatusDot } from "@/components/StatusDot";
-import { apiGet, apiPatch } from "@/lib/api";
+import { apiGet, apiPatch, apiPost } from "@/lib/api";
 import {
   batteryColor,
   deviceStatusText,
@@ -43,7 +45,7 @@ import {
   statusText,
   waterGrade,
 } from "@/lib/format";
-import type { DeviceDetail, Heartbeat, TaskBrief } from "@/lib/types";
+import type { BindCode, DeviceDetail, Heartbeat, TaskBrief } from "@/lib/types";
 
 export default function DeviceDetailPage() {
   const params = useParams<{ id: string }>();
@@ -67,6 +69,16 @@ export default function DeviceDetailPage() {
       setEditOpen(false);
       queryClient.invalidateQueries({ queryKey: ["device", deviceId] });
       queryClient.invalidateQueries({ queryKey: ["devices"] });
+    },
+    onError: (error: Error) => message.error(error.message),
+  });
+
+  const rotateCode = useMutation({
+    mutationFn: () =>
+      apiPost<BindCode>(`/api/v1/admin/devices/${encodeURIComponent(deviceId)}/bind-code`, {}),
+    onSuccess: () => {
+      message.success("绑定码已轮换，旧绑定码立即失效");
+      queryClient.invalidateQueries({ queryKey: ["device", deviceId] });
     },
     onError: (error: Error) => message.error(error.message),
   });
@@ -379,7 +391,62 @@ export default function DeviceDetailPage() {
           </Card>
         </Col>
         <Col xs={24} xl={10}>
-          <Card variant="borderless" title="最近事件">
+          <Card variant="borderless" title="所有者与绑定码">
+            <Descriptions column={1} size="small" colon={false}>
+              <Descriptions.Item label="所有者">
+                {data.owner ? (
+                  <Space size={8} wrap>
+                    <span style={{ fontWeight: 600 }}>
+                      {data.owner.display_name || data.owner.email}
+                    </span>
+                    <span className="muted mono">{data.owner.email}</span>
+                  </Space>
+                ) : (
+                  <Tag>未绑定</Tag>
+                )}
+              </Descriptions.Item>
+              <Descriptions.Item label="绑定时间">
+                {data.owner ? formatDateTime(data.owner.bound_at) : "—"}
+              </Descriptions.Item>
+              <Descriptions.Item label="绑定码">
+                {data.bind_code ? (
+                  <Space size={8} wrap>
+                    <Typography.Text code copyable className="mono">
+                      {data.bind_code}
+                    </Typography.Text>
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      {data.bind_code_set_at
+                        ? `生成于 ${formatDateTime(data.bind_code_set_at)}`
+                        : ""}
+                    </span>
+                  </Space>
+                ) : (
+                  <span className="muted">—</span>
+                )}
+              </Descriptions.Item>
+            </Descriptions>
+            <Space style={{ marginTop: 8 }}>
+              <Popconfirm
+                title="轮换绑定码？"
+                description="旧绑定码立即失效，已绑定的账号不受影响。"
+                okText="轮换"
+                cancelText="取消"
+                onConfirm={() => rotateCode.mutate()}
+              >
+                <Button
+                  size="small"
+                  icon={<KeyOutlined />}
+                  loading={rotateCode.isPending}
+                >
+                  轮换绑定码
+                </Button>
+              </Popconfirm>
+            </Space>
+            <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+              App 添加设备时需输入设备 ID 与绑定码；绑定成功后绑定码自动轮换。
+            </div>
+          </Card>
+          <Card variant="borderless" title="最近事件" style={{ marginTop: 16 }}>
             {data.recent_events.length === 0 ? (
               <Empty description="暂无事件" image={Empty.PRESENTED_IMAGE_SIMPLE} />
             ) : (

@@ -124,12 +124,56 @@ export interface ActivityItem {
   detail: string | null;
 }
 
+export interface DeviceOwner {
+  id: string;
+  email: string;
+  display_name: string;
+  bound_at: string;
+}
+
+export interface BindCode {
+  bind_code: string;
+  created_at: string | null;
+}
+
 export interface DeviceDetail extends Device {
   heartbeats: Heartbeat[];
   recent_tasks: TaskBrief[];
   recent_events: UploadDeviceEvent[];
   business: DeviceBusiness;
   recent_activity: ActivityItem[];
+  owner: DeviceOwner | null;
+  bind_code: string | null;
+  bind_code_set_at: string | null;
+}
+
+export interface AppUserDevice {
+  id: string;
+  name: string;
+  online: boolean;
+}
+
+export interface AppUser {
+  id: string;
+  email: string;
+  display_name: string;
+  is_active: boolean;
+  last_login_at: string | null;
+  created_at: string;
+  device_count: number;
+  devices: AppUserDevice[];
+}
+
+export interface AppUserBinding {
+  device_id: string;
+  name: string;
+  online: boolean;
+  bound_at: string;
+}
+
+export interface AppUserDetail extends AppUser {
+  bindings: AppUserBinding[];
+  active_sessions: number;
 }
 
 export interface DeviceEvent {
@@ -279,7 +323,7 @@ export interface OnboardingInfo {
   simulator_command: string;
   app_api_base: string;
   app_mqtt_ws_url: string;
-  app_mqtt_username: string;
-  app_token_configured: boolean;
+  app_auth: string;
   app_state_topic: string;
+  app_bind_required: boolean;
 }

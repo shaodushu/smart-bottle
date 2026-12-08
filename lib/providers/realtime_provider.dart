@@ -7,6 +7,7 @@ import '../models/device.dart';
 import '../models/posture.dart';
 import '../models/remote_state.dart';
 import '../services/realtime/app_mqtt_client.dart';
+import 'auth_provider.dart';
 import 'bootstrap_provider.dart';
 import 'device_provider.dart';
 import 'drink_provider.dart';
@@ -31,20 +32,25 @@ class RealtimeService {
 
   void sync(Device device, BootstrapState bootstrap) {
     if (_disposed) return;
+    final credentials = _ref.read(authProvider).mqtt;
     if (ApiConfig.useMock ||
         !device.paired ||
         device.id.isEmpty ||
+        credentials == null ||
+        !credentials.isUsable ||
         (bootstrap.loading && bootstrap.serverTime == null)) {
-      if (!device.paired) _stop();
+      if (!device.paired || credentials == null) _stop();
       return;
     }
     _baseServerTime = bootstrap.serverTime ?? _baseServerTime;
-    if (_client != null && _deviceId == device.id) {
+    if (_client != null &&
+        _deviceId == device.id &&
+        _client!.topicPrefix == credentials.topicPrefix) {
       return;
     }
     _stop();
     _deviceId = device.id;
-    final client = AppMqttClient(deviceId: device.id);
+    final client = AppMqttClient(deviceId: device.id, credentials: credentials);
     _client = client;
     _stateSub = client.states.listen(_applyState);
     _connectionSub = client.connection.listen((connected) {
@@ -111,7 +117,7 @@ class RealtimeService {
   }
 }
 
-/// 由根组件 watch 后启动；设备/引导状态变化时自动重连。
+/// 由根组件 watch 后启动；设备/引导/登录状态变化时自动重连。
 final realtimeProvider = Provider<RealtimeService>((ref) {
   final service = RealtimeService(ref);
   ref.onDispose(() {
@@ -122,6 +128,9 @@ final realtimeProvider = Provider<RealtimeService>((ref) {
   });
   ref.listen<BootstrapState>(bootstrapProvider, (previous, next) {
     service.sync(ref.read(deviceProvider), next);
+  });
+  ref.listen<AuthState>(authProvider, (previous, next) {
+    service.sync(ref.read(deviceProvider), ref.read(bootstrapProvider));
   });
   service.sync(ref.read(deviceProvider), ref.read(bootstrapProvider));
   return service;

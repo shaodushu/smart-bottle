@@ -88,11 +88,11 @@ flowchart LR
 
 - 标准 topic：`smartbottle/v1/devices/{device_id}/{status,heartbeat,hello,ota/*,drink,posture,water,reminder,command/result}`。
 - `heartbeat` 可带可选硬件字段：水温、TDS、浊度、电量、距离、重量/校准误差；后端会存储并在设备详情/心跳历史展示。
-- 业务事件：`drink`（喝水）、`posture`（坐姿）、`water`（水质测量）、`reminder`（提醒回执）；后端入库并通过 `smartbottle/v1/app/{device_id}/state` 推给 App。
+- 业务事件：`drink`（喝水）、`posture`（坐姿）、`water`（水质测量）、`reminder`（提醒回执）；后端入库并通过 `smartbottle/v1/app/u/{user_id}/{device_id}/state` 推给 App。
 - `sb-sim run --demo-events` 周期产生喝水/坐姿事件，并响应 `measure_water`/`posture_check`/`reminder/command`。
 - 传感器原始流/高频读数：`.../lab/telemetry`（后端仍不订阅，仅供 `mosquitto_sub`/JSONL 观察）。
 - 坐姿：`posture_lab` 的 `round_labeled` 由 `sb-sim bridge` 转成正式 `posture` 事件（带该轮 score）。
-- App：REST `/api/v1/app` 取历史/设置/语音，MQTT over WebSocket 订阅 `smartbottle/v1/app/#` 实时刷新；不订阅设备 topic。
+- App：REST `/api/v1/app` 取历史/设置/语音，MQTT over WebSocket 用登录返回的每用户凭证订阅 `smartbottle/v1/app/u/{user_id}/#` 实时刷新；不订阅设备 topic。
 
 ## 当前限制
 
@@ -100,11 +100,11 @@ flowchart LR
 - **Wokwi 网页不能访问本机 MQTT**：串口日志回放是快照/延迟链路，不是实时设备。
 - **Wokwi 无 OV2640/音频/ADS1115**：摄像头用 `posture_lab`；ADS1115 用 ESP32 ADC + 电位器替代。
 - **BLE 未实现**：真实瓶底 S3 先用串口/MQTT 直连；BLE→基座仍无桥接固件。C3 仅 legacy。
-- **App 已接入真实数据**：`USE_MOCK=false` 走 `/api/v1/app` + app MQTT state；Mock 模式仍是 `USE_MOCK=true` 的默认。
+- **App 已接入真实数据**：`USE_MOCK=false` 后邮箱+密码登录，走 `/api/v1/app` + 每用户 MQTT state（`smartbottle/v1/app/u/{user_id}/…`）；Mock 模式仍是 `USE_MOCK=true` 的默认。
 - **固件编译**：Wokwi 网页在线编译；真板按 Arduino CLI/PlatformIO 编译。
 
 ## 安全
 
-- `deploy/.env`、`deploy/mosquitto/passwd`、固件 `secrets.h` 均已 gitignore；本文档与示例不含真实密码/IP。
+- `deploy/.env`、`deploy/mosquitto/data/dynamic-security.json`（在 `mosquitto_data` 卷里）、固件 `secrets.h` 都是本地 secret；本文档与示例不含真实密码/IP。
 - 实验室 Compose 只绑 `127.0.0.1`（`deploy/compose.lab.yaml`）；真机联调再按需放开。
 - 不要把 Wokwi 项目接到公网 broker；默认串口桥不出公网。

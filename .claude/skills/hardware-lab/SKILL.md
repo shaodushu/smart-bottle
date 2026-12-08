@@ -17,7 +17,7 @@ cd /Users/baymax/Code/smart-bottle
 ./tools/hardware_lab/scripts/lab.sh status
 ```
 
-App 真实模式：`USE_MOCK=false` + `API_TOKEN` + `MQTT_APP_PASSWORD`，REST 走 `/api/v1/app`，MQTT 只订阅 `smartbottle/v1/app/{device_id}/state`；完整契约见 `docs/device-management/app-api.md`。
+App 真实模式：`USE_MOCK=false`，邮箱+密码登录（首次注册需要邮箱验证码；未配 SMTP 时验证码写后端日志）。REST 走 `/api/v1/app`，MQTT 用登录返回的每用户凭证，只订阅 `smartbottle/v1/app/u/{user_id}/{device_id}/state`；绑定设备需要管理端「设备详情」里的绑定码。登出会清空本地 auth/device/settings/voices，重登不恢复绑定。完整契约见 `docs/device-management/app-api.md` 与 [accounts.md](../../../docs/device-management/accounts.md)。
 
 管理后台：<http://127.0.0.1:8080>；健康检查：`/healthz`。
 
@@ -73,24 +73,26 @@ App 真实模式：`USE_MOCK=false` + `API_TOKEN` + `MQTT_APP_PASSWORD`，REST �
 ## 验收
 
 ```bash
-cd server && uv run ruff check app tests && uv run pytest -q          # 26 tests
+cd server && uv run ruff check app tests && uv run pytest -q          # 48 tests
 cd admin && npm run lint && npm run build
 cd tools/device_sim && uv run python -m unittest discover -s tests -v # 9 tests
 cd tools/posture_lab && .venv/bin/python -m pytest -q                 # 11 tests
-cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --timeout 90
+cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --email e2e-app@test.dev --password "$APP_PASSWORD" --email-code "$APP_EMAIL_CODE" --admin-password "$ADMIN_PASSWORD" --timeout 90
+cd .. && flutter analyze && flutter test                                  # 42 tests
 ```
 
 ## 常见坑
 
 - 本机 Docker Hub 不可达：`lab.sh` 已固定 daocloud 的 nginx/mosquitto 镜像。
-- host 跑 E2E 必须 `MQTT_HOST=127.0.0.1`；`lab.sh e2e` 已处理。
-- `deploy/.env`、`deploy/mosquitto/passwd`、`firmware/**/secrets.h` 都是本地 secret，不要提交/打印。
+- host 跑 E2E 必须 `MQTT_HOST=127.0.0.1`；`lab.sh e2e` 已处理。`e2e_app.py` 必须给 `--password`（或 `APP_PASSWORD`），首次注册还要 `--email-code`（从 `docker logs sb-backend` 取）与 `--admin-password` 拿绑定码。
+- 在 `sb-backend` 容器内用 paho/aiomqtt 探 broker 时主机名是 `mosquitto`，`127.0.0.1` 会 ConnectionRefused（容器内 loopback 不是宿主机端口映射）。跨账号订阅验证看 SUBACK：128=拒绝，0=放行。
+- `deploy/.env`、`deploy/mosquitto/data/dynamic-security.json` 所在卷、`firmware/**/secrets.h` 都是本地 secret，不要提交/打印。
 - 端口冲突：8080/1883/3000 只绑 loopback；先 `lsof -nP -iTCP:<port>`。
 - Wokwi 网页不能连本机 MQTT：必须保存串口日志后用 `lab.sh bridge` 回放。
 - Wokwi 串口没有 `SBJSON`：检查 115200、库安装、diagram/sketch 是否对应。
 
 ## 边界
 
-- 已验证：双型号云端模拟、Wokwi 串口桥、OTA 拒绝、双模型 OTA E2E、管理端水质展示/趋势、App REST+app MQTT 联调（本机与云端）、提醒调度/命令回执、后端 26 tests、admin build。
+- 已验证：双型号云端模拟、Wokwi 串口桥、OTA 拒绝、双模型 OTA E2E、管理端水质展示/趋势、App 账号登录+绑定码绑定+每用户 app MQTT 联调（本机与云端）、提醒调度/命令回执、后端 48 tests、admin build。
 - 未验证：Wokwi 网页项目本轮重接入、真板面包板、OV2640/MAX98357A、BLE/无线充、真实 OTA flash。
 - 详细材料：`docs/hardware-simulation/`；Obsidian 归档：`docs/obsidian/硬件模拟环境.md`。

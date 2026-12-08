@@ -46,14 +46,14 @@ class PairingNotifier extends StateNotifier<ProvisioningState> {
     }
   }
 
-  /// API 模式：从服务端设备列表/手输 ID 选择设备并绑定。
-  Future<void> bindExisting(Device device) async {
+  /// API 模式：用设备 ID + 绑定码绑定到当前账号。
+  Future<void> bindExisting(Device device, {String bindCode = ''}) async {
     if (state is ProvisioningConnecting) return;
     state = const ProvisioningConnecting();
     try {
       final bound = await _ref
           .read(repositoryProvider)
-          .bindDevice(device, ssid: device.ssid);
+          .bindDevice(device, ssid: device.ssid, bindCode: bindCode);
       await _ref.read(deviceProvider.notifier).bind(bound);
       await _ref.read(settingsProvider.notifier).completeOnboarding();
       state = ProvisioningSuccess(bound);

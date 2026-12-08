@@ -5,6 +5,7 @@ import '../config/api_config.dart';
 import '../models/app_snapshot.dart';
 import '../models/device.dart';
 import '../services/repositories/api_smart_bottle_repository.dart';
+import 'auth_provider.dart';
 import 'dependency_providers.dart';
 import 'device_provider.dart';
 import 'drink_provider.dart';
@@ -47,6 +48,9 @@ class BootstrapNotifier extends StateNotifier<BootstrapState> {
 
   Future<bool> refresh() async {
     if (ApiConfig.useMock) return false;
+    // 未登录时不发请求：缓存的 token 过期后，启动阶段会拿空 token 反复打
+    // `/app/bootstrap` 并刷出 “未登录或登录已过期”，路由本身也会拦到登录页。
+    if (!_ref.read(authProvider).isLoggedIn) return false;
     final repository = _ref.read(repositoryProvider);
     var device = _ref.read(deviceProvider);
     if (!device.paired && ApiConfig.presetDeviceId.isNotEmpty) {
@@ -58,7 +62,11 @@ class BootstrapNotifier extends StateNotifier<BootstrapState> {
           paired: false,
           online: false,
         );
-        final bound = await repository.bindDevice(stub, ssid: '');
+        final bound = await repository.bindDevice(
+          stub,
+          ssid: '',
+          bindCode: ApiConfig.bindCode,
+        );
         await _ref.read(deviceProvider.notifier).bind(bound);
         await _ref.read(settingsProvider.notifier).completeOnboarding();
         device = bound;

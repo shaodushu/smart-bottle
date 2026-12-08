@@ -76,10 +76,19 @@ class MqttService:
         self._stopping.set()
         self.connected.clear()
 
-    async def publish(self, topic: str, payload: dict, *, retain: bool = False) -> None:
+    async def publish(
+        self, topic: str, payload: dict | None, *, retain: bool = False
+    ) -> None:
         client = self._client
         if client is None or not self.connected.is_set():
             raise MqttUnavailable("MQTT 未连接")
-        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        if payload is None:
+            body: str | bytes = b""
+        else:
+            body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
         async with self._publish_lock:
             await client.publish(topic, body, qos=1, retain=retain)
+
+    async def clear_retained(self, topic: str) -> None:
+        """Delete a retained message by publishing a zero-length payload."""
+        await self.publish(topic, None, retain=True)

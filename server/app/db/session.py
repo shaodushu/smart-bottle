@@ -69,6 +69,8 @@ def _ensure_sqlite_columns(sync_connection) -> None:  # noqa: ANN001
             "turbidity_ntu": "FLOAT",
             "battery_pct": "INTEGER",
             "distance_cm": "FLOAT",
+            "bind_code": "VARCHAR(32)",
+            "bind_code_set_at": "DATETIME",
         },
         "device_heartbeats": {
             "calibration_error_g": "FLOAT",

@@ -9,6 +9,7 @@ import {
   DesktopOutlined,
   LogoutOutlined,
   RocketOutlined,
+  TeamOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import { App, Avatar, Button, Dropdown, Layout, Menu, Space, Tag } from "antd";
@@ -23,6 +24,7 @@ const { Sider, Header, Content } = Layout;
 const items: MenuProps["items"] = [
   { key: "/", icon: <DashboardOutlined />, label: "总览" },
   { key: "/devices", icon: <DesktopOutlined />, label: "设备" },
+  { key: "/users", icon: <TeamOutlined />, label: "用户" },
   { key: "/firmwares", icon: <CloudUploadOutlined />, label: "固件" },
   { key: "/deployments", icon: <RocketOutlined />, label: "升级部署" },
   { key: "/events", icon: <BellOutlined />, label: "设备事件" },

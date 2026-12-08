@@ -60,20 +60,22 @@ cd server && uv run ruff check app tests && uv run pytest -q
 cd ../tools/posture_lab && .venv/bin/python -m pytest -q
 ```
 
-- [x] ✅ 后端 26 passed（含 app API / 业务事件 / 提醒调度）。
+- [x] ✅ 后端 48 passed（含 app API / 业务事件 / 提醒调度；2026-12-08 账号体系后）。
 - [x] ✅ posture_lab 11 passed（需本地 venv；无摄像头也可跑单测）。
 
 ### 1.5 App 数据联通
 
 ```bash
 ./tools/hardware_lab/scripts/lab.sh sim dock --demo-events
-cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --timeout 90
+cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 \
+  --email e2e-app@test.dev --password "$APP_PASSWORD" --email-code "$APP_EMAIL_CODE" \
+  --admin-password "$ADMIN_PASSWORD" --timeout 90
 ```
 
 - [x] ✅ `e2e_app.py` 本机 PASSED：设备上线 → 设置 → 测水质/坐姿 → 喝水/坐姿 → 提醒 → 管理端业务数据。
 - [x] ✅ 云端公网 8080 + `ws://<PUBLIC_HOST>:8080/mqtt` 同样 PASSED。
-- [x] ✅ App MQTT 只需 `app` 账号读 `smartbottle/v1/app/#`；设备 topic 不暴露给 App。
-- [x] ✅ iOS 模拟器真实模式：首页/喝水/水质/坐姿/提醒页读取服务端数据并实时更新。
+- [x] ✅ App 用登录返回的每用户 MQTT 凭证（dynsec `%u`）只读 `smartbottle/v1/app/u/{user_id}/#`；设备 topic 不暴露给 App，跨账号订阅被 broker 拒绝。
+- [x] ✅ iOS 模拟器真实模式：登录→绑定→首页/喝水/水质/坐姿/提醒页读取服务端数据并实时更新。
 
 ### 1.6 模拟器自测
 

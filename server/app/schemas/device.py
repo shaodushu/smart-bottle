@@ -110,12 +110,27 @@ class ActivityItemOut(BaseModel):
     detail: str | None = None
 
 
+class DeviceOwnerOut(BaseModel):
+    id: str
+    email: str
+    display_name: str
+    bound_at: datetime
+
+
+class BindCodeOut(BaseModel):
+    bind_code: str
+    created_at: datetime | None = None
+
+
 class DeviceDetailOut(DeviceOut):
     heartbeats: list[HeartbeatOut] = Field(default_factory=list)
     recent_tasks: list[TaskBriefOut] = Field(default_factory=list)
     recent_events: list[dict] = Field(default_factory=list)
     business: DeviceBusinessOut = Field(default_factory=DeviceBusinessOut)
     recent_activity: list[ActivityItemOut] = Field(default_factory=list)
+    owner: DeviceOwnerOut | None = None
+    bind_code: str | None = None
+    bind_code_set_at: datetime | None = None
 
 
 class DevicePatch(BaseModel):

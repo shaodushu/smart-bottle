@@ -12,6 +12,8 @@ from app.api.admin.devices import router as devices_router
 from app.api.admin.events import router as events_router
 from app.api.admin.firmwares import router as firmwares_router
 from app.api.admin.stats import router as stats_router
+from app.api.admin.users import router as users_router
+from app.api.app.auth import router as app_auth_router
 from app.api.app.router import router as app_router
 from app.api.device.download import router as device_download_router
 from app.core.config import Settings, get_settings
@@ -22,15 +24,56 @@ from app.db.session import create_engine, create_session_factory, init_db
 from app.mqtt.client import MqttService
 from app.mqtt.dispatcher import OtaDispatcher
 from app.mqtt.handlers import MessageHandler
+from app.mqtt.topics import app_state_topic
 from app.services.app_state_service import AppStatePublisher
+from app.services.binding_service import all_device_ids, ensure_device_bind_codes
 from app.services.command_service import CommandBroker
 from app.services.device_service import mark_all_offline_on_startup
+from app.services.mqtt_admin import ensure_broker_setup
 from app.workers.online_sweeper import OnlineSweeper
 from app.workers.reminder_scheduler import ReminderScheduler
 from app.workers.retention import RetentionWorker
 from app.workers.task_sweeper import TaskSweeper
 
 logger = logging.getLogger(__name__)
+
+
+async def _ensure_dynsec(settings: Settings) -> None:
+    """Create dynsec roles/clients before the backend MQTT client connects.
+
+    The broker starts with only the dynsec `admin` account, so the `backend`
+    client cannot log in until it exists — this must not wait on MQTT.
+    """
+    for attempt in range(1, 6):
+        try:
+            await ensure_broker_setup(settings)
+            return
+        except Exception as exc:  # noqa: BLE001 - broker may still be booting
+            logger.warning("dynsec 初始化第 %s 次失败: %s", attempt, exc)
+            await asyncio.sleep(min(2 * attempt, 10))
+    logger.warning("dynsec 初始化多次失败，MQTT 可能无法连接")
+
+
+async def _purge_legacy_retained(
+    settings: Settings,
+    mqtt: MqttService,
+    session_factory,
+) -> None:
+    """After the backend client connects, drop retained app state from the old
+    shared topic (it used to be readable by anyone holding the `app` password).
+    """
+    try:
+        await asyncio.wait_for(mqtt.connected.wait(), timeout=60)
+    except TimeoutError:
+        logger.warning("MQTT 未在 60s 内连接，跳过旧 retained 清理")
+        return
+    async with session_factory() as session:
+        device_ids = await all_device_ids(session)
+    for device_id in device_ids:
+        try:
+            await mqtt.clear_retained(app_state_topic(settings, device_id))
+        except Exception:  # noqa: BLE001
+            logger.debug("清理旧 app state topic 失败: %s", device_id)
 
 
 @asynccontextmanager
@@ -52,9 +95,13 @@ async def lifespan(app: FastAPI):
         changed = await mark_all_offline_on_startup(session)
         if changed:
             await session.commit()
+    await ensure_device_bind_codes(session_factory)
 
     tasks: list[asyncio.Task] = []
     if settings.mqtt_enabled:
+        # The broker only knows the dynsec admin account on first start, so the
+        # backend/device clients must exist before MqttService connects.
+        await _ensure_dynsec(settings)
         dispatcher = OtaDispatcher(settings, session_factory)
         publisher = AppStatePublisher(settings, session_factory)
         broker = CommandBroker(settings)
@@ -78,6 +125,10 @@ async def lifespan(app: FastAPI):
         tasks.extend(
             [
                 asyncio.create_task(mqtt.run(), name="mqtt-client"),
+                asyncio.create_task(
+                    _purge_legacy_retained(settings, mqtt, session_factory),
+                    name="legacy-retained-cleanup",
+                ),
                 asyncio.create_task(dispatcher.run(), name="ota-dispatcher"),
                 asyncio.create_task(
                     OnlineSweeper(settings, session_factory, publisher).run(),
@@ -126,8 +177,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(firmwares_router)
     app.include_router(deployments_router)
     app.include_router(stats_router)
+    app.include_router(users_router)
     app.include_router(events_router)
     app.include_router(device_download_router)
+    app.include_router(app_auth_router)
     app.include_router(app_router)
 
     @app.get("/healthz")

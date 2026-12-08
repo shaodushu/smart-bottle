@@ -71,6 +71,8 @@ class DeviceEventType(StrEnum):
     ONLINE = "online"
     OFFLINE = "offline"
     FW_CHANGED = "fw_changed"
+    BOUND = "bound"
+    UNBOUND = "unbound"
     OTA_COMMAND_SENT = "ota_command_sent"
     OTA_SUCCESS = "ota_success"
     OTA_FAILED = "ota_failed"

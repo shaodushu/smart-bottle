@@ -33,16 +33,28 @@ Base：`/api/v1/admin`。除登录外，所有接口要求 `sb_admin_session` Ht
 
 - `GET /stats`：设备总数/在线/离线、按型号与固件版本分布、固件数量、部署/任务 24h 统计、最近事件。
 - `GET /system/status`：`mqtt_connected`、`db_ok`、版本、uptime、服务器时间。
-- `GET /device-onboarding`：MQTT 接入 host/port/用户名、topic 模板、模拟器命令，以及 App 接入信息（`app_api_base`、`app_mqtt_ws_url`、`app_mqtt_username`、`app_token_configured`、`app_state_topic`）；**不返回密码或 token**。
+- `GET /device-onboarding`：MQTT 接入 host/port/用户名、topic 模板、模拟器命令，以及 App 接入信息（`app_api_base`、`app_mqtt_ws_url`、`app_auth`、`app_state_topic`、`app_bind_required`）；**不返回密码或 token**。App 实时 topic 是每用户前缀 `smartbottle/v1/app/u/<user_id>/<device_id>/state`，凭证随登录下发。
 
 ## 设备
 
 - `GET /devices?q=&online=true|false&model=&fw_version=&page=&page_size=&sort=last_seen_at&order=desc`
   - 设备字段：`id,name,model,fw_version,online,offline_reason,last_seen_at,last_heartbeat_at,rssi_dbm,uptime_s,free_heap_bytes,ip_address,ssid,weight_g,calibration_error_g,water_temp_c,tds_ppm,turbidity_ntu,battery_pct,distance_cm,chip,mac,notes,last_seen_seconds_ago,active_task`
-- `GET /devices/{id}`：详情 + 最近 60 条心跳 + 最近 5 个任务 + 最近 20 个事件 + `business`（今日饮水/坐姿/提醒/最近水质）+ `recent_activity`（四类业务事件合并，最多 20 条）。
+- `GET /devices/{id}`：详情 + 最近 60 条心跳 + 最近 5 个任务 + 最近 20 个事件 + `business`（今日饮水/坐姿/提醒/最近水质）+ `recent_activity`（四类业务事件合并，最多 20 条）+ `owner`（`id/email/display_name/bound_at`，未绑定为 `null`）+ `bind_code`/`bind_code_set_at`。
 - `PATCH /devices/{id}`：`{"name":"...","notes":"..."}`；审计。
+- `POST /devices/{id}/bind-code`：轮换设备绑定码，返回 `{"bind_code","created_at"}`；审计 `device_bind_code_rotated`。绑定码明文，只在本接口与设备详情可见。
 - `GET /devices/{id}/heartbeats?limit=60`
 - `GET /devices/{id}/tasks?page=&page_size=`
+
+## App 用户
+
+前缀 `/api/v1/admin/users`；全部要求管理员 Cookie，写操作要求 CSRF。字段与规则见 [accounts.md](accounts.md)。
+
+- `GET ""?q=&page=&page_size=`：分页列表，`q` 搜邮箱/昵称；每项含 `is_active`、`last_login_at`、`device_count`、`devices:[{id,name,online}]`。
+- `GET /{user_id}`：详情 + `bindings:[{device_id,name,online,bound_at}]` + `active_sessions`。
+- `POST /{user_id}/disable`：禁用账号；撤销全部会话、`mqtt_epoch+1`、dynsec `disableClient`。
+- `POST /{user_id}/enable`：启用；`mqtt_epoch+1`、dynsec 新密码 + `enableClient`。
+- `POST /{user_id}/sessions/revoke`：撤销全部会话（MQTT 凭证不受影响）。
+- `POST /{user_id}/devices/{device_id}/unbind`：强制解绑；轮换绑定码并清除该用户 retained state。
 
 ## 固件
 
@@ -85,7 +97,7 @@ Base：`/api/v1/admin`。除登录外，所有接口要求 `sb_admin_session` Ht
 ## 事件与审计
 
 - `GET /events?type=&device_id=&page=&page_size=`：上线/离线/注册/固件变化/OTA。
-- `GET /audit-logs?action=&actor=&page=&page_size=`：登录、改名、固件上传/删除、部署创建/重试/取消。
+- `GET /audit-logs?action=&actor=&page=&page_size=`：管理员登录、设备改名、绑定码轮换、固件上传/删除、部署创建/重试/取消、App 用户禁用/启用/撤会话/解绑。
 
 ## 设备侧下载
 

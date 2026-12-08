@@ -45,6 +45,13 @@ class DeviceNotifier extends StateNotifier<Device> {
     await _ref.read(settingsProvider.notifier).setOnboardingCompleted(false);
   }
 
+  /// 退出登录：只清本机状态，不再调服务端解绑（账号仍持有该设备）。
+  Future<void> clearLocal() async {
+    state = Device.demo.copyWith(paired: false, online: false);
+    await _store.clearDevice();
+    await _ref.read(settingsProvider.notifier).setOnboardingCompleted(false);
+  }
+
   void setOnline(bool online) {
     state = state.copyWith(
       online: online,

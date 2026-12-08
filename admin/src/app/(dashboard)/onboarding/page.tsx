@@ -89,10 +89,12 @@ export default function OnboardingPage() {
               {info.app_mqtt_ws_url}
             </Typography.Text>
           </Descriptions.Item>
-          <Descriptions.Item label="App MQTT 用户名">{info.app_mqtt_username}</Descriptions.Item>
-          <Descriptions.Item label="App token">
-            <Tag color={info.app_token_configured ? "success" : "warning"}>
-              {info.app_token_configured ? "已配置" : "未配置"}
+          <Descriptions.Item label="登录方式" span={2}>
+            {info.app_auth}
+          </Descriptions.Item>
+          <Descriptions.Item label="设备绑定">
+            <Tag color={info.app_bind_required ? "blue" : "default"}>
+              {info.app_bind_required ? "需要绑定码" : "无需绑定"}
             </Tag>
           </Descriptions.Item>
           <Descriptions.Item label="App state topic" span={2}>
@@ -102,7 +104,9 @@ export default function OnboardingPage() {
           </Descriptions.Item>
         </Descriptions>
         <div className="muted" style={{ fontSize: 13, marginTop: 12 }}>
-          密码和 token 只放在服务器 <span className="mono">deploy/.env</span>，本页不展示。Flutter 用
+          App 用户登录后获得自己的 Bearer token 与 MQTT 凭证，MQTT 只能订阅{" "}
+          <span className="mono">u/&lt;自己的 user_id&gt;/#</span>。绑定设备需要管理员在设备详情页提供的绑定码；密码与
+          token 只放在服务器 <span className="mono">deploy/.env</span>，本页不展示。Flutter 用
           <span className="mono"> --dart-define=USE_MOCK=false </span> 和对应 API/MQTT 参数联调。
         </div>
       </Card>

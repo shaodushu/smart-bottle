@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../config/api_config.dart';
 import '../../models/app_settings.dart';
 import '../../models/app_snapshot.dart';
+import '../../models/auth.dart';
 import '../../models/device.dart';
 import '../../models/device_option.dart';
 import '../../models/drink.dart';
@@ -27,18 +28,29 @@ class AppApiException implements Exception {
 }
 
 class AppApiClient {
-  AppApiClient({http.Client? client, String? baseUrl, String? token})
-    : _client = client ?? http.Client(),
-      _baseUrl = baseUrl ?? ApiConfig.apiBaseUrl,
-      _token = token ?? ApiConfig.apiToken;
+  AppApiClient({
+    http.Client? client,
+    String? baseUrl,
+    String? token,
+    this.onUnauthorized,
+  }) : _client = client ?? http.Client(),
+       _baseUrl = baseUrl ?? ApiConfig.apiBaseUrl,
+       token = token ?? '';
 
   final http.Client _client;
   final String _baseUrl;
-  final String _token;
+
+  /// 401 时通知上层清会话；未带 token 的请求（登录/注册）不触发。
+  void Function()? onUnauthorized;
+
+  /// 登录/登出时更新 Bearer token；空串表示匿名。
+  String token;
+
+  void close() => _client.close();
 
   Map<String, String> get _headers => {
     'Content-Type': 'application/json',
-    if (_token.isNotEmpty) 'Authorization': 'Bearer $_token',
+    if (token.isNotEmpty) 'Authorization': 'Bearer $token',
   };
 
   Uri _uri(String path, [Map<String, String>? query]) {
@@ -60,6 +72,9 @@ class AppApiClient {
     final response = await http.Response.fromStream(streamed);
     final bodyText = utf8.decode(response.bodyBytes, allowMalformed: true);
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (response.statusCode == 401 && token.isNotEmpty) {
+        onUnauthorized?.call();
+      }
       var message = '请求失败（${response.statusCode}）';
       try {
         final decoded = jsonDecode(bodyText);
@@ -82,6 +97,110 @@ class AppApiClient {
         .whereType<Map<String, dynamic>>()
         .map(DeviceOption.fromApiJson)
         .toList();
+  }
+
+  /// 用设备 ID + 绑定码绑定设备；返回校验过归属的设备信息。
+  Future<Device> bindDevice(String deviceId, String bindCode) async {
+    final decoded = await _send(
+      'POST',
+      '/app/devices/bind',
+      body: {'device_id': deviceId, 'bind_code': bindCode},
+    );
+    return Device.fromApiJson(decoded as Map<String, dynamic>);
+  }
+
+  Future<void> unbindDevice(String deviceId) async {
+    await _send('DELETE', '/app/devices/$deviceId');
+  }
+
+  Future<AuthSession> login(String email, String password) async {
+    final decoded = await _send(
+      'POST',
+      '/app/auth/login',
+      body: {'email': email, 'password': password},
+    );
+    return AuthSession.fromJson(decoded as Map<String, dynamic>);
+  }
+
+  Future<AuthSession> register({
+    required String email,
+    required String code,
+    required String password,
+    String displayName = '',
+  }) async {
+    final decoded = await _send(
+      'POST',
+      '/app/auth/register',
+      body: {
+        'email': email,
+        'code': code,
+        'password': password,
+        if (displayName.isNotEmpty) 'display_name': displayName,
+      },
+    );
+    return AuthSession.fromJson(decoded as Map<String, dynamic>);
+  }
+
+  /// 请求邮箱验证码；返回有效期秒数。
+  Future<int> requestEmailCode(String email, String purpose) async {
+    final decoded = await _send(
+      'POST',
+      '/app/auth/email-code',
+      body: {'email': email, 'purpose': purpose},
+    );
+    final map = decoded as Map<String, dynamic>? ?? const {};
+    return (map['expires_in_seconds'] as num?)?.toInt() ?? 600;
+  }
+
+  Future<void> logout() async {
+    await _send('POST', '/app/auth/logout');
+  }
+
+  Future<AuthSession> me() async {
+    final decoded = await _send('GET', '/app/auth/me');
+    return AuthSession.fromJson(decoded as Map<String, dynamic>);
+  }
+
+  Future<AuthSession> updateProfile(String displayName) async {
+    final decoded = await _send(
+      'PATCH',
+      '/app/auth/me',
+      body: {'display_name': displayName},
+    );
+    return AuthSession.fromJson(decoded as Map<String, dynamic>);
+  }
+
+  Future<MqttCredentials?> changePassword(
+    String oldPassword,
+    String newPassword,
+  ) async {
+    final decoded = await _send(
+      'POST',
+      '/app/auth/password',
+      body: {'old_password': oldPassword, 'new_password': newPassword},
+    );
+    return _mqttFrom(decoded);
+  }
+
+  Future<MqttCredentials?> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    final decoded = await _send(
+      'POST',
+      '/app/auth/password/reset',
+      body: {'email': email, 'code': code, 'new_password': newPassword},
+    );
+    return _mqttFrom(decoded);
+  }
+
+  MqttCredentials? _mqttFrom(dynamic decoded) {
+    if (decoded is! Map<String, dynamic>) return null;
+    final raw = decoded['mqtt'];
+    if (raw is! Map<String, dynamic>) return null;
+    final creds = MqttCredentials.fromJson(raw);
+    return creds.isUsable ? creds : null;
   }
 
   Future<Device> getDevice(String deviceId) async {
