@@ -1,5 +1,7 @@
 # 设备线路走线（硬件接线 + 数据链路）
 
+> **归档快照（2026-12-06），可能已过时。** 以 [`docs/hardware-simulation/wiring.md`](../../hardware-simulation/wiring.md) 与 [`real-hardware-guide.md`](../../hardware-simulation/real-hardware-guide.md) 为准；真实两块板统一 ESP32-S3，C3 仅 legacy。
+
 本文把「设备线路走线」拆成两部分：
 
 1. **硬件走线**：两块板之间、板与传感器/外设之间、面包板逐针。

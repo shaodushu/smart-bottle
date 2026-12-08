@@ -26,7 +26,7 @@ App 真实模式：`USE_MOCK=false`，邮箱+密码登录（首次注册需要�
 | 层级 | 入口 | 说明 |
 | --- | --- | --- |
 | 云端 MQTT 假设备 | `lab.sh sim dock\|base` | `tools/device_sim`，在线/心跳/OTA，水质字段随 heartbeat 入库 |
-| 固件/GPIO | Wokwi 网页 | S3 `diagram.json` + `sketch.ino`；串口日志经 `sb-sim bridge` |
+| 固件/GPIO | Wokwi 网页 / VS Code | S3 `diagram.json` + `sketch.ino`；串口日志经 `sb-sim bridge`；有 `secrets.h` 时固件直连云 MQTT |
 | 实物面包板 | 同上一份 sketch | 按 `docs/hardware-simulation/wiring.md` 接线；真板 `USE_ADS1115=1` |
 | Mac 摄像头姿态 | `tools/posture_lab` | MediaPipe；`lab.sh posture` 跑 11 项测试 |
 
@@ -36,9 +36,10 @@ App 真实模式：`USE_MOCK=false`，邮箱+密码登录（首次注册需要�
 - 本地工程：`tools/hardware_lab/firmware/desk-dock-s3/{diagram.json,sketch.ino,libraries.txt}`
 - 详细：`docs/hardware-simulation/wokwi-web.md`；Wokwi 文档：<https://docs.wokwi.com/>
 - Wokwi for VS Code（推荐实时）：打开 `tools/hardware_lab/wokwi_vscode/`，F1 Start Simulator，RFC2217 端口 4000；`lab.sh bridge --source serial:rfc2217://localhost:4000 --idle-timeout 60`（串口静默自动下线）。模拟器标签页必须可见。
-- 网页可保存 `SBJSON` 日志回放；CLI 仅短时兜底（token/配额，不提交）。
-- Wokwi 网页不能直连本机 MQTT；日志回放是快照/延迟链路。
+- Wokwi 虚拟 WiFi（`Wokwi-GUEST`，空密码，信道 6）免费；公共 IoT Gateway 只出站、无 ICMP，TCP/UDP 放行。所以 **方案 B**：放 `secrets.h`（`MQTT_URI=ws://175.24.165.179:8080/mqtt`、`MQTT_USER=device`、`DEVICE_ID=client_id`）后固件自己连云端，串口出现 `# direct MQTT connected`，不需要 bridge。1883 公网未放行；连本机/入站才要付费 Private Gateway（方案 B 不需要）。
+- Wokwi 网页不能直连本机 MQTT 且项目文件公开，不能放 `secrets.h`；网页一律走日志回放/bridge。直连只在 VS Code/真板。
 - Wokwi 无 ADS1115 官方件：TDS/浊度用 ESP32 ADC+电位器；真板走 ADS1115。
+- Wokwi 无 ESP32-CAM 板、无任何 camera part（OV2640/OV7670），S3 的 I2S 标 ❌ Not implemented，无 LCD_CAM 条目；官方 feature request 仍 open。付费也不解锁外设——摄像头用 `tools/posture_lab` / 真板。
 - C3 Wokwi 项目仅 legacy；真实/虚拟主线统一 S3。
 
 ## 串口桥
@@ -88,11 +89,12 @@ cd .. && flutter analyze && flutter test                                  # 42 t
 - 在 `sb-backend` 容器内用 paho/aiomqtt 探 broker 时主机名是 `mosquitto`，`127.0.0.1` 会 ConnectionRefused（容器内 loopback 不是宿主机端口映射）。跨账号订阅验证看 SUBACK：128=拒绝，0=放行。
 - `deploy/.env`、`deploy/mosquitto/data/dynamic-security.json` 所在卷、`firmware/**/secrets.h` 都是本地 secret，不要提交/打印。
 - 端口冲突：8080/1883/3000 只绑 loopback；先 `lsof -nP -iTCP:<port>`。
-- Wokwi 网页不能连本机 MQTT：必须保存串口日志后用 `lab.sh bridge` 回放。
+- Wokwi 网页不能连本机 MQTT：必须保存串口日志后用 `lab.sh bridge` 回放。网页也无法直连云端（项目文件公开，不能放 `secrets.h`）；直连走 VS Code/真板。
+- 直连版串口无 `# direct MQTT connected`：查 `MQTT_URI`（`ws://…:8080/mqtt`）、`DEVICE_ID==client_id`、device 密码、Wi-Fi 用 `Wokwi-GUEST`/信道 6。WS 握手 502 = 缺 `Sec-WebSocket-Protocol: mqtt`（esp-mqtt 默认带）。
 - Wokwi 串口没有 `SBJSON`：检查 115200、库安装、diagram/sketch 是否对应。
 
 ## 边界
 
-- 已验证：双型号云端模拟、Wokwi 串口桥、OTA 拒绝、双模型 OTA E2E、管理端水质展示/趋势、App 账号登录+绑定码绑定+每用户 app MQTT 联调（本机与云端）、提醒调度/命令回执、后端 48 tests、admin build。
-- 未验证：Wokwi 网页项目本轮重接入、真板面包板、OV2640/MAX98357A、BLE/无线充、真实 OTA flash。
+- 已验证：双型号云端模拟、Wokwi 串口桥、方案 B 固件直连（双模式编译 + device 凭证经 `ws://…:8080/mqtt` 发布 hello/status/heartbeat 并云端落库、`ota/command`+`command` SUBACK granted）、OTA 拒绝、双模型 OTA E2E、管理端水质展示/趋势、App 账号登录+绑定码绑定+每用户 app MQTT 联调（本机与云端）、提醒调度/命令回执、后端 48 tests、admin build。
+- 未验证：Wokwi 模拟器内直连整链路（需 VS Code 手动 Start Simulator）、真板面包板、OV2640/MAX98357A、BLE/无线充、真实 OTA flash。
 - 详细材料：`docs/hardware-simulation/`；Obsidian 归档：`docs/obsidian/硬件模拟环境.md`。

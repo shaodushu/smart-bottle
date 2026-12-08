@@ -1,5 +1,7 @@
 # 硬件模拟环境（Hardware Simulation）
 
+> **归档快照（2026-12-06），可能已过时。** 可执行文档以 [`docs/hardware-simulation/README.md`](../../hardware-simulation/README.md) 为准。已过时的点：Wokwi 网页/VS Code 固件在放 `secrets.h` 后可直连云 broker（`ws://<host>:8080/mqtt`，方案 B）；Wokwi 无摄像头 part，付费也不解锁；真实板统一 S3。
+
 回答三个问题并给出可执行入口：
 
 1. **当前 Mac 能不能模拟硬件设备？** 能模拟「云端设备行为」和「部分固件外设」，不能凭空模拟真实传感器精度与摄像头/无线充/BLE。

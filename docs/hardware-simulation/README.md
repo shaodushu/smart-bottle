@@ -17,7 +17,7 @@
 | 层级 | 本机做法 | 能验证 | 不能验证 |
 | --- | --- | --- | --- |
 | 云端 MQTT 假设备 | `sb-sim run`（`tools/device_sim`） | 上线/LWT、心跳、双模型、OTA 状态机、离线补发、失败重试 | 真实传感器、真实 flash 写入 |
-| 固件/GPIO 仿真 | Wokwi 网页 + `sb-sim bridge` | 固件编译/运行、GPIO/I2C/ADC、OLED、串口 JSON 上报 | ADS1115 时序、OV2640/音频、RF/功耗 |
+| 固件/GPIO 仿真 | Wokwi 网页 + `sb-sim bridge`；VS Code 固件可直连云 MQTT | 固件编译/运行、GPIO/I2C/ADC、OLED、串口 JSON 上报、Wi-Fi 出站 | ADS1115 时序、OV2640/音频、RF/功耗、入站连接 |
 | 实物面包板 | 同一份 Arduino sketch | 真实 TDS/浊度/称重/温度、ADS1115、Wi-Fi | （需硬件） |
 | Mac 摄像头姿态 | `tools/posture_lab` | MediaPipe 关键点、坐姿分类、CSV/统计 | 立板摄像头几何、端侧 S3 推理 |
 
@@ -50,7 +50,7 @@ Wokwi 网页固件仿真：打开 [S3 项目](https://wokwi.com/projects/4826353
   --source file:/tmp/wokwi-dock.log --replay-delay-ms 200 --hold
 ```
 
-Wokwi 网页不能直连本机 MQTT；详见 [`wokwi-web.md`](wokwi-web.md)。
+Wokwi 网页不能直连本机 MQTT；详见 [`wokwi-web.md`](wokwi-web.md)。**Wokwi for VS Code / 真板**则不需要 bridge：放了 `secrets.h` 固件会自己经 `ws://175.24.165.179:8080/mqtt` 连云 broker（Wokwi 虚拟 WiFi 免费、公共网关只出站），见 `tools/hardware_lab/wokwi_vscode/README.md`。
 
 串口桥（真板 USB/回放）：
 
@@ -97,7 +97,7 @@ flowchart LR
 ## 当前限制
 
 - **无真机**：面包板部分交付固件/接线/标定清单，验收状态为「未验证」。
-- **Wokwi 网页不能访问本机 MQTT**：串口日志回放是快照/延迟链路，不是实时设备。
+- **Wokwi 网页不能访问本机 MQTT**：串口日志回放是快照/延迟链路，不是实时设备。VS Code 模拟器里固件可直连云 broker（方案 B），但那要求 `secrets.h`；网页项目文件公开，不能放凭证。
 - **Wokwi 无 OV2640/音频/ADS1115**：摄像头用 `posture_lab`；ADS1115 用 ESP32 ADC + 电位器替代。
 - **BLE 未实现**：真实瓶底 S3 先用串口/MQTT 直连；BLE→基座仍无桥接固件。C3 仅 legacy。
 - **App 已接入真实数据**：`USE_MOCK=false` 后邮箱+密码登录，走 `/api/v1/app` + 每用户 MQTT state（`smartbottle/v1/app/u/{user_id}/…`）；Mock 模式仍是 `USE_MOCK=true` 的默认。

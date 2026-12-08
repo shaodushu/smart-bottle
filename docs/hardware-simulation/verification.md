@@ -103,9 +103,10 @@ uv run python -m unittest discover -s tests -v
 ### 2.1.1 VS Code / CLI 实时链路
 
 - [x] ✅ `wokwi_vscode/wokwi.toml` 含 `rfc2217ServerPort = 4000`；`wokwi-cli lint` 仅 2 个 unsupported-part info。
-- [x] ✅ `wokwi_vscode/build.sh` PlatformIO 编译成功。
-- [ ] ⚠️ Wokwi for VS Code：Start Simulator，保持标签页可见；`lab.sh bridge --source serial:rfc2217://localhost:4000` 实时入库。
-- [ ] ⚠️ CLI 兜底：`WOKWI_CLI_TOKEN` + `run_cli.sh`；免费 5 分钟/月度配额，不能长期挂。
+- [x] ✅ `wokwi_vscode/build.sh` PlatformIO 编译成功（无 `secrets.h`：RAM 7.6% / Flash 11.0%；有 `secrets.h` 直连版：RAM 15.4% / Flash 33.6%，均 SUCCESS）。
+- [x] ✅ 固件直连链路（不经过模拟器）：用 device 凭证 + `ws://175.24.165.179:8080/mqtt`（paho 等价报文）发布 hello/status/heartbeat → 云端 `devices.wokwi-dock-01` 落库 `fw_version=0.2.0 / rssi_dbm=-58 / ssid=Wokwi-GUEST / ip=10.13.37.2`；订阅 `ota/command` + `command` SUBACK 均为 granted。
+- [ ] ⚠️ Wokwi for VS Code：Start Simulator，串口应出现 `# wifi Wokwi-GUEST …`、`# direct MQTT connected`，后台/App 直接看到 `wokwi-dock-01` 实时在线（不再需要 bridge）。
+- [ ] ⚠️ CLI 兜底：`WOKWI_CLI_TOKEN` + `run_cli.sh`；免费 5 分钟/月度配额，不能长期挂。当前 `~/.wokwi/user.tok` 是 VS Code license 而非 CI token，CLI 报 `API Error: Unauthorized`。
 - [x] ✅ `sources.py` 用 pyserial `serial_for_url`，支持 `rfc2217://` 和普通 `/dev`。
 
 ### 2.2 真实 S3 接线/上板
@@ -153,7 +154,9 @@ uv run python -m unittest discover -s tests -v
 | 端口 8080/1883/3000 被占 | `lsof -nP -iTCP:<port>` 查占用；停旧服务或临时改端口 |
 | host 跑 E2E 连不上 broker | 必须 `MQTT_HOST=127.0.0.1`；`lab.sh e2e` 已处理 |
 | bridge 设备刚上线又离线 | 同一 `device_id` 有两个进程（client_id 冲突）；一台设备只留一个进程 |
-| Wokwi 网页不能访问本机 MQTT | 保存串口日志后用 `lab.sh bridge` 回放 |
+| Wokwi 网页不能访问本机 MQTT | 保存串口日志后用 `lab.sh bridge` 回放；或用 VS Code + `secrets.h` 直连云（方案 B） |
 | Wokwi 串口没有 `SBJSON` | 波特率 115200；库是否安装；是否用对 sketch/diagram |
-| 固件串口没有 `SBJSON` | 串口波特率 115200；库未安装；`USE_WIFI_MQTT=1` 但缺 `secrets.h` |
+| 固件串口没有 `SBJSON` | 串口波特率 115200；库未安装 |
+| 直连版串口无 `# direct MQTT connected` | 检查 `secrets.h` 的 `MQTT_URI`（`ws://…:8080/mqtt`）、`DEVICE_ID==client_id`、device 密码；Wi-Fi 需 `Wokwi-GUEST`/信道 6 |
+| WS 握手 502 | 网关要求 `Sec-WebSocket-Protocol: mqtt`；esp-mqtt 默认带，手写客户端要显式加 |
 | OTA 任务一直 pending | 设备 ID 与固件 model 不匹配；或设备不在线；看后端日志 |

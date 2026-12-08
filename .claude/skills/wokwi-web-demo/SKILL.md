@@ -32,9 +32,13 @@ lab.sh bridge --device-id wokwi-dock-01 --model desk-dock-s3 \
 
 Wokwi for VS Code 的 RFC2217 端口由 `wokwi_vscode/wokwi.toml` 的 `rfc2217ServerPort = 4000` 开启。
 
+## 方案 B：固件直连云 MQTT（VS Code / 真板）
+
+Wokwi 虚拟 WiFi（`Wokwi-GUEST`，空密码，信道 6）免费；公共网关只出站、无 ICMP、TCP/UDP 放行。放 `firmware/desk-dock-s3/secrets.h`（从 `secrets.h.example` 复制）填 `MQTT_URI=ws://175.24.165.179:8080/mqtt`、`MQTT_USER=device`、`MQTT_PASSWORD`、`DEVICE_ID=wokwi-dock-01`（必须等于 client_id），`build.sh` 后 Start Simulator，串口出现 `# direct MQTT connected`，后台/App 直接看到设备，不需要 bridge。1883 公网未放行；连本机/入站才要付费 Private Gateway（不需要）。
+
 ## 数据到 App/后端
 
-Wokwi 网页不能访问本机 MQTT。保存串口日志后：
+Wokwi 网页不能访问本机 MQTT，项目文件公开也不能放 `secrets.h`。保存串口日志后：
 
 ```bash
 cd /Users/baymax/Code/smart-bottle
@@ -49,8 +53,9 @@ App 绑定 `wokwi-dock-01`。
 ## 边界
 
 - 不用 Wokwi CLI/CI；不保存 token；免费/付费功能以 Wokwi docs 为准。
-- 网页不直连本机 MQTT；日志回放是快照/延迟链路。
-- Wokwi 没有 ADS1115/OV2640/音频/OTA；真板/`sb-sim` 验证其余链路。
+- 网页不直连本机 MQTT；日志回放是快照/延迟链路。直连云端用 VS Code/真板 + `secrets.h`（方案 B）。
+- Wokwi 没有 ESP32-CAM/OV2640/任何 camera part；S3 的 I2S 标 ❌ Not implemented，无 LCD_CAM。相机需求仍 open，付费也不解锁；摄像头用 `tools/posture_lab` / 真板。
+- Wokwi 没有 ADS1115/音频/OTA；真板/`sb-sim` 验证其余链路。
 - C3 项目仅 legacy。
 
 ## 验收

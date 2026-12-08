@@ -1,5 +1,7 @@
 # 硬件模拟环境验收清单
 
+> **归档快照（2026-12-06），可能已过时。** 以 [`docs/hardware-simulation/verification.md`](../../hardware-simulation/verification.md) 为准（含方案 B 直连、App 数据联通、部署/OTA 回归）。
+
 > 状态标记：✅ 本机已实测；⚠️ 需人工；❌ 等真机/外设。
 
 ## 1. 本机自动化（P0）

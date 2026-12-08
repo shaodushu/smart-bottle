@@ -4,11 +4,17 @@
 //
 // Serial protocol (one JSON per line, prefixed with SBJSON:):
 //   hello / status / heartbeat / telemetry
-// The bridge (`sb-sim bridge`) maps these to MQTT. Direct Wi-Fi MQTT is optional.
+// The bridge (`sb-sim bridge`) maps these to MQTT; that path always works.
+//
+// Direct Wi-Fi MQTT (plan B): if a local `secrets.h` exists, the firmware also
+// connects to the broker itself. `MQTT_URI` accepts `ws://host:8080/mqtt`
+// (Wokwi / public gateway, MQTT over WebSocket) or `mqtt://host:1883` (LAN).
+// The client id is the device id because the broker scopes device topics with %c.
 
 #include <Arduino.h>
 #include <esp_system.h>
 #include <math.h>
+#include <string.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -20,8 +26,17 @@
 #define USE_ADS1115 0  // Wokwi: 0 (pots on ESP32 ADC); breadboard: 1 (ADS1115 AIN1/AIN2)
 #endif
 
+// Direct Wi-Fi MQTT turns on automatically when secrets.h sits next to the
+// sketch: Wokwi for VS Code, a real board, or a Wokwi web project that added
+// the file. The shared wokwi.com project deliberately ships only sketch.ino +
+// diagram.json, because a web project's files are public and the device
+// credential would be readable by anyone; it keeps using the serial bridge.
 #ifndef USE_WIFI_MQTT
-#define USE_WIFI_MQTT 0  // direct Wi-Fi MQTT is optional; default is serial bridge
+#if __has_include("secrets.h")
+#define USE_WIFI_MQTT 1
+#else
+#define USE_WIFI_MQTT 0
+#endif
 #endif
 
 #if USE_ADS1115
@@ -31,15 +46,13 @@ Adafruit_ADS1115 ads;
 
 #if USE_WIFI_MQTT
 #include <WiFi.h>
-#include <PubSubClient.h>
+#include "mqtt_client.h"  // esp-mqtt from the Arduino core (supports ws:// URIs)
 #include "secrets.h"
-WiFiClient netClient;
-PubSubClient mqtt(netClient);
 #endif
 
 #define MODEL "desk-dock-s3"
 #define CHIP "esp32s3"
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.2.0"
 #define DEFAULT_DEVICE_ID "wokwi-dock-01"
 #define DEVICE_NAME "Wokwi Desk Dock"
 
@@ -98,32 +111,202 @@ void logLine(const char *text) {
   Serial0.println(text);
 }
 
+#if USE_WIFI_MQTT
+esp_mqtt_client_handle_t mqttClient = nullptr;
+volatile bool mqttConnected = false;
+volatile bool mqttJustConnected = false;
+
+const char *wifiSsid() {
+  static char buf[33];
+  if (WiFi.status() != WL_CONNECTED) {
+    return "";
+  }
+  snprintf(buf, sizeof(buf), "%s", WiFi.SSID().c_str());
+  return buf;
+}
+
+const char *wifiIp() {
+  static char buf[20];
+  if (WiFi.status() != WL_CONNECTED) {
+    return "";
+  }
+  snprintf(buf, sizeof(buf), "%s", WiFi.localIP().toString().c_str());
+  return buf;
+}
+
+int wifiRssi() { return WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0; }
+
+// Tiny helper for the two string fields we send back (task_id/request_id/type).
+String jsonField(const String &json, const char *key) {
+  String needle = String("\"") + key + "\":\"";
+  int idx = json.indexOf(needle);
+  if (idx < 0) {
+    return String();
+  }
+  int start = idx + needle.length();
+  int end = json.indexOf('"', start);
+  return end > start ? json.substring(start, end) : String();
+}
+
+// The broker scopes the device role to smartbottle/v1/devices/%c/#, so the
+// client id must equal the device id. Runs on the main loop or on the esp-mqtt
+// task (ota/result), so the topic buffer stays local.
+int publishMqtt(const char *suffix, const char *json, bool retain) {
+  if (mqttClient == nullptr || !mqttConnected) {
+    return -1;
+  }
+  char topic[128];
+  snprintf(topic, sizeof(topic), "smartbottle/v1/devices/%s/%s", deviceId(), suffix);
+  // enqueue() is non-blocking; publish() can block the loop for up to 10 s.
+  return esp_mqtt_client_enqueue(mqttClient, topic, json, 0, 1, retain, false);
+}
+
+void handleIncoming(esp_mqtt_event_handle_t event) {
+  if (event->data == nullptr || event->data_len <= 0) {
+    return;
+  }
+  const String payload(event->data, event->data_len);
+  const String topic(event->topic, event->topic_len);
+  if (topic.endsWith("/ota/command")) {
+    // No OTA implementation here: reject quickly instead of leaving the task
+    // pending for 30 minutes (same behaviour as sb-sim bridge).
+    String taskId = jsonField(payload, "task_id");
+    if (taskId.isEmpty()) {
+      return;
+    }
+    char buf[320];
+    snprintf(
+        buf,
+        sizeof(buf),
+        "{\"v\":1,\"device_id\":\"%s\",\"task_id\":\"%s\",\"attempt\":1,"
+        "\"state\":\"failed\",\"error_code\":\"ota_unsupported\","
+        "\"error_message\":\"Wokwi firmware does not implement OTA\"}",
+        deviceId(), taskId.c_str());
+    publishMqtt("ota/result", buf, false);
+    logLine("# ota command rejected");
+  } else if (topic.endsWith("/command")) {
+    // App commands need real sensor semantics; answer instead of letting the
+    // backend wait for its timeout.
+    String requestId = jsonField(payload, "request_id");
+    String kind = jsonField(payload, "type");
+    if (requestId.isEmpty()) {
+      return;
+    }
+    char buf[256];
+    snprintf(
+        buf,
+        sizeof(buf),
+        "{\"v\":1,\"device_id\":\"%s\",\"request_id\":\"%s\",\"type\":\"%s\","
+        "\"ok\":false,\"error\":\"unsupported_command\"}",
+        deviceId(), requestId.c_str(), kind.c_str());
+    publishMqtt("command/result", buf, false);
+    logLine("# command rejected");
+  }
+}
+
+void mqttEventHandler(void *, esp_event_base_t, int32_t eventId, void *eventData) {
+  auto event = static_cast<esp_mqtt_event_handle_t>(eventData);
+  switch (static_cast<esp_mqtt_event_id_t>(eventId)) {
+    case MQTT_EVENT_CONNECTED: {
+      mqttConnected = true;
+      mqttJustConnected = true;
+      logLine("# direct MQTT connected");
+      // Subscribe from the event callback: esp-mqtt serialises these calls.
+      char topic[128];
+      snprintf(topic, sizeof(topic), "smartbottle/v1/devices/%s/ota/command", deviceId());
+      esp_mqtt_client_subscribe(mqttClient, topic, 1);
+      snprintf(topic, sizeof(topic), "smartbottle/v1/devices/%s/command", deviceId());
+      esp_mqtt_client_subscribe(mqttClient, topic, 1);
+      break;
+    }
+    case MQTT_EVENT_DISCONNECTED:
+      mqttConnected = false;
+      logLine("# direct MQTT disconnected");
+      break;
+    case MQTT_EVENT_DATA:
+      handleIncoming(event);
+      break;
+    case MQTT_EVENT_ERROR:
+      logLine("# direct MQTT error");
+      break;
+    default:
+      break;
+  }
+}
+
+void connectWifi() {
+  if (WiFi.status() == WL_CONNECTED) {
+    return;
+  }
+#ifdef WIFI_CHANNEL
+  // Wokwi-GUEST lives on channel 6; giving the channel skips the scan (~4 s).
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD, WIFI_CHANNEL);
+#else
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+#endif
+  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) {
+    delay(250);
+  }
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.printf("# wifi %s %s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
+  } else {
+    logLine("# wifi connect timeout");
+  }
+}
+
+void setupMqtt() {
+  static char willPayload[160];
+  snprintf(
+      willPayload, sizeof(willPayload),
+      "{\"v\":1,\"device_id\":\"%s\",\"online\":false,\"reason\":\"lwt\"}", deviceId());
+  static char willTopic[128];
+  snprintf(
+      willTopic, sizeof(willTopic), "smartbottle/v1/devices/%s/status", deviceId());
+
+  esp_mqtt_client_config_t cfg = {};
+  cfg.broker.address.uri = MQTT_URI;
+  cfg.credentials.client_id = deviceId();
+  cfg.credentials.username = MQTT_USER;
+  cfg.credentials.authentication.password = MQTT_PASSWORD;
+  cfg.session.last_will.topic = willTopic;
+  cfg.session.last_will.msg = willPayload;
+  cfg.session.last_will.msg_len = (int)strlen(willPayload);
+  cfg.session.last_will.qos = 1;
+  cfg.session.last_will.retain = 1;
+  cfg.session.keepalive = 30;
+  cfg.network.reconnect_timeout_ms = 5000;
+  cfg.buffer.size = 1024;
+
+  mqttClient = esp_mqtt_client_init(&cfg);
+  if (mqttClient == nullptr) {
+    logLine("# mqtt init failed");
+    return;
+  }
+  esp_mqtt_client_register_event(
+      mqttClient, MQTT_EVENT_ANY, mqttEventHandler, nullptr);
+  esp_mqtt_client_start(mqttClient);
+}
+
+void connectWifiAndMqtt() {
+  connectWifi();
+  if (mqttClient == nullptr) {
+    setupMqtt();
+  }
+}
+#endif
+
 void emit(const char *suffix, const char *json) {
   Serial.print("SBJSON:");
   Serial.println(json);
   Serial0.print("SBJSON:");
   Serial0.println(json);
 #if USE_WIFI_MQTT
-  if (!mqtt.connected()) {
-    return;
-  }
-  String topic = String("smartbottle/v1/devices/") + deviceId() + "/" + suffix;
-  mqtt.publish(topic.c_str(), json);
+  // Match the serial-bridge mapping: raw sensor frames stay under lab/.
+  const char *topicSuffix = strcmp(suffix, "telemetry") == 0 ? "lab/telemetry" : suffix;
+  bool retain = strcmp(suffix, "status") == 0;
+  publishMqtt(topicSuffix, json, retain);
 #endif
 }
-
-#if USE_WIFI_MQTT
-void connectWifiAndMqtt() {
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  for (int i = 0; i < 30 && WiFi.status() != WL_CONNECTED; i++) {
-    delay(500);
-  }
-  mqtt.setServer(MQTT_HOST, MQTT_PORT);
-  if (mqtt.connect(deviceId(), MQTT_USER, MQTT_PASSWORD)) {
-    logLine("# direct MQTT connected");
-  }
-}
-#endif
 
 void setupDisplay() {
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
@@ -247,28 +430,50 @@ void sendHello() {
 }
 
 void sendStatus(bool online) {
-  char buf[192];
+#if USE_WIFI_MQTT
+  char buf[320];
   snprintf(
       buf,
       sizeof(buf),
-      "{\"type\":\"status\",\"online\":%s,\"rssi_dbm\":-52,"
-      "\"ip\":\"127.0.0.1\",\"ssid\":\"Wokwi-GUEST\",\"reason\":\"%s\"}",
-      online ? "true" : "false", online ? "" : "shutdown");
+      "{\"type\":\"status\",\"online\":%s,\"model\":\"%s\",\"fw_version\":\"%s\","
+      "\"rssi_dbm\":%d,\"ip\":\"%s\",\"ssid\":\"%s\",\"uptime_s\":%lu,"
+      "\"free_heap_bytes\":%u,\"reason\":\"%s\"}",
+      online ? "true" : "false", MODEL, FW_VERSION, wifiRssi(), wifiIp(), wifiSsid(),
+      millis() / 1000UL, (unsigned)ESP.getFreeHeap(), online ? "" : "shutdown");
+#else
+  char buf[320];
+  snprintf(
+      buf,
+      sizeof(buf),
+      "{\"type\":\"status\",\"online\":%s,\"model\":\"%s\",\"fw_version\":\"%s\","
+      "\"rssi_dbm\":-52,\"ip\":\"127.0.0.1\",\"ssid\":\"Wokwi-GUEST\",\"reason\":\"%s\"}",
+      online ? "true" : "false", MODEL, FW_VERSION, online ? "" : "shutdown");
+#endif
   emit("status", buf);
 }
 
 void sendHeartbeat() {
-  char buf[320];
+#if USE_WIFI_MQTT
+  char net[160];
+  snprintf(
+      net, sizeof(net),
+      "\"rssi_dbm\":%d,\"ip\":\"%s\",\"ssid\":\"%s\",\"uptime_s\":%lu,"
+      "\"free_heap_bytes\":%u",
+      wifiRssi(), wifiIp(), wifiSsid(), millis() / 1000UL, (unsigned)ESP.getFreeHeap());
+#else
+  char net[64];
+  snprintf(net, sizeof(net), "\"rssi_dbm\":-52");
+#endif
+  char buf[448];
   snprintf(
       buf,
       sizeof(buf),
       "{\"type\":\"heartbeat\",\"model\":\"%s\",\"fw_version\":\"%s\","
       "\"weight_g\":%d,\"calibration_error_g\":1.2,\"water_temp_c\":%.1f,"
-      "\"tds_ppm\":%d,\"turbidity_ntu\":%.1f,\"distance_cm\":%.1f,"
-      "\"rssi_dbm\":-52}",
+      "\"tds_ppm\":%d,\"turbidity_ntu\":%.1f,\"distance_cm\":%.1f,%s}",
       MODEL, FW_VERSION, (int)lroundf(lastWeightG),
       isfinite(lastTempC) ? lastTempC : 0.0f, lastTdsPpm,
-      lastTurbidityNtu, lastDistanceCm);
+      lastTurbidityNtu, lastDistanceCm, net);
   emit("heartbeat", buf);
 }
 
@@ -365,6 +570,11 @@ void setup() {
   logLine("# sensors");
 #if USE_WIFI_MQTT
   connectWifiAndMqtt();
+  // esp-mqtt connects on its own task; wait briefly so hello/status are not
+  // dropped on the first boot.
+  for (int i = 0; i < 60 && !mqttConnected; i++) {
+    delay(250);
+  }
 #endif
   sendHello();
   logLine("# hello");
@@ -378,10 +588,14 @@ void setup() {
 
 void loop() {
 #if USE_WIFI_MQTT
-  if (!mqtt.connected()) {
+  if (WiFi.status() != WL_CONNECTED || mqttClient == nullptr) {
     connectWifiAndMqtt();
   }
-  mqtt.loop();
+  if (mqttJustConnected) {
+    mqttJustConnected = false;
+    sendHello();
+    sendStatus(true);
+  }
 #endif
   handleButton();
   readAll();

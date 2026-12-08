@@ -28,7 +28,8 @@ cd /Users/baymax/Code/smart-bottle
 # 3. 看 retained 在线状态
 ./tools/hardware_lab/scripts/lab.sh status
 
-# 4. Wokwi for VS Code：RFC2217 实时串口（或网页日志回放）
+# 4. Wokwi for VS Code：有 secrets.h 时固件直连云 broker（方案 B，不用本步）；
+#    纯串口模式才需要 RFC2217 实时桥（或网页日志回放）
 ./tools/hardware_lab/scripts/lab.sh bridge \
   --device-id wokwi-dock-01 --model desk-dock-s3 \
   --source serial:rfc2217://localhost:4000 --idle-timeout 60 --hold
@@ -66,7 +67,7 @@ firmware/bottle-base-s3/ ESP32-S3 + ADS1115（TDS/浊度）+ DS18B20（真实瓶
 firmware/bottle-base-c3/ legacy；真实产品不再使用 C3
 ```
 
-Wokwi 网页/VS Code：打开 [S3 项目](https://wokwi.com/projects/482635302091211777) 或导入 `diagram.json`/`sketch.ino`；网页保存串口日志回放，VS Code 用 `wokwi_vscode/` + RFC2217 实时桥。Wokwi 不能直连本机 MQTT，详见 [`wokwi-web.md`](../../docs/hardware-simulation/wokwi-web.md) 和 `wokwi_vscode/README.md`。真板烧录同一份 sketch，按需打开 `USE_ADS1115` / `USE_WIFI_MQTT`，凭据只放本地 `secrets.h`。
+Wokwi 网页/VS Code：打开 [S3 项目](https://wokwi.com/projects/482635302091211777) 或导入 `diagram.json`/`sketch.ino`。网页保存串口日志回放；VS Code 有两条路径——`wokwi_vscode/` + RFC2217 实时桥，或放 `secrets.h` 后固件自己连云端 `ws://175.24.165.179:8080/mqtt`（方案 B，Wokwi 虚拟 WiFi 免费、公共网关只出站，不需要 bridge；云端 1883 未对公网开放）。网页项目文件公开，不能放 `secrets.h`。详见 [`wokwi-web.md`](../../docs/hardware-simulation/wokwi-web.md) 和 `wokwi_vscode/README.md`。真板烧录同一份 sketch，按需打开 `USE_ADS1115`；`USE_WIFI_MQTT` 由 `secrets.h` 是否存在自动决定，凭据只放本地 `secrets.h`。
 
 ## 数据
 
