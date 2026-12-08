@@ -12,6 +12,7 @@ def read_lines(
     baud: int = 115200,
     follow: bool = False,
     replay_delay_ms: int = 0,
+    idle_timeout: float = 0,
 ) -> Iterator[str]:
     """Yield text lines from stdin, a file, or a serial port.
 
@@ -52,17 +53,32 @@ def read_lines(
             raise SystemExit(
                 "串口模式需要 pyserial，请先在 tools/device_sim 执行 `uv sync`"
             ) from exc
+
+        last_activity = time.monotonic()
+
+        def check_idle() -> None:
+            if idle_timeout <= 0:
+                return
+            if time.monotonic() - last_activity >= idle_timeout:
+                raise SystemExit(
+                    f"[bridge] 串口 {port} 静默 {idle_timeout:g}s，主动下线"
+                )
+
         while True:
             try:
                 with serial.serial_for_url(port, baudrate=baud, timeout=1) as handle:
                     while True:
                         raw = handle.readline()
                         if raw:
+                            last_activity = time.monotonic()
                             yield raw.decode("utf-8", errors="replace")
+                        else:
+                            check_idle()
             except KeyboardInterrupt:
                 raise
             except Exception as exc:  # noqa: BLE001 - serial can fail in many ways
                 print(f"[bridge] 串口 {port} 断开/打开失败: {exc}；2s 后重试", flush=True)
+                check_idle()
                 time.sleep(2)
 
     raise SystemExit(f"不支持的 --source: {source}")

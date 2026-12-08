@@ -15,7 +15,7 @@
    ```bash
    ./tools/hardware_lab/scripts/lab.sh bridge \
      --device-id wokwi-dock-01 --model desk-dock-s3 \
-     --source serial:rfc2217://localhost:4000 --hold
+     --source serial:rfc2217://localhost:4000 --idle-timeout 60 --hold
    ```
 6. App 绑定 `wokwi-dock-01`；串口是实时的，不是日志回放。
 
@@ -33,6 +33,13 @@ export WOKWI_CLI_TOKEN=...   # 只放环境变量，不写文件/不提交
 - `WOKWI_TIMEOUT_MS` 默认 300000（5 分钟）。
 - 免费配额用尽会失败；不要反复重试消耗。
 - 不修改 token、不把 token 写入仓库。
+
+## bridge 必须吗？
+
+- **Wokwi 网页/VS Code/CLI**：必须。模拟器只输出串口，后端/App 只认 MQTT；`sb-sim bridge` 负责串口 → MQTT。
+- **真实设备直连 Wi-Fi MQTT**：不需要 bridge，固件开 `USE_WIFI_MQTT=1` 直接连 broker。
+- **真实设备只输出 USB/串口**：需要 bridge；也可以改固件直连 MQTT。
+- `--idle-timeout 60`：串口 60 秒没有新数据就主动下线；Wokwi 标签页隐藏会暂停仿真，不要切走太久。0 表示关闭，默认 60 秒。
 
 ## 串口桥
 

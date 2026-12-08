@@ -31,7 +31,7 @@ cd /Users/baymax/Code/smart-bottle
 # 4. Wokwi for VS Code：RFC2217 实时串口（或网页日志回放）
 ./tools/hardware_lab/scripts/lab.sh bridge \
   --device-id wokwi-dock-01 --model desk-dock-s3 \
-  --source serial:rfc2217://localhost:4000 --hold
+  --source serial:rfc2217://localhost:4000 --idle-timeout 60 --hold
 
 # 5. 或回放通用串口日志
 ./tools/hardware_lab/scripts/lab.sh bridge \

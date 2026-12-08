@@ -458,6 +458,7 @@ class Bridge:
                 baud=self.args.baud,
                 follow=self.args.follow,
                 replay_delay_ms=self.args.replay_delay_ms,
+                idle_timeout=self.args.idle_timeout,
             ):
                 if self.stop_event.is_set():
                     break

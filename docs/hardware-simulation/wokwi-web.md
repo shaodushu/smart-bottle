@@ -36,7 +36,7 @@ Wokwi 网页只能保存日志回放；需要“真实虚拟设备”效果时�
    ```bash
    ./tools/hardware_lab/scripts/lab.sh bridge \
      --device-id wokwi-dock-01 --model desk-dock-s3 \
-     --source serial:rfc2217://localhost:4000 --hold
+     --source serial:rfc2217://localhost:4000 --idle-timeout 60 --hold
    ```
 5. App 绑定 `wokwi-dock-01`；串口实时，不是日志回放。
 

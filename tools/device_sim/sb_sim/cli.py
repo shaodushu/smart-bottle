@@ -637,6 +637,12 @@ def build_parser() -> argparse.ArgumentParser:
     bridge.add_argument("--baud", type=int, default=115200)
     bridge.add_argument("--follow", action="store_true", help="file 源持续 tail")
     bridge.add_argument("--replay-delay-ms", type=int, default=0)
+    bridge.add_argument(
+        "--idle-timeout",
+        type=float,
+        default=60.0,
+        help="serial 源超过 N 秒无数据主动下线；0 关闭（默认 60）",
+    )
     bridge.add_argument("--hold", action="store_true", help="输入结束后保持在线")
     bridge.add_argument("--once", action="store_true", help="只回放一遍，不进入 hold")
     bridge.add_argument("--jsonl", default=None, help="把归一化消息追加到 JSONL")

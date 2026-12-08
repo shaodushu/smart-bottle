@@ -257,7 +257,7 @@ flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROU
 # Wokwi for VS Code：RFC2217 实时串口（模拟器标签页保持可见）
 ./tools/hardware_lab/scripts/lab.sh bridge \
   --device-id wokwi-dock-01 --model desk-dock-s3 \
-  --source serial:rfc2217://localhost:4000 --hold
+  --source serial:rfc2217://localhost:4000 --idle-timeout 60 --hold
 
 # App 数据链路 E2E
 cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --timeout 90

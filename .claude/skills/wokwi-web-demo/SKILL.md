@@ -27,7 +27,7 @@ Wokwi 文档：<https://docs.wokwi.com/>
 tools/hardware_lab/wokwi_vscode/build.sh
 # Wokwi: Start Simulator，保持标签页可见
 lab.sh bridge --device-id wokwi-dock-01 --model desk-dock-s3 \
-  --source serial:rfc2217://localhost:4000 --hold
+  --source serial:rfc2217://localhost:4000 --idle-timeout 60 --hold
 ```
 
 Wokwi for VS Code 的 RFC2217 端口由 `wokwi_vscode/wokwi.toml` 的 `rfc2217ServerPort = 4000` 开启。

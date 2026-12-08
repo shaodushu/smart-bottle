@@ -108,3 +108,6 @@ uv run python -m unittest discover -s tests -v
 ## Topic
 
 见 [docs/device-management/mqtt-contract.md](../../docs/device-management/mqtt-contract.md) 与 [docs/hardware-simulation/README.md](../../docs/hardware-simulation/README.md)。
+
+
+`sb-sim bridge` 串口源默认 `--idle-timeout 60`：超过 60 秒没有串口数据会主动下线；Wokwi VS Code 建议传 `--idle-timeout 15`，停模拟器后自动离线。
