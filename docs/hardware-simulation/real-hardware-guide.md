@@ -9,6 +9,15 @@
 | --- | --- | --- | --- | --- |
 | 桌面基座 S3 | `real-dock-01` | `desk-dock-s3` | HX711 + 应变片、SSD1306、OV2640 FPC、INMP441 + MAX98357A、按键/LED/蜂鸣器 | 现有 `firmware/desk-dock-s3/sketch.ino`；`USE_EMU_INPUTS=0` |
 | 瓶底检测 S3 | `real-base-01` | `desk-dock-s3`（复用枚举；靠 ID/name 区分） | ADS1115（TDS AIN1、浊度 AIN2）、DS18B20 | 新增 `firmware/bottle-base-s3`；`USE_ADS1115=1`、`USE_EMU_INPUTS=0` |
+| 摄像头 S3（本轮实际在用） | `s3cam-posture-01` | `desk-dock-s3` | 只有 OV2640 | `firmware/camera-stream-s3`（Wi-Fi MJPEG，Mac 端推理） |
+
+**ESP32-S3-N16R8-CAM 实测参数**（2026-12-11，MicroPython 下测得）：
+
+- 16 MB flash（实测 `Detected flash size: 16MB` 的镜像头）、8 MB PSRAM（八线 OPI）、uid `68ee8f4d5210`。
+- 摄像头 OV2640：SCCB 地址 0x30，PID 0x26 / VER 0x42 / MIDH 0x7f / MIDL 0xa2。
+- **SCCB 只在 XCLK（GPIO15）≥2 MHz 时应答**；1 MHz 失败，2/5/8/10/20/24 MHz 通过。I2C 扫不到摄像头先查这条。
+- **摄像头独占 GPIO4–18**：XCLK 15、SIOD 4、SIOC 5、VSYNC 6、HREF 7、PCLK 13、D0–D7 = 11/9/8/10/12/18/17/16。上表 dock/base 的 OLED、HX711、DS18B20、超声、buzzer、button、LED 引脚全部落在这一段内 → **同一块板摄像头与 dock 外设二选一**。
+- 板上没有 CP210x/CH34x：用 Arduino 固件必须 `-DARDUINO_USB_CDC_ON_BOOT=1`，否则 USB 线上看不到任何串口输出。
 
 - 不新增 `bottle-base-s3` model：现有 SQLite check constraint 和 Flutter 映射没有迁移工具；用 `desk-dock-s3` 兼容。若必须独立 model，另立迁移任务。
 - 现有 `firmware/bottle-base-c3` 标 legacy，不再作为真实 S3 路径。
@@ -26,7 +35,7 @@
 | TDS/浊度 | dock board GPIO1/2 电位器 | 瓶底 S3 + ADS1115 I2C 0x48（AIN1/AIN2） |
 | HX711/DS18B20/HC-SR04 | 固件模拟 | dock S3 实际 GPIO7/8、6、9/10 |
 | OLED | SSD1306 part 4/5 | dock S3 I2C 4/5（J4） |
-| 相机/音频 | camera/audio 独立 board | dock S3 FPC J5 / I2S J3+LS1；针号 TBD |
+| 相机/音频 | camera/audio 独立 board | dock S3 FPC J5 / I2S J3+LS1；音频针号 TBD，OV2640 DVP 已实测（见 §1） |
 | 设备拓扑 | Wokwi 单板网页仿真 | 两个设备 `real-dock-01` / `real-base-01` |
 
 ## 3. 上电前检查
@@ -83,6 +92,102 @@
 - 直连 MQTT 时确认固件已订阅 `command`/`reminder/command`/`ota/command`，否则 App 命令/提醒/OTA 会等待。
 - App 绑定 `real-dock-01`/`real-base-01`；后台核对 heartbeat 水质/重量/在线状态。
 
+### 摄像头 S3（`camera-stream-s3`，2026-12-11 新增）
+
+分工：**板子只出图**（OV2640 → HTTP MJPEG），**推理在 Mac**（`tools/posture_lab` 的 MediaPipe），结果经 `sb-sim bridge --format posture-events` 进后端和 App。端侧 S3 推理本轮没做。
+
+烧录分三步，顺序不能换：
+
+1. **手动进下载模式**（MicroPython 的 4001 端口 esptool 连不上，`--before usb-reset` / 1200bps touch / REPL 里拉低 GPIO0 再 `machine.reset()` 都实测失败）：按住 BOOT（GPIO0）→ 点一下 RST → 松开 BOOT，然后 `ls /dev/cu.usbmodem*` 找重新枚举的端口。
+2. **16 MB 备份**（覆盖烧录的唯一退路；文件必须正好 16777216 字节，存家目录、不进仓库）：
+
+   ```bash
+   ESPTOOL=~/.platformio/packages/tool-esptool/esptool   # v5.4.0，子命令是连字符形式
+   $ESPTOOL --chip esp32s3 -p <端口> -b 460800 --before no-reset flash-id   # 必须报 16MB
+   $ESPTOOL --chip esp32s3 -p <端口> -b 460800 \
+     --before no-reset --after no-reset \
+     read-flash 0 0x1000000 ~/smart-bottle-s3-backup-$(date +%Y%m%d).bin
+   ```
+3. **一次调用写四个镜像**（`--after no-reset` 让芯片留在下载模式，紧接烧录不用再按 BOOT；拆成四条会中途复位连不上）：
+
+   ```bash
+   B=tools/hardware_lab/firmware/camera-stream-s3/.pio/build/camera-stream-s3
+   BOOT_APP0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
+   $ESPTOOL --chip esp32s3 -p <端口> -b 460800 \
+     --before no-reset --after hard-reset \
+     write-flash -z --flash-mode dio --flash-freq 80m --flash-size 16MB \
+     0x0 $B/bootloader.bin  0x8000 $B/partitions.bin \
+     0xe000 $BOOT_APP0      0x10000 $B/firmware.bin
+   ```
+
+构建：`uvx --from platformio pio run -d tools/hardware_lab/firmware/camera-stream-s3 -e camera-stream-s3`（本机 `pio` 不在 PATH；工程里不能加 `espressif/esp32-camera` 到 `lib_deps`，framework 已带预编译库）。
+
+`platformio.ini` 里两个容易踩的键：
+
+- `board_upload.flash_size = 16MB`（`board_build.flash_size` 从不被读）。
+- `board_build.memory_type = qio_opi` + `-DBOARD_HAS_PSRAM`。N16R8 的 8 MB PSRAM 是八线（OPI），板 json 默认拼出 `qio_qspi` 会丢 PSRAM。**判 PSRAM 用 `esp_psram_get_size()`，不要用 `psramFound()`**：`qio_opi` 的 sdkconfig 有 `CONFIG_SPIRAM_BOOT_INIT`，此时 `psramInit()` 直接返回 true，`psramFound()` 恒真。
+
+`secrets.h`（gitignored，不要提交/打印）：放到**工程根目录**（与 `sketch.ino` 同级），从 `desk-dock-s3/secrets.h.example` 复制，把 `WIFI_SSID`/`WIFI_PASSWORD` 换成 Mac 所在真实 **2.4 GHz** Wi-Fi，并**删掉 `WIFI_CHANNEL 6`**（那是 Wokwi-GUEST 的固定信道）；`MQTT_*`/`DEVICE_ID` 本固件不用，留占位。
+
+两个实测坑：
+
+- `platformio.ini` 必须有 `-I${PROJECT_DIR}`。`__has_include("secrets.h")` 从 `src/main.cpp` 出发只搜 `src/` 和 `-I` 路径，缺这个 flag 时根目录的 `secrets.h` 被**静默忽略**（clean build 后 `strings firmware.elf | grep 你的SSID` 为 0，加上后为 1）。
+- macOS 已保存的 Wi-Fi 密码可直接取（不打印）：`security find-generic-password -s AirPort -a "<SSID>" -w > /tmp/.wp`，用完即删；可能弹钥匙串授权框。
+
+**没有 `secrets.h` 或 STA 连不上时，固件降级为 SoftAP**：SSID `s3cam-posture`、密码 `posture1234`、IP `192.168.4.1`，串口还会打印板子扫到的 2.4 GHz 列表（`# wifi scan: N networks` + SSID/信道/RSSI）——Mac 连这个热点就能取图，不需要知道家里 Wi-Fi 密码。
+
+> 不能“跳过 Wi-Fi 直接起 HTTP”：`httpd_start()` 内部 `socket()`，lwIP 未初始化会断言崩溃（实测 `assert failed: xQueueSemaphoreTake queue.c:1709 (( pxQueue ))`，栈 `httpd_server_init` → `lwip_socket` → `sys_mutex_lock`）。`WiFi.mode(WIFI_STA/AP)` 才触发 `esp_netif_init()`；没凭证也必须先 `WiFi.mode()` 再 `httpd_start()`。这就是 2026-12-11 固件重启循环的真因。
+
+串口日志（115200）通过的样子：
+
+```
+# cam boot
+psram: found=1 size=8388608
+# cam init rc=0 (ESP_OK) size=640x480
+sensor: pid=0x26 ver=0x42 midh=0x7f midl=0xa2 addr=0x30
+# wifi sta ip=192.168.2.174 rssi=-53
+# http ready http://192.168.2.174/
+JPEG: 640x480 len=7859 seq=1
+```
+
+真板实测（2026-12-11，板子 STA 连 `ChinaUnicom-FADA` ch1）：`192.168.2.174`，`curl /jpg` HTTP 200 / 7890 B / `JPEG 640x480`；`curl /stream` 6 s 得 65 个 JPEG 分片；OpenCV `VideoCapture(CAP_FFMPEG)` 5 s 读 69 帧（≈14 fps）。首帧可能偏黑（曝光未收敛），等 5 s 后正常。
+
+HTTP 端点：`/`（提示）、`/jpg`（单帧 JPEG）、`/stream`（MJPEG，给 Mac 用）、`/status`（JSON，含 psram/frames/fps）。
+
+Mac 端一条龙：
+
+```bash
+curl -s -o /tmp/s3cam.jpg "http://<ip>/jpg" && file /tmp/s3cam.jpg   # 应报 JPEG image data, 640x480
+
+cd tools/posture_lab
+.venv/bin/python posture_lab.py \
+  --stream-url "http://<ip>/stream" \
+  --no-window --max-seconds 1800 \
+  --auto-calibrate-seconds 5 --auto-rounds 20 \
+  --subject S01 --distance 60 --lighting office
+```
+
+- `--stream-url` 先试 OpenCV+FFMPEG 打开 `/stream`（`isOpened()` 为假或第一帧读失败即判失败），然后退回轮询 `/jpg`（`JpegPollerSource`，5 秒内取不到第一帧就报错退出码 2），两条路共用同一个 `FrameSource` 接口。
+- 前 5 秒坐直采基线；之后每 20 秒一轮 5 帧，事件写到 `data/events/<session>.jsonl`。
+- 不需要键盘、不需要人标注 GT：`--auto-rounds` 在一轮抓满后立刻清 pending 并按间隔排下一轮，云端只吃 `round_captured`（带 `pred`/`score`）。
+
+bridge（另一个终端，先起 posture_lab，否则 file 源找不到文件直接退出）：
+
+```bash
+./tools/hardware_lab/scripts/lab.sh bridge \
+  --device-id s3cam-posture-01 --model desk-dock-s3 \
+  --format posture-events \
+  --source file:../posture_lab/data/events/<session>.jsonl --follow \
+  --presence --synthesize-hello --hold
+```
+
+- `posture-events` 格式默认 `presence=False`，必须显式 `--presence` 才会发 hello/status/心跳并让设备在后台出现。
+- **`--follow` 时 `--hold` 永远到不了**（file 源是 `while True` tail），心跳改由单独的 `_heartbeat_loop` 线程发。没有它，超过 90 秒没有新的 upright/slouch 就会被 `OnlineSweeper` 置离线，App「抽查」直接 409。停掉 posture_lab 3 分钟设备仍应在线的，就是这个线程在干活；此时「抽查」回 `result:"none"`（最近结果超过 60 s），属预期。
+- `file:` 路径按 `tools/device_sim` 解析（`lab.sh bridge` 会 cd 进去）。
+- **板子的 HTTP 服务是单客户端**：`posture_lab` 占着 `/stream` 时，另一个 `curl /jpg` 会超时（http=000），不代表板子/镜头挂了；要抓单帧先停 lab，或直接看 `data/frames/<session>.csv` 的 `brightness` 列。
+- **`/stream` 可能静默卡死**（2026-12-11 实测）：帧时间戳会长时间不更新（如 19:18:21 → 19:27:01，约 9 分钟），随后日志 `camera read failed; stopping`，`posture_lab` 正常退出（exit 0）。判断流水线是否在跑要看 `pgrep -f posture_lab.py` 和最新 `data/events/*.jsonl`，不能只看 bridge 在线；恢复后重起一个新会话即可，不必重启板子。
+
+
 ## 6. 验收清单
 
 - [ ] 断电无短路；5V/3V3/GND 正确；共地。
@@ -94,11 +199,17 @@
 - [ ] 按键/LED/蜂鸣器。
 - [ ] dock/base 分别上线；App 绑定；后台心跳/水质/重量。
 - [ ] 相机 FPC/音频 I2S 接线与供电（产品级固件链路另验）。
+- [ ] 摄像头链路（`s3cam-posture-01`）：串口 `psram: found=1 size=8388608` → `# cam init rc=0` → `sensor: pid=0x26` → `# wifi ip=` → `# http ready`；`curl /jpg` 得 640×480 JPEG；`/status` 有 `frames>0`。
+- [ ] 坐姿识别：`posture_lab --stream-url` 窗口 HUD 出 fps、关键点压在肩上；`round_captured` 的 `pred` 随姿势变化（坐直 upright / 塌肩 slouch）。
+- [ ] 上云：bridge 打出 `posture` 发布；`posture_records` 有新行；App「坐姿记录」刷新；「抽查」返回最近一轮。
+- [ ] 不掉线：停掉 posture_lab 超过 3 分钟（>90 s 离线阈值），设备仍 `online`；「抽查」回「没抽到」而不是 409。
 - [ ] 所有 TBD 项已在原理图/网表确认并回填 manifest。
 
 ## 7. 当前缺口
 
-- 相机/音频产品级固件链路未完成；只支持接线/part 验证，不支持“真实相机坐姿/真实语音提醒”闭环。
+- 相机产品级链路：本轮已打通 **OV2640 → Wi-Fi MJPEG → Mac MediaPipe 坐姿 → bridge → App**，但**没做端侧 S3 推理**（framework 带 `esp-dl` 静态库，本机却没有任何 `.espdl` 姿态模型，精度/帧率未验证）。
+- 摄像头独占 GPIO4–18，接了摄像头就不能同时接 dock 外设；`real-dock-01` 的完整外设组合需要换板或换引脚。
+- 音频 I2S 针号仍 TBD；语音提醒闭环未做。
 - BLE/无线充/电池管理未实现或不在此仓库；真实产品若需要，另立硬件/固件任务。
 - C3 瓶底为 legacy；真实 S3 瓶底固件/ADS1115 标定需上板验证。
 - 真实 OTA flash 写入/回滚未实现；OTA 状态机仍用 `sb-sim` 验证。

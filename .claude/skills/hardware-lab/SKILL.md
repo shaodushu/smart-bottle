@@ -17,7 +17,7 @@ cd /Users/baymax/Code/smart-bottle
 ./tools/hardware_lab/scripts/lab.sh status
 ```
 
-App 真实模式：`USE_MOCK=false`，邮箱+密码登录（首次注册需要邮箱验证码；未配 SMTP 时验证码写后端日志）。REST 走 `/api/v1/app`，MQTT 用登录返回的每用户凭证，只订阅 `smartbottle/v1/app/u/{user_id}/{device_id}/state`；绑定设备需要管理端「设备详情」里的绑定码。登出会清空本地 auth/device/settings/voices，重登不恢复绑定。完整契约见 `docs/device-management/app-api.md` 与 [accounts.md](../../../docs/device-management/accounts.md)。
+App 真实模式：`USE_MOCK=false`，邮箱+密码登录（首次注册需要邮箱验证码；未配 SMTP 时验证码写后端日志）。REST 走 `/api/v1/app`，MQTT 用登录返回的每用户凭证，只订阅 `smartbottle/v1/app/u/{user_id}/{device_id}/state`；绑定设备需要管理端「设备详情」里的绑定码。登出会清空本地 auth/device/settings/voices，重登不恢复绑定。完整契约见 `docs/device-management/app-api.md` 与 [accounts.md](../../../docs/device-management/accounts.md)。启动模拟器与 App 的完整步骤见 `start-app` 技能。
 
 管理后台：<http://127.0.0.1:8080>；健康检查：`/healthz`。
 
@@ -29,6 +29,35 @@ App 真实模式：`USE_MOCK=false`，邮箱+密码登录（首次注册需要�
 | 固件/GPIO | Wokwi 网页 / VS Code | S3 `diagram.json` + `sketch.ino`；串口日志经 `sb-sim bridge`；有 `secrets.h` 时固件直连云 MQTT |
 | 实物面包板 | 同上一份 sketch | 按 `docs/hardware-simulation/wiring.md` 接线；真板 `USE_ADS1115=1` |
 | Mac 摄像头姿态 | `tools/posture_lab` | MediaPipe；`lab.sh posture` 跑 11 项测试 |
+| 真板 OV2640 出图 | `firmware/camera-stream-s3` → `posture_lab --stream-url` | 板子只出 Wi-Fi MJPEG，识别仍在 Mac |
+
+## 真板摄像头坐姿链路（ESP32-S3-N16R8-CAM）
+
+板子：OV2640（FPC 已插），16 MB flash / 8 MB PSRAM，uid `68ee8f4d5210`。**摄像头独占 GPIO4–18**（XCLK 15、SIOD 4、SIOC 5、VSYNC 6、HREF 7、PCLK 13、D0–D7=11/9/8/10/12/18/17/16，PWDN/RESET=-1），与 dock 外设二选一。
+
+```bash
+# 1) 固件（本机无 pio）
+uvx --from platformio pio run -d tools/hardware_lab/firmware/camera-stream-s3 -e camera-stream-s3
+# 2) 手动 BOOT+RST → esptool flash-id 必须 16MB → 16MB read-flash 备份 → 单次 write-flash 四镜像
+#    （完整命令见 tools/hardware_lab/firmware/camera-stream-s3/README.md）
+# 3) 出图
+curl -s -o /tmp/s3cam.jpg "http://<ip>/jpg" && file /tmp/s3cam.jpg   # 640x480 JPEG
+# 4) Mac 推理（无人值守）
+cd tools/posture_lab && .venv/bin/python posture_lab.py --stream-url "http://<ip>/stream" \
+  --no-window --max-seconds 1800 --auto-calibrate-seconds 5 --auto-rounds 20 \
+  --subject S01 --distance 60 --lighting office
+# 5) 转发（另开终端，先起 posture_lab）
+./tools/hardware_lab/scripts/lab.sh bridge --device-id s3cam-posture-01 --model desk-dock-s3 \
+  --format posture-events --source file:../posture_lab/data/events/<session>.jsonl --follow \
+  --presence --synthesize-hello --hold
+```
+
+- `--stream-url` 先试 OpenCV/FFMPEG 解 `/stream`（打不开或首帧读失败即降级），然后轮询 `/jpg`（`JpegPollerSource`，5 秒无首帧退出码 2）。
+- `--auto-rounds N`：每 N 秒一轮 5 帧，抓满即清 pending，不需要人标 GT；`round_captured` 带 `score`，bridge 直接转发。
+- `secrets.h` 放**工程根目录**（`-I${PROJECT_DIR}` 才会被 `__has_include` 看见），从 `desk-dock-s3/secrets.h.example` 复制，换真实 **2.4 GHz** SSID/密码，**删掉 `WIFI_CHANNEL 6`**；gitignored，不提交不打印。已保存的 Mac Wi-Fi 密码可用 `security find-generic-password -s AirPort -a "<SSID>" -w` 取（可能弹钥匙串授权框），用完即删。
+- 没有 `secrets.h`/STA 失败时降级 SoftAP：SSID `s3cam-posture` / 密码 `posture1234` / IP `192.168.4.1`，串口同时打印板子扫到的 2.4 GHz 列表；Mac 连热点即可取图。
+- 判据（2026-12-11 真板实测）：`psram: found=1 size=8388608` → `# cam init rc=0` → `sensor: pid=0x26` → `# wifi sta ip=192.168.2.174 rssi=-53` → `# http ready`；`curl /jpg` 200 / 640×480；`/stream` OpenCV ≈14 fps。首帧可能偏黑（曝光未收敛），等 5 s。
+- 板子 HTTP 服务**单客户端**：lab 占着 `/stream` 时外部 `curl /jpg` 会超时（http=000），不代表板子挂了。`/stream` 也可能静默卡死（帧时间戳长时间不更新 → 日志 `camera read failed; stopping`，lab 正常退出）；判断在跑看 `pgrep -f posture_lab.py` 与最新 events 文件，重起会话即可，无需重启板子。
 
 ## Wokwi 网页
 
@@ -76,7 +105,7 @@ App 真实模式：`USE_MOCK=false`，邮箱+密码登录（首次注册需要�
 ```bash
 cd server && uv run ruff check app tests && uv run pytest -q          # 48 tests
 cd admin && npm run lint && npm run build
-cd tools/device_sim && uv run python -m unittest discover -s tests -v # 9 tests
+cd tools/device_sim && uv run python -m unittest discover -s tests -v # 10 tests
 cd tools/posture_lab && .venv/bin/python -m pytest -q                 # 11 tests
 cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --email e2e-app@test.dev --password "$APP_PASSWORD" --email-code "$APP_EMAIL_CODE" --admin-password "$ADMIN_PASSWORD" --timeout 90
 cd .. && flutter analyze && flutter test                                  # 42 tests
@@ -92,9 +121,18 @@ cd .. && flutter analyze && flutter test                                  # 42 t
 - Wokwi 网页不能连本机 MQTT：必须保存串口日志后用 `lab.sh bridge` 回放。网页也无法直连云端（项目文件公开，不能放 `secrets.h`）；直连走 VS Code/真板。
 - 直连版串口无 `# direct MQTT connected`：查 `MQTT_URI`（`ws://…:8080/mqtt`）、`DEVICE_ID==client_id`、device 密码、Wi-Fi 用 `Wokwi-GUEST`/信道 6。WS 握手 502 = 缺 `Sec-WebSocket-Protocol: mqtt`（esp-mqtt 默认带）。
 - Wokwi 串口没有 `SBJSON`：检查 115200、库安装、diagram/sketch 是否对应。
+- **真板 USB 没有串口输出**：少 `-DARDUINO_USB_CDC_ON_BOOT=1`；板上没有 CP210x/CH34x，Arduino 固件必须开 HWCDC。
+- **`psram: size=0`**：`board_build.memory_type` 不对。N16R8 用 `qio_opi`（板 json 默认拼出 `qio_qspi` 会丢 PSRAM），并加 `-DBOARD_HAS_PSRAM`。判据用 `esp_psram_get_size()`，`psramFound()` 在 `CONFIG_SPIRAM_BOOT_INIT` 下恒真。
+- **esptool 连不上（MicroPython 板）**：4001 端口不是 ROM 协议，`--before usb-reset`/1200bps touch/REPL 里拉 GPIO0 再 reset 全无效；必须**手动按住 BOOT → 点 RST → 松开**。烧过一次 Arduino 固件后 USB-Serial-JTAG 可用 `--before usb-reset` 自动进 ROM，不用再按 BOOT。`read-flash`/`write-flash` 用 `--before no-reset --after no-reset` 保持下载模式，四个镜像一次 `write-flash` 写完。
+- **摄像头固件反复重启，`assert failed: xQueueSemaphoreTake queue.c:1709 (( pxQueue ))`**：`httpd_start()` 内部 `socket()` 时 lwIP 未初始化。只初始化了摄像头、没调任何 `WiFi.mode()/begin()` 时必崩（栈：`httpd_server_init` → `lwip_socket` → `sys_mutex_lock`）。修复：`httpd_start()` 之前先 `WiFi.mode(WIFI_STA)` 或 `WiFi.mode(WIFI_AP)`——`esp_netif_init()` 只在这些调用里发生。
+- **根目录 `secrets.h` 不生效**：`__has_include("secrets.h")` 从 `src/main.cpp` 出发只搜 `src/` 与 `-I` 路径；`platformio.ini` 要有 `-I${PROJECT_DIR}`。判据：clean build 后 `strings .pio/build/.../firmware.elf | grep <SSID>` 应为 1。改 `secrets.h` 后 PlatformIO 不会自动重编，要 `pio run -t clean` 或删 `.pio/build/.../src`。
+- **SCCB 扫不到摄像头**：XCLK 必须 ≥2 MHz 才应答（1 MHz 失败）。`I2C.scan()` 返回 48=0x30 是摄像头，不是 ADS1115。
+- **`posture-events` 设备不上线**：该格式默认 `presence=False`，必须显式 `--presence`。
+- **`posture-events --follow` 别指望 `--hold` 发心跳**：file 源是 `while True`，`--hold` 永远到不了；心跳靠 `bridge._heartbeat_loop` 线程。没有它 90 s 无 posture 就离线，App「抽查」409。
+- **bridge 找不到 events 文件**：`lab.sh bridge` 会 cd 进 `tools/device_sim`，`file:` 路径相对那里写（`file:../posture_lab/data/events/...`）。
 
 ## 边界
 
-- 已验证：双型号云端模拟、Wokwi 串口桥、方案 B 固件直连（双模式编译 + device 凭证经 `ws://…:8080/mqtt` 发布 hello/status/heartbeat 并云端落库、`ota/command`+`command` SUBACK granted）、OTA 拒绝、双模型 OTA E2E、管理端水质展示/趋势、App 账号登录+绑定码绑定+每用户 app MQTT 联调（本机与云端）、提醒调度/命令回执、后端 48 tests、admin build。
-- 未验证：Wokwi 模拟器内直连整链路（需 VS Code 手动 Start Simulator）、真板面包板、OV2640/MAX98357A、BLE/无线充、真实 OTA flash。
+- 已验证：双型号云端模拟、Wokwi 串口桥、方案 B 固件直连（双模式编译 + device 凭证经 `ws://…:8080/mqtt` 发布 hello/status/heartbeat 并云端落库、`ota/command`+`command` SUBACK granted）、OTA 拒绝、双模型 OTA E2E、管理端水质展示/趋势、App 账号登录+绑定码绑定+每用户 app MQTT 联调（本机与云端）、提醒调度/命令回执、后端 48 tests、admin build、**真板 OV2640 出图**（STA `192.168.2.174`，`/jpg` 200 / 640×480，`/stream` OpenCV ≈14 fps，`posture_lab` 30 s 处理 349 帧）、SoftAP 降级（`s3cam-posture`/`192.168.4.1`）。
+- 未验证：Wokwi 模拟器内直连整链路（需 VS Code 手动 Start Simulator）、真板面包板、**真板坐姿准确率**（出图已验：`/jpg` 640×480、`/stream` ≈14 fps）、MAX98357A、BLE/无线充、真实 OTA flash。
 - 详细材料：`docs/hardware-simulation/`；Obsidian 归档：`docs/obsidian/硬件模拟环境.md`。
