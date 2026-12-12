@@ -665,6 +665,71 @@ def build_parser() -> argparse.ArgumentParser:
         help="真板音频端点基址（如 http://192.168.2.174）；设置后提醒命令先播报再回执",
     )
     bridge.add_argument(
+        "--weight-url",
+        default="",
+        help="真板 HX711 端点基址（如 http://192.168.2.174:81）；设置后轮询 /weight 并写入心跳",
+    )
+    bridge.add_argument(
+        "--weight-interval",
+        type=float,
+        default=5.0,
+        help="重量轮询间隔秒（默认 5）",
+    )
+    bridge.add_argument(
+        "--calibration-error-g",
+        type=float,
+        default=None,
+        help="覆盖 heartbeat 的 calibration_error_g；真板可设实测重复性误差",
+    )
+    bridge.add_argument(
+        "--no-water",
+        action="store_true",
+        help="不发送 profile 的占位水质字段（摄像头/HX711 板无 TDS/温度传感器）",
+    )
+    bridge.add_argument(
+        "--drink-detect",
+        action="store_true",
+        help="用重量采样做喝水判定（需 --weight-url）：端起放回后差值达到 --drink-trigger-g 记一次",
+    )
+    bridge.add_argument(
+        "--drink-on-scale",
+        action="store_true",
+        help=(
+            "秤上直接增减重量也记 drank/refill，不要求端起；适合不端起直接喝/倒。"
+            "注意加减砝码也会被当成水"
+        ),
+    )
+    bridge.add_argument(
+        "--drink-min-weight-g",
+        type=float,
+        default=10.0,
+        help="端起判定阈值（默认 10 g；只用于默认的端起/放回模式，--drink-on-scale 不适用）",
+    )
+    bridge.add_argument(
+        "--drink-trigger-g",
+        type=float,
+        default=15.0,
+        help="判定一次喝水的最小重量差（默认 15 g）",
+    )
+    bridge.add_argument(
+        "--drink-tolerance-g",
+        type=float,
+        default=5.0,
+        help="重量稳定判定的容差（默认 ±5 g）",
+    )
+    bridge.add_argument(
+        "--drink-stable-seconds",
+        type=float,
+        default=3.0,
+        help="放回后需要稳定多少秒才结算（默认 3 s）",
+    )
+    bridge.add_argument(
+        "--drink-away-minutes",
+        type=float,
+        default=20.0,
+        help="拿起超过 N 分钟记 away 并重置基线（默认 20 min）",
+    )
+    bridge.add_argument(
         "--audio-timeout",
         type=float,
         default=15.0,

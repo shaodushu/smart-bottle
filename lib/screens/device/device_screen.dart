@@ -104,6 +104,12 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text('台面重量', style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 2),
+                Text(
+                  '剩余 ${device.waterRemainingMl} ml / 容量 '
+                  '${device.bottleCapacityMl} ml',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ],
             ),
           ),

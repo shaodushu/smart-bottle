@@ -112,6 +112,13 @@ uv run python -m unittest discover -s tests -v
 - [x] ✅ 2026-12-12 提醒播放闭环：调度器 `reminder/command` → bridge `--audio-url` → 真板 `/play` 出声 → `reminder spoken`；DB 同一 `request_id` 由 `sent` 更新为 `spoken`，App 今日提醒计数 +1。
 - [x] ✅ 2026-12-12 TTS / 预置语音：bridge `--tts`（Tingting）或 `--audio-clip-dir` → 临时 HTTP 服务 → 真板 `/playurl` 流式播放 WAV（`{"ok":true}`）→ `reminder spoken`；DB id 67/68 均 `spoken`，播完 `/jpg` 仍 200。
 - [x] ✅ 2026-12-12 音频 81 口 + slouch 联动：`/stream` 保持连接时 `:81/play` 0.71 s、`:81/playurl` 2.2 s 播完 2.28 s WAV（80 口同时超时）；bridge `--slouch-remind` 对合成 slouch 与真实摄像头轮次（score 67）都触发 `slouch -> spoken`。Mac 麦克风校验：测试音频带高 31 dB、语音 RMS 高 25–30 dB。该播报不写后端 `reminder_events`。
+- [x] ✅ 2026-12-12 HX711 读取+标定：DT=GPIO1 / SCK=GPIO2 / VCC=3V3，`/weight` 返回 `ready:true`、空载 raw≈417.8k（噪声约 ±40）；同一秒连发三次均 ready；`/stream` 占用时 `:81/weight` 仍可读；`/jpg` 640×480、`/play` 正常。**200 g 砝码：中位 raw=498119 → `scale=401.39 counts/g`，连续 5 次 199.9–200.0 g**。**卸载后零漂约 -3 g，空载重新 `?tare=1`（offset 417841→416628）后读数 -0.1~+0.1 g**；100g/500g 多点线性待补。
+- [x] ✅ 2026-12-12 称重→后台/App：`bridge --weight-url http://192.168.2.174:81 --weight-interval 2 --heartbeat-interval 5 --presence --hold` 后，后端 `devices.weight_g=0`、`device_heartbeats` 每 5 s 一行；App 进程内 `Device.weightG=0`。**放 50 g 砝码后板子读 51.0–51.2 g，后端心跳与 App 均变 51（5 s 内）**；单点 200 g 标定低载偏高约 1.1 g，双点待做。bridge 同 device_id 只能跑一条。当前桥已改为 1 s 轮询 / 3 s 心跳 + `--no-water`：实测水质字段全为 `null`，App 显示「水质未测」。
+- [x] ✅ 2026-12-12 只保留真机：删除 `sim-dock-01`/`sim-base-01`/`e2e-app-01`/`e2e-run-01`/`wokwi-dock-01`，后台只剩 `s3cam-posture-01`（名「智能水杯真机」）；清空 32 条假水质、458 条心跳水质字段与旧 retained app state；App 确认在线/真机名/水质未测。实发 `measure_water` → bridge 回 `water_sensor_unavailable`，`water_readings` 仍 0。
+- [x] ✅ 2026-12-12 喝水检测单测：40 tests OK，覆盖端起/放回 `drank 20 ml`、轻瓶 81.8→61.8 g（默认阈值 10 g）、显式 80 g 阈值下 50 g 忽略、端起没喝、`refill`、3 s 稳定、一次返回一个事件、20 min `away`、`--no-water`、`calibration-error-g`、`measure_water` 拒绝；**默认要求真实端起/放回，逐步拿走砝码 202→101→50→29→0 g 不产生事件；`--drink-on-scale` 改为纯稳定差值，59.5→8.8 g 会记 `drank`，可从 0 g 起步**。
+- [x] ✅ 2026-12-12 真机物理喝水事件复测：默认阈值 10 g 下，bridge 先记两次 `refill 20 ml`（加水 61.8→81→101.7 g），再记 `drank 20 ml`；今日 `drank` 合计 1 次/20 ml，App 首页显示「今天喝水 1 次 / 20 ml / 完成 13%」。首次 81.8→61.8 g 因旧阈值 80 g 漏记，已修复并加回归测试。
+- [x] ✅ 2026-12-12 砝码误判清理（历史）：复测后分次拿走标定砝码（202→101→50→29→0 g），旧“秤上直接减少也记”逻辑产生 4–10 号共 7 条假事件。当时已改为默认只认端起/放回；**该策略随后按产品规则再次调整**。
+- [x] ✅ 2026-12-12 秤上直接喝/倒模式：用户确认实际用法是不端起、直接在秤上喝/倒，真机 bridge 固定 `--drink-on-scale`。改为纯稳定差值：减少 ≥15 g 记 `drank`、增加 ≥15 g 记 `refill`，不套用 10 g 端起阈值。79.9→59.5 g 记 `drank 20 ml`；59.5→8.8 g 因旧阈值漏记，修复后按实测补记 **50 ml**（id 5），App **3 次/90 ml**。23:36 空载 8.5 g 去皮为 0（offset 416004），容量 **500 ml**，剩余=当前秤重；App 首页/设备页显示“剩余 / 容量”。
 - [ ] ❌ 固件 OTA：真实 flash 写入/回滚（本期未实现，仅 sb-sim 验证后端状态机）。
 
 ## 4. 明确未验证项

@@ -244,6 +244,18 @@ flutter run -d <UDID> --dart-define=SKIP_ONBOARDING=true --dart-define=START_ROU
 - 真实 S3 两块板：`tools/hardware_lab/firmware/desk-dock-s3`、`bottle-base-s3`；C3 仅 legacy。
 - 摄像头：`tools/posture_lab`。
 - 一键入口：`tools/hardware_lab/scripts/lab.sh`（`up` / `sim dock|base` / `bridge` / `e2e` / `status`）。
+- **当前本机已切到真机模式**：后台只保留 `s3cam-posture-01`（显示名「智能水杯真机」），不要再启动下面的 `sim dock/base`。真机启动：
+
+```bash
+./tools/hardware_lab/scripts/lab.sh up
+./tools/hardware_lab/scripts/lab.sh bridge \
+  --device-id s3cam-posture-01 --model desk-dock-s3 --name 智能水杯真机 \
+  --source stdin --hold --presence --synthesize-hello \
+  --weight-url http://192.168.2.174:81 --weight-interval 1 --heartbeat-interval 3 \
+  --calibration-error-g 0.1 --no-water --drink-detect
+```
+
+以下为模拟器回归命令（当前真机模式不要启动）：
 
 ```bash
 ./tools/hardware_lab/scripts/lab.sh up

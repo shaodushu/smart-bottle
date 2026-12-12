@@ -38,6 +38,7 @@ flutter run -d "$UDID" --debug \
 要点与坑（均已实测）：
 
 - `flutter build ios --simulator` 在 Xcode 27 会报 `Failed to copy Flutter framework`（arch 检查 bug）；**直接用 `flutter run -d <udid>`** 正常。
+- **不带 `--dart-define=USE_MOCK=false` 的 `flutter run` 会静默启动 Mock 模式**：用户显示「王鱼」、今日喝水 470 ml、水质 138 ppm，即使沙盒里还有 `posture-demo` 的真实 session。核对真实模式首屏应是「坐姿演示」、当前真实喝水数、水质「未测」（本板无 TDS）。看到王鱼/470/138 ppm 就是 mock，重跑并带全 USE_MOCK/API_HOST/API_PORT/API_DEVICE_ID。
 - `flutter emulators --launch apple_ios_simulator` 会报 `Could not find Simulator app`：Xcode 27 已移除 Simulator.app，DeviceHub 是新的设备窗口。
 - DeviceHub 左侧默认选中的可能是 iPhone 17 Pro（未启动，右侧只有 Start 按钮）；**要点正在运行的那台（如 iPhone 18 Pro）**，右侧才是实时画面。右上角有缩放。
 - App 装在 headless 模拟器里也能跑；随时截图：`xcrun simctl io booted screenshot /tmp/app.png && open /tmp/app.png`。

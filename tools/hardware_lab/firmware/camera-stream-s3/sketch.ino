@@ -6,6 +6,7 @@
 //   GET /jpg     one frame, image/jpeg
 //   GET /stream  multipart/x-mixed-replace MJPEG (what tools/posture_lab reads)
 //   GET /status  JSON with wifi/psram/frames/fps
+//   GET /weight  HX711 raw/grams (DT=GPIO1, SCK=GPIO2)
 //
 // Posture recognition itself runs on the Mac (tools/posture_lab, MediaPipe).
 // Results go to the App through `sb-sim bridge --format posture-events`.
@@ -15,6 +16,8 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <HX711.h>
+#include <Preferences.h>
 #include <math.h>
 #include "driver/i2s_std.h"
 #include "esp_camera.h"
@@ -57,6 +60,12 @@
 #define PIN_I2S_LRC 41
 #define PIN_I2S_DIN 42
 
+// HX711 load cell (5 kg scale frame). Free header pins on this board: the
+// camera owns 4-18, I2S owns 40-42, USB-JTAG owns 19-20, and 33-37 are used by
+// the N16R8 flash/PSRAM. VCC->3V3, GND->common ground, DT->GPIO1, SCK->GPIO2.
+#define PIN_HX_DT 1
+#define PIN_HX_SCK 2
+
 #define PART_BOUNDARY "123456789000000000000987654321"
 
 // SoftAP fallback: fixed, printed in the serial log, no secrets needed.
@@ -80,6 +89,15 @@ static volatile bool streamActive = false;
 static float streamFps = 0.0f;
 static i2s_chan_handle_t txChan = NULL;
 static uint32_t i2sRate = 16000;
+
+// HX711 scale state. `hxCountsPerGram` is the raw-count delta per gram, i.e.
+// grams = (raw - hxZeroOffset) / hxCountsPerGram. Both values persist in NVS;
+// start uncalibrated at 1.0 / 0 and use /weight?tare=1 and /weight?scale=...
+static HX711 hx711;
+static Preferences hxPrefs;
+static bool hxBegun = false;
+static float hxCountsPerGram = 1.0f;
+static long hxZeroOffset = 0;
 
 static void logLine(const char *fmt, ...) {
   char buf[192];
@@ -277,7 +295,8 @@ static esp_err_t indexHandler(httpd_req_t *req) {
       "camera-stream-s3\n/jpg  one frame\n/stream  MJPEG\n/status  JSON\n"
       "/tone  I2S test tone\n/play?scene=drink|posture&volume=0-100  reminder prompt\n"
       "/playurl?url=http://host/clip.wav&volume=0-100  stream WAV\n"
-      "audio endpoints also on port 81 (independent server, usable while /stream is open)\n",
+      "/weight  HX711 raw/grams; ?tare=1 zeroes, ?scale=<counts/g> calibrates\n"
+      "audio + weight endpoints also on port 81 (usable while /stream is open)\n",
       HTTPD_RESP_USE_STRLEN);
 }
 
@@ -316,10 +335,103 @@ static bool initI2s() {
   return true;
 }
 
+// HX711 load cell. Shares free GPIO1/2 with the camera (GPIO4-18) and I2S
+// speaker (GPIO40-42) so all three can run together. /weight is registered on
+// both HTTP servers: port 80 is enough when idle, port 81 stays reachable while
+// /stream holds the main server's single client slot.
+static void initHx711() {
+  static bool prefsReady = false;
+  static bool warned = false;
+  if (!prefsReady) {
+    hxPrefs.begin("hx711", false);
+    prefsReady = true;
+  }
+  if (hxBegun) {
+    return;
+  }
+  // DOUT idles high until a conversion is ready. A missing/miswired HX711
+  // leaves it high, and HX711::begin()/read() would block boot waiting for it,
+  // so only initialise when the line is already low and retry lazily.
+  pinMode(PIN_HX_DT, INPUT_PULLUP);
+  if (digitalRead(PIN_HX_DT) == HIGH) {
+    if (!warned) {
+      logLine("# hx711 not ready (dt=%d sck=%d)", PIN_HX_DT, PIN_HX_SCK);
+      warned = true;
+    }
+    return;
+  }
+  hx711.begin(PIN_HX_DT, PIN_HX_SCK);
+  hxCountsPerGram = hxPrefs.getFloat("scale", 1.0f);
+  if (hxCountsPerGram <= 0.0f) {
+    hxCountsPerGram = 1.0f;
+  }
+  hxZeroOffset = hxPrefs.getLong("offset", 0);
+  hx711.set_scale(hxCountsPerGram);
+  hx711.set_offset(hxZeroOffset);
+  hxBegun = true;
+  logLine(
+      "# hx711 ready dt=%d sck=%d scale=%.4f offset=%ld", PIN_HX_DT, PIN_HX_SCK,
+      hxCountsPerGram, hxZeroOffset);
+}
+
+static esp_err_t weightHandler(httpd_req_t *req) {
+  initHx711();  // also opens the NVS namespace before any putFloat/putLong
+
+  char query[128] = "";
+  char value[32] = "";
+  bool doTare = false;
+  float requestedScale = 0.0f;
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+    if (httpd_query_key_value(query, "tare", value, sizeof(value)) == ESP_OK) {
+      doTare = strcmp(value, "1") == 0 || strcmp(value, "true") == 0;
+    }
+    if (httpd_query_key_value(query, "scale", value, sizeof(value)) == ESP_OK) {
+      char *end = NULL;
+      float parsed = strtof(value, &end);
+      if (end != value && parsed > 0.0f) {
+        requestedScale = parsed;
+      }
+    }
+  }
+  if (requestedScale > 0.0f) {
+    hxCountsPerGram = requestedScale;
+    hxPrefs.putFloat("scale", hxCountsPerGram);
+    if (hxBegun) {
+      hx711.set_scale(hxCountsPerGram);
+    }
+  }
+
+  // HX711 converts at ~10 Hz: wait up to 300 ms so a request right after the
+  // previous read still returns a sample instead of a spurious ready:false.
+  bool ready = hxBegun && hx711.wait_ready_timeout(300, 10);
+  long raw = 0;
+  if (ready) {
+    raw = hx711.read_average(3);
+  }
+  if (doTare && ready) {
+    hxZeroOffset = raw;
+    hx711.set_offset(hxZeroOffset);
+    hxPrefs.putLong("offset", hxZeroOffset);
+  }
+  float grams = 0.0f;
+  if (ready) {
+    grams = (float)(raw - hxZeroOffset) / hxCountsPerGram;
+  }
+
+  char buf[224];
+  snprintf(
+      buf, sizeof(buf),
+      "{\"ok\":true,\"ready\":%s,\"raw\":%ld,\"weight_g\":%.1f,"
+      "\"scale\":%.4f,\"offset\":%ld}",
+      ready ? "true" : "false", raw, grams, hxCountsPerGram, hxZeroOffset);
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_send(req, buf, HTTPD_RESP_USE_STRLEN);
+}
+
 // 1 kHz sine, 16 kHz stereo 16-bit. Keeps phase across buffers so chunk and
 // segment boundaries do not click.
-static bool playSegment(uint32_t freqHz, uint32_t ms, uint32_t volumePct, float *phase) {
-  if (!txChan) {
+static bool playSegment(uint32_t freqHz, uint32_t ms, uint32_t volumePct, float *phase) {  if (!txChan) {
     return false;
   }
   static int16_t buf[256 * 2];
@@ -673,6 +785,7 @@ static void startServer() {
   httpd_uri_t toneUri = {.uri = "/tone", .method = HTTP_GET, .handler = toneHandler, .user_ctx = NULL};
   httpd_uri_t playUri = {.uri = "/play", .method = HTTP_GET, .handler = playHandler, .user_ctx = NULL};
   httpd_uri_t playUrlUri = {.uri = "/playurl", .method = HTTP_GET, .handler = playUrlHandler, .user_ctx = NULL};
+  httpd_uri_t weightUri = {.uri = "/weight", .method = HTTP_GET, .handler = weightHandler, .user_ctx = NULL};
 
   esp_err_t rc = httpd_start(&server, &config);
   if (rc != ESP_OK) {
@@ -686,6 +799,7 @@ static void startServer() {
   httpd_register_uri_handler(server, &toneUri);
   httpd_register_uri_handler(server, &playUri);
   httpd_register_uri_handler(server, &playUrlUri);
+  httpd_register_uri_handler(server, &weightUri);
 
   // Second HTTP server only for audio: /stream holds the main server's single
   // client slot while posture_lab is reading, so /playurl on port 80 would
@@ -699,6 +813,7 @@ static void startServer() {
     httpd_register_uri_handler(audioServer, &toneUri);
     httpd_register_uri_handler(audioServer, &playUri);
     httpd_register_uri_handler(audioServer, &playUrlUri);
+    httpd_register_uri_handler(audioServer, &weightUri);
     logLine("# audio http ready :81");
   } else {
     logLine("# audio http start failed");
@@ -728,6 +843,7 @@ void setup() {
   }
 
   initI2s();  // optional: only needed for the /tone speaker test
+  initHx711();
   connectWifi();
   startServer();
 }

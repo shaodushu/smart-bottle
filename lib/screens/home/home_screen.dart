@@ -63,8 +63,7 @@ class HomeScreen extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
       children: [
         _HomeHeader(
-          greeting:
-              '${user.greeting(now)}，${user.name}',
+          greeting: '${user.greeting(now)}，${user.name}',
           dateLabel: '${formatMonthDay(now)} ${formatWeekday(now)}',
           onDevice: () => context.push(RoutePaths.device),
           onSettings: () => context.push(RoutePaths.settings),
@@ -85,6 +84,8 @@ class HomeScreen extends ConsumerWidget {
             count: count,
             goal: goal,
             totalMl: totalMl,
+            remainingMl: device.waterRemainingMl,
+            capacityMl: device.bottleCapacityMl,
             empty: empty,
           ),
         ),
@@ -278,12 +279,16 @@ class _DrinkProgressCard extends StatelessWidget {
     required this.count,
     required this.goal,
     required this.totalMl,
+    required this.remainingMl,
+    required this.capacityMl,
     required this.empty,
   });
 
   final int count;
   final int goal;
   final int totalMl;
+  final int remainingMl;
+  final int capacityMl;
   final bool empty;
 
   @override
@@ -369,6 +374,11 @@ class _DrinkProgressCard extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 4),
+            Text(
+              '剩余 $remainingMl ml / 容量 $capacityMl ml',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ],
         ),
       );
@@ -410,6 +420,11 @@ class _DrinkProgressCard extends StatelessWidget {
                 AppChip(
                   label: empty ? '还没开始' : '完成 ${(progress * 100).round()}%',
                   tone: AppChipTone.blue,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '剩余 $remainingMl ml / 容量 $capacityMl ml',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),
@@ -572,11 +587,18 @@ class _VibeInfoCards extends StatelessWidget {
                           for (final record in recentPostures) ...[
                             Container(
                               width: 8,
-                              height: (6 + record.score * 0.26).clamp(8.0, 34.0),
+                              height: (6 + record.score * 0.26).clamp(
+                                8.0,
+                                34.0,
+                              ),
                               decoration: BoxDecoration(
                                 color: record.result == PostureResult.slouch
                                     ? tokens.bad
-                                    : tokens.accent.withValues(alpha: record == recentPostures.last ? 1 : 0.55),
+                                    : tokens.accent.withValues(
+                                        alpha: record == recentPostures.last
+                                            ? 1
+                                            : 0.55,
+                                      ),
                                 borderRadius: BorderRadius.circular(3),
                               ),
                             ),
@@ -676,18 +698,13 @@ class _VibeInfoCards extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        empty
-                            ? '到点我再说'
-                            : '上次 $lastAtLabel · $lastSceneLabel',
+                        empty ? '到点我再说' : '上次 $lastAtLabel · $lastSceneLabel',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
                   ),
                 ),
-                AppChip(
-                  label: '下次 $nextReminder',
-                  tone: AppChipTone.warn,
-                ),
+                AppChip(label: '下次 $nextReminder', tone: AppChipTone.warn),
               ],
             ),
           ),

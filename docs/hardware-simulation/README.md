@@ -34,13 +34,25 @@
 
 ## 快速开始
 
+当前本机是真机模式：后台只保留 `s3cam-posture-01`（「智能水杯真机」），不要启动 `sim dock/base`。
+
 ```bash
 cd /Users/baymax/Code/smart-bottle
 
 ./tools/hardware_lab/scripts/lab.sh up          # 本机 Compose，只绑 127.0.0.1
+./tools/hardware_lab/scripts/lab.sh bridge \
+  --device-id s3cam-posture-01 --model desk-dock-s3 --name 智能水杯真机 \
+  --source stdin --hold --presence --synthesize-hello \
+  --weight-url http://192.168.2.174:81 --weight-interval 1 --heartbeat-interval 3 \
+  --calibration-error-g 0.1 --no-water --drink-detect
+./tools/hardware_lab/scripts/lab.sh status      # 看 retained 状态
+```
+
+模拟器回归（当前真机模式不要启动）：
+
+```bash
 ./tools/hardware_lab/scripts/lab.sh sim dock --demo-events   # 终端 1
 ./tools/hardware_lab/scripts/lab.sh sim base --demo-events   # 终端 2
-./tools/hardware_lab/scripts/lab.sh status      # 看 retained 状态
 ```
 
 管理后台 <http://127.0.0.1:8080>；健康检查 <http://127.0.0.1:8080/healthz>。

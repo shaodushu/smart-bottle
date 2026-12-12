@@ -24,6 +24,20 @@ class Device {
   final String ssid;
   final bool paired;
 
+  /// 产品约定：满水容量 500 ml。秤已按空瓶去皮，weightG 即剩余水的克数。
+  static const int defaultBottleCapacityMl = 500;
+
+  int get bottleCapacityMl => defaultBottleCapacityMl;
+
+  /// 剩余水量：1 g 水≈1 ml；超出容量按满水计。
+  int get waterRemainingMl {
+    if (weightG <= 0) return 0;
+    if (weightG >= defaultBottleCapacityMl) {
+      return defaultBottleCapacityMl;
+    }
+    return weightG;
+  }
+
   static const demo = Device(
     id: 'demo-01',
     name: '托盘 demo-01',
@@ -97,11 +111,9 @@ class Device {
       name: json['name'] as String? ?? id,
       online: json['online'] as bool? ?? false,
       weightG: (json['weight_g'] as num?)?.toInt() ?? 0,
-      lastHeartbeatLabel:
-          json['last_heartbeat_label'] as String? ?? '还没心跳',
+      lastHeartbeatLabel: json['last_heartbeat_label'] as String? ?? '还没心跳',
       signal: json['signal'] as String? ?? '—',
-      calibrationErrorG:
-          (json['calibration_error_g'] as num?)?.toDouble() ?? 0,
+      calibrationErrorG: (json['calibration_error_g'] as num?)?.toDouble() ?? 0,
       ssid: json['ssid'] as String? ?? '',
       paired: json['paired'] as bool? ?? true,
     );

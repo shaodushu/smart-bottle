@@ -67,6 +67,10 @@
 - [x] 真机提醒播放与回执（bridge `--audio-url` → 真板 `/play` → `reminder spoken`，2026-12-12 实测）
 - [x] 真机 TTS / 预置语音播放（bridge `--tts` / `--audio-clip-dir` → 真板 `/playurl` → `spoken`，2026-12-12 实测）
 - [x] 真板音频 81 口并发与 slouch 即时播报（实验室 hook：`--slouch-remind` + 合成事件实测，2026-12-12）
+- [x] 真机 HX711 称重 → 后台/App（bridge `--weight-url`，2026-12-12 实测 0→51 g 在 5 s 内同步）
+- [x] 去掉模拟设备与占位水质（后台仅真机 `s3cam-posture-01`，App 显示「水质未测」，2026-12-12）
+- [x] 喝水检测状态机（`--drink-detect`，40 tests OK；端起/放回、轻瓶、`--drink-on-scale` 纯差值、`refill`、`away`、`--no-water` 已单测；本机真机不端起，固定启用 `--drink-on-scale`）
+- [x] 真机物理喝水事件（2026-12-12：秤上 20 ml + 50 ml 落库，App 3 次/90 ml；空载 8.5 g 去皮为 0，容量 500 ml，剩余=当前秤重）
 - [ ] 真机固件直连 MQTT（设备身份仍由 sb-sim bridge 代理）
 - [ ] HTTPS / MQTT TLS / 每设备凭证（产品化）
 

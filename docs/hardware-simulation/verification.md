@@ -1,6 +1,7 @@
 # 硬件模拟环境验收清单
 
 > 状态标记：✅ 本机已实测；⚠️ 需人工；❌ 等真机/外设。
+> **2026-12-12 起本机只跑真机**：后台只保留 `s3cam-posture-01`（「智能水杯真机」）；下面 §1.1 的 `sim dock/base` 命令仅作回归用，当前不要启动。真机 HX711/喝水联动见 §1.7 与 `real-hardware-guide.md`。
 
 ## 1. 本机自动化（P0）
 
@@ -117,6 +118,13 @@ cd tools/posture_lab && .venv/bin/python posture_lab.py --stream-url "http://<ip
 - [x] ✅ 音频专用 81 口（2026-12-12 实测）：固件第二个 httpd 实例注册 `/tone`、`/play`、`/playurl`；`/stream` 保持连接时 `:81/play` 0.71 s 返回、`:81/playurl` 2.2 s 播完 2.28 s WAV，80 口 `/play` 同时超时（http=000）。
 - [x] ✅ slouch 本地联动（2026-12-12 实测）：bridge `--slouch-remind` 收到合成 `kind=slouch` 后 `audio posture wav -> {"ok":true}` + `slouch -> spoken score=42`；随后真实摄像头轮次（round 2，score 67）在约 5 s 内触发 `slouch -> spoken score=67`（音量 100）。该播报不生成后端 `reminder_events`。
 - [x] ✅ 扬声器出声客观校验（2026-12-12）：Mac 麦克风同时录音，1 kHz 测试音在 1 kHz 频带 max 比静音高 31 dB；`posture.wav` 播放段 RMS 比静音高约 25–30 dB。
+- [x] ✅ HX711 读取+标定（2026-12-12）：DT=GPIO1 / SCK=GPIO2 / VCC=3V3；`/weight` 空载 raw≈417.8k、噪声约 ±40；200 g 砝码中位 raw=498119 → `scale=401.39 counts/g`，连续 5 次 199.9–200.0 g；卸载后零漂约 -3 g，空载重新 `?tare=1` 后 -0.1~+0.1 g；`/stream` 占用时 `:81/weight` 仍可读。
+- [x] ✅ 称重→后台/App（2026-12-12）：`bridge --weight-url http://192.168.2.174:81 --weight-interval 2 --heartbeat-interval 5 --presence --hold` 后，后端 `devices.weight_g=0`、`device_heartbeats` 每 5 s 一行（0–1 g）；App 进程内 `Device.weightG=0`。**放 50 g 砝码后板子读 51.0–51.2 g，后端心跳与 App 在 5 s 内均变 51**；单点 200 g 标定在 50 g 偏高约 1.1 g，双点标定待做。当前真机桥已改为 1 s 轮询 / 3 s 心跳并加 `--no-water`：实测 `devices`/心跳只有 `weight_g`、`calibration_error_g`，水质字段为 `null`，App 显示「水质未测」。
+- [x] ✅ 只保留真机（2026-12-12）：删除 `sim-dock-01` / `sim-base-01` / `e2e-app-01` / `e2e-run-01` / `wokwi-dock-01` 五台模拟设备（连带 60,118 条心跳、10,028 条喝水、1,786 条水质等记录）；后台 `devices` 仅 `s3cam-posture-01`（显示名「智能水杯真机」，绑定 `posture-demo`），清空 32 条假 `water_readings`、458 条心跳里的水质字段和旧 retained app state；App 截图确认设备名、在线状态和「水质未测」。实发 MQTT `command.measure_water` → bridge 回 `ok:false / water_sensor_unavailable`，`water_readings` 仍为 0。
+- [x] ✅ 喝水状态机单测（2026-12-12）：`cd tools/device_sim && PYTHONPATH=. uv run python -m unittest discover -s tests -q` → **40 tests OK**；覆盖端起/放回少 20 g → `drank 20 ml`、轻瓶 81.8→61.8 g（默认阈值 10 g）、显式阈值 80 g 下 50 g 忽略、端起没喝不记、变重 `refill`、3 s 稳定要求、一次放回只发一个事件、离开 20 min → `away`、`--no-water` 心跳无水字段、`calibration-error-g` 覆盖、`measure_water` 被拒绝；**默认要求真实端起/放回，逐步拿掉砝码 202→101→50→29→0 g 不产生事件；`--drink-on-scale` 模式改为纯稳定差值，可低于 10 g、可从 0 g 起步，59.5→8.8 g 会记 `drank`**。
+- [x] ✅ 真机物理喝水事件（2026-12-12 复测）：默认阈值 10 g 下，bridge 日志先出现两次 `drink refill 20 ml`（加水，61.8→81→101.7 g），随后 `drink drank 20 ml`；`drank` 今日合计 1 次 / 20 ml；App 首页截图确认「今天喝水 1 次 / 20 ml / 完成 13%」。首次 81.8→61.8 g 因旧默认阈值 80 g 漏记，已修复并加轻瓶回归测试。
+- [x] ✅ 砝码误判清理（2026-12-12，历史）：复测后分次拿走秤上的标定砝码/重物（202→101→50→29→0 g，约 40 s），旧“秤上直接减少也记”逻辑把每次稳定下降当成喝水/补水，产生 4–10 号共 7 条假事件。当时改为默认只认端起/放回并清理。**该策略随后按产品规则再次调整，见下一条。**
+- [x] ✅ 秤上直接喝/倒模式（2026-12-12 23:28 起）：用户确认实际用法是“不端起，直接在秤上喝/倒”，因此真机 bridge 固定 `--drink-on-scale`。该模式改为纯稳定差值：减少 ≥15 g 记 `drank`，增加 ≥15 g 记 `refill`，**不套用 10 g 端起阈值，重量可降到 10 g 以下或 0**。实测 79.9→59.5 g 记 `drank 20 ml`；59.5→8.8 g（50.7 g）因仍走旧阈值被误判为 `lifted`，修复后按实测补记 **50 ml**（`drink_events` id 5），App 为 **3 次 / 90 ml**。23:36 空载 8.5 g 执行 `?tare=1`（offset 416004）后秤重归零，按产品容量 **500 ml** 计算剩余：剩余 = 当前秤重（1 g≈1 ml），App 首页/设备页新增“剩余 / 容量”（容量暂为 App `Device` 模型常量 500 ml，未做服务端配置）。`--drink-on-scale` 下加减砝码同样按水记账，符合当前测试规则。
 - [ ] ⚠️ 真机坐姿准确率未验证：摄像头需拍到完整上半身；`round_captured.pred` 随姿势变化（坐直 upright / 塌肩 slouch）还没在真板上观察到。首帧可能偏黑（曝光未收敛），等 5 s。
 
 ## 2. Wokwi 网页验收（P1）
@@ -160,7 +168,8 @@ cd tools/posture_lab && .venv/bin/python posture_lab.py --stream-url "http://<ip
 - [ ] ❌ 本期不接项：DS18B20（GPIO6）、浊度 SEN0189（AIN2）、超声 JSN-SR04T（GPIO9/10）均未接线；1413 µS/cm 标液未采购。
 - [ ] ❌ 蜂鸣器：GPIO12 经 1 kΩ + NPN 驱动，鸣叫可控（器件已有）。
 - [ ] ❌ TDS：清水/盐水各读一组，记录原始 ADC；**本期不做** 1413 µS/cm 标定、温补与 EC25/TDS 换算。
-- [ ] ❌ 称重：HX711 去皮 + 200 g 砝码或已知重物线性与回零。
+- [ ] ❌ 称重：HX711 去皮 + 200 g 砝码或已知重物线性与回零。（摄像头板 `camera-stream-s3` 已用 GPIO1/2 + `/weight` 实测读取、去皮与 200 g 单点标定，2026-12-12：`scale=401.39`，读数 199.9–200.0 g；卸载零漂约 -3 g，空载重新去皮后 -0.1~+0.1 g；100g/500g 多点线性待补）
+- [x] ✅ 喝水联动：真机不端起、直接在秤上喝/倒（`--drink-on-scale`），稳定减少 ≥15 g 记 `drank`，增加 ≥15 g 记 `refill`；2026-12-12 实测 20 ml + 50 ml 落库，App 3 次/90 ml；空载去皮后剩余=秤重，容量 500 ml。
 - [ ] ❌ Wi-Fi/MQTT：设备在管理后台上线；心跳/重量正确。
 - [ ] ❌ 摄像头：Mac 摄像头或真板 `camera-stream-s3` 的 `/stream` → `posture_lab` MediaPipe；先跑 10 人误报 ≤1 次/小时。真板烧录与出图未验证（固件已编译、无硬件链路已跑通，见 §1.7）。
 - [ ] ❌ 固件 OTA：真实 flash 写入/回滚（本期未实现，仅 sb-sim 验证后端状态机）。

@@ -2,11 +2,11 @@
 
 真板：**ESP32-S3-N16R8-CAM**（16 MB flash / 8 MB PSRAM），OV2640 排线已插。
 
-这块板只做一件事：把摄像头画面变成 HTTP JPEG，另带一个 I2S 测试音端点（`/tone`）用来验证 MAX98357A。**坐姿识别跑在 Mac 上**
+这块板做两件事：把摄像头画面变成 HTTP JPEG，以及用 I2S 驱动 MAX98357A 播报；另接 HX711 读称重。**坐姿识别跑在 Mac 上**
 （`tools/posture_lab`，MediaPipe PoseLandmarker），识别结果经
 `sb-sim bridge --format posture-events` 上云，最后到 App。
 
-不做 S3 端侧推理；不接任何 dock 外设（引脚被摄像头占满，二者二选一）。
+不做 S3 端侧推理；摄像头占用 GPIO4–18，dock 外设不能再接，只有 GPIO1/2 上的 HX711 可共存（见下文）。
 
 ## 端点
 
@@ -18,9 +18,10 @@
 | `/tone` | 播放 1 kHz / 1 s I2S 测试音，返回 `{"tone":1000,"ms":1000,"ok":true}` |
 | `/play` | `?scene=drink\|posture&volume=0-100`，播放提醒场景提示音 |
 | `/playurl` | `?url=http://...&volume=0-100`，从 HTTP 拉取 16-bit PCM WAV 并流式播放 |
+| `/weight` | HX711：`{"ok","ready","raw","weight_g","scale","offset"}`；`?tare=1` 去皮，`?scale=<counts/g>` 标定 |
 | `/` | 一行纯文本说明 |
 
-**音频专用端口 81**：`/tone`、`/play`、`/playurl` 同时注册在第二个 `httpd` 实例的 **81 口**。板子每个 httpd 实例单客户端——posture_lab 占着 80 口 `/stream` 时，80 口 `/playurl` 会排队超时；81 口有独立任务与 socket，实测 `/stream` 保持连接时 `:81/play` 0.71 s 返回、`:81/playurl` 2.2 s 播完 2.28 s 的 `posture.wav` 并返回 `{"ok":true}`，同时 80 口 `/play` 超时（http=000）。`sb-sim bridge --audio-url http://<ip>:81`。
+**音频/称重专用端口 81**：`/tone`、`/play`、`/playurl`、`/weight` 同时注册在第二个 `httpd` 实例的 **81 口**。板子每个 httpd 实例单客户端——posture_lab 占着 80 口 `/stream` 时，80 口 `/playurl` 会排队超时；81 口有独立任务与 socket，实测 `/stream` 保持连接时 `:81/play` 0.71 s 返回、`:81/playurl` 2.2 s 播完 2.28 s 的 `posture.wav` 并返回 `{"ok":true}`、`:81/weight` 正常返回样本，同时 80 口 `/play` 超时（http=000）。`sb-sim bridge --audio-url http://<ip>:81`。
 
 ## 接线（CAMERA_MODEL_ESP32S3_EYE）
 
@@ -95,6 +96,52 @@ curl 'http://<ip>/playurl?url=http://<Mac-IP>:8099/posture.wav&volume=60'
 `sb-sim bridge --tts` / `--audio-clip-dir` 就是用这个端点播放整句语音；
 `/playurl` 播放期间板子 HTTP 是单客户端，同时抓图会等待。
 
+## 称重（HX711）
+
+HX711（7916042F，5 kg 秤架自带）接在摄像头没占用的 GPIO1/2。2026-12-12 真板实测读取成功：
+
+| HX711 | ESP32-S3 | 说明 |
+| --- | --- | --- |
+| DT / DOUT | GPIO1 | 数字输出 |
+| SCK | GPIO2 | 时钟 |
+| VCC | 3V3 | 与 MAX98357A 的 SD 等共用 3V3；若改接 5V，DT 先串 1 kΩ 再进 GPIO1 |
+| GND | GND | 与摄像头、功放共地 |
+| E+ / E− | 秤架红线 / 黑线 | 激励电压 |
+| A+ / A− | 秤架绿线 / 白线 | 差分信号，颜色与丝印不符时以模块丝印为准 |
+
+```bash
+curl 'http://<ip>/weight'            # 读一次；连续快速请求也可用（内部最多等 300 ms）
+curl 'http://<ip>/weight?tare=1'     # 当前载荷清零，offset 写入 NVS
+```
+
+返回：
+
+```json
+{"ok":true,"ready":true,"raw":416628,"weight_g":0.0,"scale":401.39,"offset":416628}
+```
+
+- **未标定时 `scale=1.0`，`weight_g` 等于原始计数，不是克。** 必须用已知重量标定一次。
+- 标定：空载 `?tare=1` 记下 `offset` → 放已知砝码（如 200 g）读 `raw` → `scale = (raw - offset) / 200` → `curl 'http://<ip>/weight?scale=<scale>'`。`scale` 与 `offset` 都存 NVS（namespace `hx711`），重启不丢。
+- HX711 转换率约 10 Hz；接口用 `wait_ready_timeout(300 ms)` + `read_average(3)`，同一秒内连发三次都返回 `ready:true`。模块未接/接线松时 DOUT 一直为高，固件**不会卡在 `begin()/read()`**，只返回 `ready:false`（启动日志 `# hx711 not ready`）。
+- 2026-12-12 实测：空载 raw ≈ 417.8k、计数噪声约 ±50；`?tare=1` 后 `weight_g` 归零；`/stream` 被占用时 `:81/weight` 仍能返回样本；`/jpg` 仍为 640×480，`/play` 照常 `ok:true`。**200 g 砝码标定结果：`scale=401.3900 counts/g`、`offset=417841`，连续 5 次读数为 199.9–200.0 g**（已写入本板 NVS）。卸载 200 g 后出现约 **-3 g 零漂**，空载重新 `?tare=1` 后 `offset=416628`，读数为 -0.1~+0.1 g；即砝码取下后建议重新去皮。**50 g 砝码实测 51.0–51.2 g（偏高约 1.1 g）；单点 200 g 标定在低载段有约 2% 误差，需要 50 g+200 g 双点重算 `scale`。**
+
+### 接到 App / 后台
+
+固件本身不连 MQTT；由 `sb-sim bridge` 轮询 `/weight` 并写进 heartbeat（`--weight-url`，2026-12-12 实测）：
+
+```bash
+./tools/hardware_lab/scripts/lab.sh bridge \
+  --device-id s3cam-posture-01 --model desk-dock-s3 --name 智能水杯真机 \
+  --source stdin --hold --presence --synthesize-hello \
+  --weight-url http://<ip>:81 --weight-interval 1 --heartbeat-interval 3 \
+  --calibration-error-g 0.1 --no-water --drink-detect
+```
+
+- bridge 每 1 s `GET :81/weight`，把克数四舍五入写入 `weight_g`；heartbeat → 后端 `devices.weight_g` / `device_heartbeats` → App 设备页「台面重量」。
+- `--no-water`：本板没有 TDS/温度/浊度传感器，heartbeat 不再带 25 °C / 138 ppm / 0.8 NTU / 86% 占位，`measure_water` 直接回 `water_sensor_unavailable`；后台 `water_readings` 为空，App 显示「水质未测」。
+- `--drink-detect`：默认模式稳定载重先记基线；完全端起再放回，放回少 ≥15 g 发 `drank`（1 g≈1 ml），变重 ≥15 g 发 `refill`，差值 ≤5 g 不记；持续离开 ≥20 min 发 `away`。**本机实际用法是不端起、直接在秤上喝/倒，bridge 固定加 `--drink-on-scale`：纯稳定差值，减少 ≥15 g 记 `drank`、增加 ≥15 g 记 `refill`，不套用 10 g 端起阈值，重量可低于 10 g 或为 0；加减砝码也按水记账。** 事件走 `.../drink` → 后端 `drink_events` → App。bridge 日志会打印 `drink baseline/lifted/drank/refill/away`。2026-12-12 实测：79.9→59.5 g 记 20 ml；59.5→8.8 g 修复后补记 50 ml，App 今日 3 次/90 ml。空载 8.5 g 已 `?tare=1` 归零（offset 416004），容量按 500 ml，剩余=当前秤重。
+- 同 device_id 只能有一条 bridge（MQTT client_id 相同会互踢）。已有 `--format posture-events` 的坐姿 bridge 时，把 `--weight-url http://<ip>:81`、`--no-water`、`--drink-detect` 加到同一条命令即可同时上报坐姿、重量和喝水。
+
 ## WiFi 凭证
 
 `secrets.h`（已 gitignore，**不要提交、不要贴日志**），放在**工程根目录**（与 `sketch.ino` 同级，和 `desk-dock-s3` 一致；`platformio.ini` 里 `-I${PROJECT_DIR}` 负责让它被 `__has_include` 看见——缺这个 flag 时根目录的 `secrets.h` 会被静默跳过，ELF 里查不到 SSID）：
@@ -139,7 +186,7 @@ uvx --from platformio pio run -d tools/hardware_lab/firmware/camera-stream-s3 -e
   依次改 `4d_systems_esp32s3_gen4_r8n16` 板 → `qio_qspi` → 放弃 PSRAM）
 - `-DBOARD_HAS_PSRAM`（缺了 `esp32-hal-psram.h` 会把 `CONFIG_SPIRAM` 抹掉）
 - `-DARDUINO_USB_CDC_ON_BOOT=1`（板上没有 CP210x/CH34x，不开 USB 串口是哑的）
-- 无 `lib_deps`：`esp32-camera` 与 `esp_http_server` 由 framework 预编译提供
+- `lib_deps = bogde/HX711@^0.7.5`（称重）；`esp32-camera` 与 `esp_http_server` 由 framework 预编译提供
 
 ## 烧录
 

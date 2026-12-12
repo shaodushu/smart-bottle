@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_bottle/models/device.dart';
 import 'package:smart_bottle/models/drink.dart';
 import 'package:smart_bottle/models/posture.dart';
 import 'package:smart_bottle/models/reminder.dart';
@@ -8,6 +9,15 @@ import 'package:smart_bottle/models/water.dart';
 import 'package:smart_bottle/services/mock/mock_seed.dart';
 
 void main() {
+  group('Device water level', () {
+    test('remaining clamps to 0..capacity', () {
+      expect(Device.demo.copyWith(weightG: 120).waterRemainingMl, 120);
+      expect(Device.demo.copyWith(weightG: -5).waterRemainingMl, 0);
+      expect(Device.demo.copyWith(weightG: 600).waterRemainingMl, 500);
+      expect(Device.demo.bottleCapacityMl, 500);
+    });
+  });
+
   group('WaterGrade', () {
     test('300/500 boundaries', () {
       expect(WaterGrade.fromPpm(299), WaterGrade.good);

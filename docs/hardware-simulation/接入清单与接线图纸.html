@@ -51,7 +51,7 @@
   <div class="meta">2026-12-08 生成 · 2026-12-09 更新供电方式 · 依据购物车实物图与项目硬件文档核对 · 一块 ESP32-S3-N16R8-CAM 验证全部外设</div>
 </header>
 
-<div class="summary">已核实：面包板、电阻包/0.1µF/烧杯/万用表、蜂鸣器+NPN+1kΩ 已有 · <b>ESP32 由电脑 USB 口供电</b>（Type-C 线同时做串口） · 5KG 秤架成品自带 HX711 · TDS 模块 AO 0–2.3V 直连 AIN1（不用 10k 分压） · <b>本期只验 TDS 原始值 + 称重</b>：DS18B20 / 浊度 / 标液 / 超声 / OLED 都不接 · S3-CAM 真实 pinout 待确认 · dock/base 双设备链路本轮不验</div>
+<div class="summary">已核实：面包板、电阻包/0.1µF/烧杯/万用表、蜂鸣器+NPN+1kΩ 已有 · <b>ESP32 由电脑 USB 口供电</b>（Type-C 线同时做串口） · 5KG 秤架成品自带 HX711 · TDS 模块 AO 0–2.3V 直连 AIN1（不用 10k 分压） · <b>本期只验 TDS 原始值 + 称重</b>：DS18B20 / 浊度 / 标液 / 超声 / OLED 都不接 · <b>S3-CAM 已确认：OV2640 占 GPIO4–18，HX711 实测 GPIO1/2，ADS1115 I2C 计划 GPIO21/38（待接线验证）</b> · dock/base 双设备链路本轮不验</div>
 
 <h2>1 · 接入清单</h2>
 
@@ -68,7 +68,7 @@
 <h3>1.2 水质（原瓶底侧，现并在同一块板）</h3>
 <table>
   <tr><th>模块</th><th>状态</th><th>接口 / 接入点</th><th>关键说明</th></tr>
-  <tr><td>ADS1115 模块</td><td><span class="badge have">已购</span></td><td>I2C → GPIO4/5 · 地址 0x48</td><td>ADDR 接 GND；本期 I2C 总线上只有它（OLED 暂缓）；GPIO 映射待拿到板子核实。</td></tr>
+  <tr><td>ADS1115 模块</td><td><span class="badge have">已购</span></td><td>I2C → GPIO21(SDA)/GPIO38(SCL)（计划，待验证） · 地址 0x48</td><td>ADDR 接 GND；本期 I2C 总线上只有它（OLED 暂缓）。<b>GPIO4/5 是 OV2640 SCCB，不能再用。</b></td></tr>
   <tr><td>TDS 模块 + 防水探头</td><td><span class="badge have">已购</span></td><td>AO → ADS1115 AIN1</td><td>3.3–5.5V 供电、AO 0–2.3V、2Pin XH-2.54 探头（适配 702 三通）；直连，不加分压。</td></tr>
   <tr><td>防水 DS18B20 本体</td><td><span class="badge hold">本期不接</span></td><td>DQ → GPIO6（后续阶段）</td><td>本期不做温补，TDS 只记原始 ADC；TDS 模块虽留 3Pin 接口，但不装探头，上拉问题也推迟。</td></tr>
   <tr><td>浊度 SEN0189</td><td><span class="badge hold">本期不接</span></td><td>OUT → ADS1115 AIN2（后续阶段）</td><td>AIN2 本期空置；模块输出范围和是否分压留到启用时再测。</td></tr>
@@ -78,7 +78,7 @@
 <h3>1.3 称重（原基座侧，现并在同一块板）</h3>
 <table>
   <tr><th>模块</th><th>状态</th><th>接口 / 接入点</th><th>关键说明</th></tr>
-  <tr><td>5KG 秤架成品（含 HX711）</td><td><span class="badge have">已购</span></td><td>DT→GPIO7 · SCK→GPIO8 · VCC→5V</td><td>商品图标注「AD模块：HX711（24位AD转换）」，24 位 AD、5kg 量程、校准后精度 1g 内；无需另买 HX711。</td></tr>
+  <tr><td>5KG 秤架成品（含 HX711）</td><td><span class="badge have">已购</span></td><td>DT→GPIO1 · SCK→GPIO2 · VCC→3V3（已实测）</td><td>商品图标注「AD模块：HX711（24位AD转换）」，24 位 AD、5kg 量程、校准后精度 1g 内；无需另买 HX711。<b>2026-12-12 摄像头板 `/weight` 读取/去皮已通，200 g 单点标定 `scale=401.39`、读数 199.9–200.0 g；卸载零漂约 -3 g，空载重新去皮后回零。若 VCC 改 5V，DT 串 1kΩ 保护 GPIO1。</b></td></tr>
   <tr><td>200g 砝码套装</td><td><span class="badge have">已购</span></td><td>标定物</td><td>补一只 500g 砝码或用已知重物，覆盖 100g / 500g 两点线性。</td></tr>
   <tr><td>JSN-SR04T 防水超声</td><td><span class="badge hold">本期不接</span></td><td>Trig→GPIO9 · Echo→GPIO10（后续阶段）</td><td>液位测量本期不做；启用时 Echo 必须经 1k/2k 分压到 3.3V。</td></tr>
 </table>
@@ -149,8 +149,8 @@
   <text x="76" y="376" class="nt">5KG 秤架成品（已购）</text>
   <text x="76" y="400" class="ns">内含 HX711 24bit AD</text>
   <text x="76" y="422" class="ns">5kg 应变片 + 亚克力盘</text>
-  <text x="76" y="444" class="ns">DT→GPIO7 · SCK→GPIO8</text>
-  <text x="76" y="466" class="ns">VCC 5V（推荐）</text>
+  <text x="76" y="444" class="ns">DT→GPIO1 · SCK→GPIO2</text>
+  <text x="76" y="466" class="ns">VCC 3V3（已实测；5V 需串 1k）</text>
   <path d="M310 420 H480" class="wdig" marker-end="url(#a-teal)"/>
   <path d="M310 445 H480" class="wdig" marker-end="url(#a-teal)"/>
   <text x="380" y="414" class="wl" fill="#0f766e">DT</text>
@@ -173,9 +173,9 @@
   <rect x="480" y="330" width="300" height="180" rx="12" class="core"/>
   <text x="496" y="360" class="nb">ESP32-S3-N16R8-CAM</text>
   <text x="496" y="384" class="ns">16MB Flash / 8MB PSRAM · OV2640 FPC</text>
-  <text x="496" y="408" class="ns">GPIO4–14 暂按 manifest，真实 pinout 待核实</text>
+  <text x="496" y="408" class="ns">OV2640 占 GPIO4–18（已实测出图）</text>
   <text x="496" y="432" class="ns">单板验证：dock / base 不分离</text>
-  <text x="496" y="466" class="ns">4/5 I2C · 7/8 HX711 · 6/9/10 本期不用</text>
+  <text x="496" y="466" class="ns">HX711 1/2（已实测） · I2C 计划 21/38</text>
   <text x="496" y="488" class="ns">12/13/14 交互 · 3V3 逻辑 / 5V 执行器</text>
 
   <!-- right stack -->
@@ -183,11 +183,11 @@
   <text x="936" y="126" class="nt">ADS1115（已购）</text>
   <text x="936" y="150" class="ns">I2C 地址 0x48 · ADDR→GND</text>
   <text x="936" y="174" class="ns">AIN1 ← TDS AO　AIN2 本期空置</text>
-  <text x="936" y="196" class="ns">SDA/SCL → GPIO4/5（待核实）</text>
+  <text x="936" y="196" class="ns">SDA/SCL → GPIO21/38（计划）</text>
   <path d="M920 150 H840 V365 H780" class="wi2c" marker-end="url(#a-blue)"/>
   <path d="M920 176 H830 V385 H780" class="wi2c" marker-end="url(#a-blue)"/>
-  <text x="846" y="144" class="wl" fill="#1d4ed8">SDA→GPIO4</text>
-  <text x="836" y="402" class="wl" fill="#1d4ed8">SCL→GPIO5</text>
+  <text x="846" y="144" class="wl" fill="#1d4ed8">SDA→GPIO21</text>
+  <text x="836" y="402" class="wl" fill="#1d4ed8">SCL→GPIO38</text>
 
   <rect x="920" y="270" width="280" height="115" rx="10" class="box"/>
   <text x="936" y="296" class="nt">TDS 模块 + 防水探头（已购）</text>
@@ -262,14 +262,14 @@
   <!-- ESP32 pin map -->
   <rect x="40" y="80" width="300" height="620" rx="10" class="b2core"/>
   <text x="56" y="106" class="b2h">ESP32-S3-N16R8-CAM</text>
-  <text x="56" y="126" class="b2s">单板 · GPIO4/5 等针号到手先核实</text>
+  <text x="56" y="126" class="b2s">单板 · OV2640 占 GPIO4–18 · HX711 已实测 1/2</text>
   <text x="56" y="166" class="b2t">5V</text>
   <text x="56" y="202" class="b2t">GND</text>
   <text x="56" y="238" class="b2t">3V3</text>
-  <text x="56" y="288" class="b2t">GPIO4 · SDA</text>
-  <text x="56" y="324" class="b2t">GPIO5 · SCL</text>
-  <text x="56" y="374" class="b2t">GPIO7 · HX_DT</text>
-  <text x="56" y="410" class="b2t">GPIO8 · HX_SCK</text>
+  <text x="56" y="288" class="b2t">GPIO21 · SDA（计划）</text>
+  <text x="56" y="324" class="b2t">GPIO38 · SCL（计划）</text>
+  <text x="56" y="374" class="b2t">GPIO1 · HX_DT（已实测）</text>
+  <text x="56" y="410" class="b2t">GPIO2 · HX_SCK（已实测）</text>
   <text x="56" y="460" class="b2t">GPIO12 · BUZZ</text>
   <text x="56" y="496" class="b2t">GPIO13 · BTN</text>
   <text x="56" y="532" class="b2s">GPIO14 · 本期不用</text>
@@ -293,14 +293,14 @@
   <rect x="900" y="250" width="300" height="120" rx="10" class="b2box"/>
   <text x="916" y="276" class="b2t">ADS1115 · 0x48</text>
   <text x="916" y="300" class="b2s">VDD←3V3 · ADDR→GND · GND←共地</text>
-  <text x="916" y="322" class="b2s">SDA←GPIO4 · SCL←GPIO5</text>
+  <text x="916" y="322" class="b2s">SDA←GPIO21 · SCL←GPIO38（计划）</text>
   <text x="916" y="344" class="b2s">AIN1←TDS AO · AIN2 本期空置</text>
   <path d="M340 238 H870 V280 H900" class="b2w5" marker-end="url(#a2-red)"/>
   <text x="760" y="230" fill="#dc2626" class="b2s">3V3</text>
   <path d="M340 288 H900" class="b2wi2c" marker-end="url(#a2-blue)"/>
-  <text x="600" y="282" fill="#1d4ed8" class="b2s">GPIO4 → SDA</text>
+  <text x="600" y="282" fill="#1d4ed8" class="b2s">GPIO21 → SDA</text>
   <path d="M340 324 H900" class="b2wi2c" marker-end="url(#a2-blue)"/>
-  <text x="600" y="318" fill="#1d4ed8" class="b2s">GPIO5 → SCL</text>
+  <text x="600" y="318" fill="#1d4ed8" class="b2s">GPIO38 → SCL</text>
 
   <!-- TDS -->
   <rect x="900" y="400" width="300" height="110" rx="10" class="b2box"/>
@@ -314,13 +314,13 @@
   <!-- HX711 -->
   <rect x="900" y="540" width="300" height="120" rx="10" class="b2box"/>
   <text x="916" y="566" class="b2t">HX711（5KG 秤架内含）</text>
-  <text x="916" y="590" class="b2s">DT←GPIO7 · SCK←GPIO8</text>
-  <text x="916" y="612" class="b2s">VCC←5V · GND←共地</text>
+  <text x="916" y="590" class="b2s">DT←GPIO1 · SCK←GPIO2（已实测）</text>
+  <text x="916" y="612" class="b2s">VCC←3V3 · GND←共地</text>
   <text x="916" y="634" class="b2s">应变片：红黑 E± / 绿白 A±</text>
   <path d="M340 374 H875 V570 H900" class="b2wdig" marker-end="url(#a2-teal)"/>
-  <text x="690" y="366" fill="#0f766e" class="b2s">GPIO7 → DT</text>
+  <text x="690" y="366" fill="#0f766e" class="b2s">GPIO1 → DT</text>
   <path d="M340 410 H860 V610 H900" class="b2wdig" marker-end="url(#a2-teal)"/>
-  <text x="690" y="402" fill="#0f766e" class="b2s">GPIO8 → SCK</text>
+  <text x="690" y="402" fill="#0f766e" class="b2s">GPIO2 → SCK</text>
 
   <!-- button + buzzer -->
   <rect x="900" y="680" width="300" height="110" rx="10" class="b2box"/>
@@ -348,7 +348,7 @@
   <path d="M340 632 H390 V760 H430" class="b2wdig" marker-end="url(#a2-teal)"/>
 </svg>
 </div>
-<p class="note">注意：这张图是接线关系示意，不是按比例的原理图；ESP32 真实 pinout 未核实前，GPIO4/5/7/8/12/13 都要到手用万用表或 pinout 图复核。</p>
+<p class="note">注意：这张图是接线关系示意，不是按比例的原理图；OV2640 与 HX711 脚位已实测，ADS1115 的 GPIO21/38 为计划脚位，接线后先扫描确认；GPIO12/13 交互脚仍待复核。</p>
 
 <h3>2.3 逐针接线表（按此顺序接线）</h3>
 
@@ -364,8 +364,8 @@
 
 <table>
   <tr><th>#</th><th>从</th><th>到</th><th>线色</th><th>说明</th></tr>
-  <tr><td>5</td><td>ESP32 GPIO4</td><td>ADS1115 SDA</td><td>蓝</td><td>I2C 地址 0x48；ADR 接 GND。</td></tr>
-  <tr><td>6</td><td>ESP32 GPIO5</td><td>ADS1115 SCL</td><td>蓝</td><td>上拉按需，4.7kΩ→3V3。</td></tr>
+  <tr><td>5</td><td>ESP32 GPIO21</td><td>ADS1115 SDA</td><td>蓝</td><td>I2C 地址 0x48；ADR 接 GND；<b>计划脚位，接线后先扫描确认</b>。</td></tr>
+  <tr><td>6</td><td>ESP32 GPIO38</td><td>ADS1115 SCL</td><td>蓝</td><td>上拉按需，4.7kΩ→3V3。</td></tr>
   <tr><td>7</td><td>ADS1115 ADDR</td><td>GND</td><td>黑</td><td>地址固定 0x48。</td></tr>
   <tr><td>8</td><td>TDS AO</td><td>ADS1115 AIN1</td><td>绿</td><td>0–2.3V 直连，<b>不加 10k 分压</b>。</td></tr>
   <tr><td>9</td><td>TDS VCC</td><td>面包板 5V 轨</td><td>红</td><td>模块支持 3.3–5.5V。</td></tr>
@@ -375,9 +375,9 @@
 
 <table>
   <tr><th>#</th><th>从</th><th>到</th><th>线色</th><th>说明</th></tr>
-  <tr><td>12</td><td>ESP32 GPIO7</td><td>HX711 DT</td><td>青</td><td>可串 1kΩ 保护。</td></tr>
-  <tr><td>13</td><td>ESP32 GPIO8</td><td>HX711 SCK</td><td>青</td><td>HX711 已含在 5KG 秤架内。</td></tr>
-  <tr><td>14</td><td>HX711 VCC</td><td>面包板 5V 轨</td><td>红</td><td>推荐 5V。</td></tr>
+  <tr><td>12</td><td>ESP32 GPIO1</td><td>HX711 DT</td><td>青</td><td>2026-12-12 实测；VCC 接 5V 时串 1kΩ 保护。</td></tr>
+  <tr><td>13</td><td>ESP32 GPIO2</td><td>HX711 SCK</td><td>青</td><td>HX711 已含在 5KG 秤架内。</td></tr>
+  <tr><td>14</td><td>HX711 VCC</td><td>面包板 3V3 轨</td><td>红</td><td>实测 3V3 可用；改 5V 时 DT 串 1kΩ。</td></tr>
   <tr><td>15</td><td>HX711 GND</td><td>面包板 GND 轨</td><td>黑</td><td>共地。</td></tr>
   <tr><td>16</td><td>应变片 红 / 黑</td><td>HX711 E+ / E−</td><td>—</td><td>颜色不符按模块丝印。</td></tr>
   <tr><td>17</td><td>应变片 绿 / 白</td><td>HX711 A+ / A−</td><td>—</td><td>支架刚性固定，线缆远离大电流线。</td></tr>
@@ -454,7 +454,7 @@
   <tr><td>0 · 断电查线</td><td>用万用表通断测 GND，核对 5V / 3V3 没有串到 GPIO。</td><td>所有模块共地，5V 与 3V3 不短路。</td><td>先断开 5V 支轨，逐模块回插定位。</td></tr>
   <tr><td>1 · 电脑 USB 上电</td><td>Type-C 线插电脑 USB 口，先不接外设，测板载 3V3 与 5V 脚。</td><td>3V3 ≈3.3V、5V 脚 ≈5V，串口有输出；本期不接 OLED，不用扫 0x3C。</td><td>换数据线或 USB 口；供电不足先减外设，别急着上 5V3A 与电脑同时供电。</td></tr>
   <tr><td>2 · 接 ADS1115 + TDS</td><td>AO 直连 AIN1，VCC 取 3V3 或 5V，清水/盐水各读一组；不接温补探头，也不做标液标定。</td><td>AIN1 原始值随浓度上升且稳定，重复读数不漂。</td><td>确认 AO 电压不超 3.3V；共地先查；本期只记原始值，不换 EC25/TDS。</td></tr>
-  <tr><td>3 · 接称重</td><td>HX711 DT/SCK 接 GPIO7/8，VCC 5V，去皮后加 200g / 500g。</td><td>去皮回零，重量线性，撤载回零。</td><td>应变片红黑 E±、绿白 A± 按模块丝印核对。</td></tr>
+  <tr><td>3 · 接称重</td><td>HX711 DT/SCK 接 GPIO1/2，VCC 3V3，去皮后加 200g / 500g。</td><td>去皮回零，重量线性，撤载回零；摄像头板先 `curl /weight` 看 `ready:true`。200 g 单点已标定 `scale=401.39`。</td><td>应变片红黑 E±、绿白 A± 按模块丝印核对；改 5V 供电时 DT 先串 1kΩ。</td></tr>
   <tr><td>4 · 接按键（显示暂缓）</td><td>轻触开关接 GPIO13；I2C 只接 ADS1115 0x48，不接 OLED。</td><td>按键事件触发；I2C 只扫到 0x48。</td><td>按键无响应先查 GPIO13 与内部上拉。</td></tr>
   <tr><td>5 · 接音频（part 验证）</td><td>MAX98357A 接 I2S 与 5V，输出接 4Ω3W 喇叭。</td><td>播放测试音有声、无破音。</td><td>camera-stream-s3 固件 /tone、/play、/playurl 已实测出声，提醒→bridge→/play→spoken 闭环已通；TTS/预置 WAV 经 /playurl 也已实测；注意 SD→3V3，悬空会静音。</td></tr>
   <tr><td>6 · 接摄像头</td><td>OV2640 FPC 插好，先看取流，再跑笔记本 MediaPipe 坐姿。</td><td>MJPEG 取流正常；物理遮挡即停流。</td><td>FPC 方向与滑盖检测脚按产品原理图确认。</td></tr>
@@ -464,8 +464,8 @@
 
 <h2>4 · 待确认项（拿到板子/到货后闭掉）</h2>
 <ol class="questions">
-  <li><b>S3-CAM 真实 pinout</b>：商品页 GPIO 说明是通用模板（写 CH340/FT232、IO 12mA），不可信；确认 GPIO4/5 是否与 OV2640 FPC 复用。</li>
-  <li><b>板上是否自带 USB-串口</b>：若确实带 CH340/FT232，可省 USB-TTL 模块；否则烧录需要另买。</li>
+  <li><b>S3-CAM 真实 pinout（已闭）</b>：实测 OV2640 占 GPIO4–18（XCLK15/SIOD4/SIOC5/VSYNC6/HREF7/PCLK13/D0–D7=11/9/8/10/12/18/17/16），HX711 接 GPIO1/2 可共存；ADS1115 计划 I2C GPIO21/38，接线后扫描确认。</li>
+  <li><b>板上是否自带 USB-串口（已闭）</b>：板载 USB-Serial/JTAG（MAC 68:ee:8f:4d:52:10），一根 Type-C 即可烧录/看日志，无需 CH340/USB-TTL。</li>
   <li><b>电脑 USB 电流余量</b>：摄像头 + Wi-Fi 峰值可能超过普通 USB 2.0 口的 500 mA；出现复位/掉线先减外设，再把 5V3A 充电头插到板子 Type-C（此时串口需另接 USB-TTL）。</li>
   <li><b>后续阶段再闭的项</b>：DS18B20 上拉是否板载、SEN0189 满量程输出、JSN-SR04T Echo 分压、1413µS/cm 单点标定——本期都不接不买，启用前再测。</li>
   <li><b>喇叭规格</b>：确认下单的是 4Ω3W / PH2.0 变体，不是标题里的 8Ω2W。</li>

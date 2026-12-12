@@ -12,6 +12,7 @@ import time
 import urllib.parse
 import urllib.request
 import uuid
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -59,6 +60,11 @@ class Bridge:
     def __init__(self, args) -> None:
         self.args = args
         self.profile = get_profile(args.model)
+        self.no_water = bool(getattr(args, "no_water", False))
+        if self.no_water:
+            # The camera/HX711 board has no TDS/temperature sensors. Keep the
+            # model identity but stop advertising the simulator's water fields.
+            self.profile = replace(self.profile, has_water=False)
         self.device_id = args.device_id
         self.name = args.name or self.profile.default_name
         self.firmware = args.firmware
@@ -93,6 +99,39 @@ class Bridge:
         self._audio_port = 0
         # Hardware-lab demo hook: speak right after a slouch round arrives,
         # without waiting for the backend timer-based reminder.
+        # Optional real load-cell hook (hardware lab): poll the board's HX711
+        # endpoint and carry the latest grams in heartbeat/telemetry payloads.
+        self.weight_url = (getattr(args, "weight_url", "") or "").rstrip("/")
+        self.weight_interval = max(1.0, float(getattr(args, "weight_interval", 5.0)))
+        self.calibration_error_g = getattr(args, "calibration_error_g", None)
+        self._weight_ok = False
+        self._weight_failures = 0
+        # Optional real drinking detector, driven by the same weight samples.
+        self.drink_detect = bool(getattr(args, "drink_detect", False))
+        if self.drink_detect and not self.weight_url:
+            raise SystemExit("--drink-detect 需要同时设置 --weight-url")
+        self.drink_min_weight = max(
+            0.0, float(getattr(args, "drink_min_weight_g", 10.0))
+        )
+        self.drink_trigger = max(1.0, float(getattr(args, "drink_trigger_g", 15.0)))
+        self.drink_tolerance = max(
+            0.5, float(getattr(args, "drink_tolerance_g", 5.0))
+        )
+        self.drink_stable_seconds = max(
+            0.0, float(getattr(args, "drink_stable_seconds", 3.0))
+        )
+        self.drink_away_minutes = max(
+            1.0, float(getattr(args, "drink_away_minutes", 20.0))
+        )
+        # On-scale decreases are ambiguous: taking calibration weights off the
+        # scale looks exactly like drinking. The default requires a real
+        # lift/return; opt in when the bottle stays on the scale and every
+        # stable delta should count as water (weights included).
+        self.drink_on_scale = bool(getattr(args, "drink_on_scale", False))
+        self._drink_state = "empty"
+        self._drink_baseline: float | None = None
+        self._drink_lifted_at: float | None = None
+        self._drink_candidate: tuple[float, float] | None = None
         self.slouch_remind = bool(getattr(args, "slouch_remind", False))
         self.slouch_cooldown = float(getattr(args, "slouch_cooldown", 15.0))
         self._last_slouch_audio_at = float("-inf")
@@ -107,6 +146,12 @@ class Bridge:
         self.started_at = time.monotonic()
         self.last_heartbeat_at = 0.0
         self.last_telemetry = Telemetry()
+        if self.weight_url:
+            # Do not publish the simulator's demo 412 g before the first real
+            # HX711 sample arrives.
+            self.last_telemetry.weight_g = 0
+        if self.calibration_error_g is not None:
+            self.last_telemetry.calibration_error_g = float(self.calibration_error_g)
         self.last_posture: dict | None = None
         self.last_posture_at = 0.0
         self._last_line = ""
@@ -264,6 +309,20 @@ class Bridge:
         request_id = str(command.get("request_id") or "")
         kind = str(command.get("type") or "")
         if not request_id:
+            return
+        if kind == "measure_water" and self.no_water:
+            self.publish(
+                "command/result",
+                {
+                    "v": 1,
+                    "device_id": self.device_id,
+                    "request_id": request_id,
+                    "type": kind,
+                    "ok": False,
+                    "error": "water_sensor_unavailable",
+                    "ts": iso_now(),
+                },
+            )
             return
         if self.args.command_policy == "ignore":
             print(f"[bridge] command ignored: {kind}", flush=True)
@@ -590,6 +649,192 @@ class Bridge:
             self.last_posture_at = time.monotonic()
             self._maybe_remind_slouch(message.payload)
 
+    def _emit_drink(
+        self, kind: str, amount_g: float, away_minutes: int = 0
+    ) -> None:
+        amount = int(round(amount_g))
+        if kind != "away" and amount <= 0:
+            return
+        payload = {
+            "v": 1,
+            "device_id": self.device_id,
+            "event_id": str(uuid.uuid4()),
+            "kind": kind,
+            "amount_ml": max(0, amount),
+            "away_minutes": max(0, away_minutes),
+            "ts": iso_now(),
+        }
+        self.publish("drink", payload)
+        detail = f"{amount} ml" if kind != "away" else f"away {away_minutes} min"
+        print(f"[bridge] drink {kind} {detail}", flush=True)
+
+    def _settled_candidate(self, weight: float, now: float):
+        candidate = self._drink_candidate
+        if candidate is None or abs(weight - candidate[0]) > self.drink_tolerance:
+            candidate = (weight, now)
+            self._drink_candidate = candidate
+        return candidate
+
+    def _update_drink(self, grams: float, now: float) -> None:
+        """Lift/return and optional on-scale weight change detection.
+
+        A stable weight >= min becomes the baseline. Lifting the bottle and
+        returning it lower by >= trigger grams emits `drank`; returning higher
+        emits `refill`; returning within tolerance means "picked up but did not
+        drink" and emits nothing. A departure longer than away_minutes emits
+        `away` and resets the baseline.
+
+        Weight changes while the object stays on the scale are ambiguous (for
+        example removing calibration weights), so by default they only update
+        the baseline. Pass `--drink-on-scale` to count those as well.
+        """
+        if not self.drink_detect:
+            return
+        weight = max(0.0, float(grams))
+        min_weight = self.drink_min_weight
+        stable = self.drink_stable_seconds
+
+        if self.drink_on_scale:
+            self._update_drink_on_scale(weight, now)
+            return
+
+        if self._drink_state == "empty":
+            if weight < min_weight:
+                self._drink_candidate = None
+                return
+            candidate = self._settled_candidate(weight, now)
+            if now - candidate[1] < stable:
+                return
+            self._drink_state = "present"
+            self._drink_baseline = candidate[0]
+            self._drink_candidate = None
+            print(
+                f"[bridge] drink baseline {self._drink_baseline:.1f} g",
+                flush=True,
+            )
+            return
+
+        if self._drink_state == "present":
+            if weight < min_weight:
+                self._drink_state = "lifted"
+                self._drink_lifted_at = now
+                self._drink_candidate = None
+                print(
+                    f"[bridge] drink lifted (baseline {self._drink_baseline:.1f} g)",
+                    flush=True,
+                )
+                return
+            candidate = self._settled_candidate(weight, now)
+            if now - candidate[1] < stable:
+                return
+            stable_weight = candidate[0]
+            self._drink_baseline = stable_weight
+            self._drink_candidate = None
+            return
+
+        if self._drink_state == "lifted":
+            if weight < min_weight:
+                self._drink_candidate = None
+                if (
+                    self._drink_lifted_at is not None
+                    and now - self._drink_lifted_at >= self.drink_away_minutes * 60
+                ):
+                    away = int(round((now - self._drink_lifted_at) / 60.0))
+                    self._emit_drink("away", 0, away)
+                    self._drink_state = "empty"
+                    self._drink_baseline = None
+                    self._drink_lifted_at = None
+                return
+            candidate = self._settled_candidate(weight, now)
+            if now - candidate[1] < stable:
+                return
+            stable_weight = candidate[0]
+            baseline = self._drink_baseline or stable_weight
+            delta = baseline - stable_weight
+            away = 0
+            if self._drink_lifted_at is not None:
+                away = int(round((now - self._drink_lifted_at) / 60.0))
+            if delta >= self.drink_trigger:
+                self._emit_drink("drank", delta, away)
+            elif delta <= -self.drink_trigger:
+                self._emit_drink("refill", -delta, away)
+            self._drink_state = "present"
+            self._drink_baseline = stable_weight
+            self._drink_lifted_at = None
+            self._drink_candidate = None
+
+    def _update_drink_on_scale(self, weight: float, now: float) -> None:
+        """Track pure stable weight deltas, without lift/return semantics.
+
+        This is for a bottle that stays on the scale while the user drinks or
+        pours water, or for lab tests that use weights as a water stand-in.
+        Every stable decrease >= trigger is `drank`; every stable increase is
+        `refill`. The weight may legitimately go below the lift threshold or
+        even to zero, so `drink_min_weight` is intentionally not applied here.
+        """
+        if self._drink_state == "empty":
+            candidate = self._settled_candidate(weight, now)
+            if now - candidate[1] < self.drink_stable_seconds:
+                return
+            self._drink_state = "present"
+            self._drink_baseline = candidate[0]
+            self._drink_candidate = None
+            print(
+                f"[bridge] drink baseline {self._drink_baseline:.1f} g",
+                flush=True,
+            )
+            return
+
+        candidate = self._settled_candidate(weight, now)
+        if now - candidate[1] < self.drink_stable_seconds:
+            return
+        stable_weight = candidate[0]
+        baseline = (
+            self._drink_baseline
+            if self._drink_baseline is not None
+            else stable_weight
+        )
+        delta = baseline - stable_weight
+        if delta >= self.drink_trigger:
+            self._emit_drink("drank", delta)
+        elif delta <= -self.drink_trigger:
+            self._emit_drink("refill", -delta)
+        self._drink_baseline = stable_weight
+        self._drink_candidate = None
+
+    def _poll_weight_once(self) -> None:
+        if not self.weight_url:
+            return
+        url = (
+            self.weight_url
+            if self.weight_url.endswith("/weight")
+            else f"{self.weight_url}/weight"
+        )
+        try:
+            with urllib.request.urlopen(url, timeout=3) as response:
+                data = json.loads(response.read().decode("utf-8"))
+            if not isinstance(data, dict) or not data.get("ok") or not data.get("ready"):
+                raise ValueError("board reports ready=false")
+            grams = float(data["weight_g"])
+        except Exception as exc:  # noqa: BLE001 - HTTP/JSON/board error
+            self._weight_failures += 1
+            if self._weight_ok or self._weight_failures == 1:
+                print(f"[bridge] weight poll failed ({url}): {exc}", flush=True)
+            self._weight_ok = False
+            return
+        value = max(0, int(round(grams)))
+        self.last_telemetry.weight_g = value
+        self._update_drink(grams, time.monotonic())
+        if not self._weight_ok:
+            print(f"[bridge] weight {value} g from {url}", flush=True)
+        self._weight_ok = True
+        self._weight_failures = 0
+
+    def _weight_loop(self) -> None:
+        while not self.stop_event.is_set():
+            self._poll_weight_once()
+            self.stop_event.wait(self.weight_interval)
+
     def _heartbeat_once(self) -> None:
         if not self.presence:
             return
@@ -651,6 +896,8 @@ class Bridge:
             self.stop_event.wait(max(2.0, interval))
 
     def run(self) -> int:
+        if self.weight_url:
+            threading.Thread(target=self._weight_loop, daemon=True).start()
         if not self.args.dry_run and self.client is not None:
             self.client.connect(
                 self.args.mqtt_host,

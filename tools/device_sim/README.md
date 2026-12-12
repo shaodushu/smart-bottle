@@ -94,6 +94,33 @@ uv run sb-sim bridge \
   - `--audio-clip-dir <dir>`：优先播放预置的 `<dir>/drink.wav`、`<dir>/posture.wav`（16-bit PCM，推荐 16 kHz 单声道）；缺文件时回落到 `--tts`。可用 `./tools/hardware_lab/scripts/make_voice_clips.sh` 生成默认可选项。
   - 播放走 LAN：bridge 自动探测本机对板子方向的内网 IP，也可 `--audio-serve-host` 指定；`--audio-timeout` 默认 15 s（覆盖整段语音）。
   - `--slouch-remind`：`posture-events` 格式下收到 `kind=slouch` 的轮次立即播报 posture 语音（本地联动，不经后端定时器）；`--slouch-cooldown` 控制最小间隔（默认 15 s）。真板 HTTP 单客户端，需把 `--audio-url` 指到固件的**音频专用端口 81**（`http://<板子IP>:81`），否则 `/stream` 被 posture_lab 占用时 `/playurl` 会超时。
+- `--weight-url http://<板子IP>:81`：轮询真板 HX711 的 `GET /weight`（`--weight-interval` 默认 5 s），把四舍五入的 `weight_g` 写进 periodic heartbeat。后台 `devices.weight_g` / `device_heartbeats` 和 App 的 `device.weight_g` 都读这个值。基址可带不带 `/weight` 均可。
+- `--no-water`：本板没有 TDS/温度/浊度传感器。关闭 profile 的占位水质字段（25 °C / 138 ppm / 0.8 NTU / 86%），heartbeat 中这些键为 `null`/省略；`measure_water` 命令回 `ok:false, error=water_sensor_unavailable`，不再伪造读数。
+- `--drink-detect`（需同时配 `--weight-url`）：用同一份称重样本检测喝水：
+  - 稳定载重 ≥ `--drink-min-weight-g`（默认 10 g）持续 `--drink-stable-seconds`（默认 3 s）后记基线；
+  - 重量掉到阈值以下视为“端起”；放回后比基线少 ≥ `--drink-trigger-g`（默认 15 g）发 `drank`（1 g≈1 ml），多 ≥ 15 g 发 `refill`，差值在 `--drink-tolerance-g`（默认 5 g）内视为“端起没喝”不记；
+  - **默认必须真实端起再放回才结算**；不端起、直接在秤上稳定增减只更新基线，避免拿下砝码/往秤上放东西被误判为喝水；
+  - 不端起、直接在秤上喝/倒时加 `--drink-on-scale`：纯按稳定重量差记账，**不要求端起，也不再套用 10 g 端起阈值**；减少 ≥15 g 记 `drank`，增加 ≥15 g 记 `refill`。此时加减砝码也等同于加水/喝水（本机真机当前即此模式）；
+  - 持续离开 ≥ `--drink-away-minutes`（默认 20 min）发 `away` 并重置基线（仅默认端起/放回模式）。
+  - 事件发到 `smartbottle/v1/devices/{id}/drink`，后端写 `drink_events`，App 首页/喝水页读取；bridge 日志打印 `drink baseline/lifted/drank/refill/away`。
+- `--calibration-error-g 0.1`：把实测空载误差写进 heartbeat 的 `calibration_error_g`。
+
+真机示例（2026-12-12 起本机后台只保留这一台真机，5 台模拟设备已删除、占位水质已清空）：
+
+```bash
+./tools/hardware_lab/scripts/lab.sh bridge \
+  --device-id s3cam-posture-01 --model desk-dock-s3 --name 智能水杯真机 \
+  --source stdin --hold --presence --synthesize-hello \
+  --weight-url http://192.168.2.174:81 --weight-interval 1 \
+  --heartbeat-interval 3 --calibration-error-g 0.1 \
+  --no-water --drink-detect --drink-on-scale \
+  --audio-url http://192.168.2.174:81 --audio-clip-dir /tmp/sbclips
+```
+
+本机真机实际用法是“不端起、直接在秤上喝/倒”，所以示例带 `--drink-on-scale`；此时任何稳定增减都按水记账。若改用端起/放回流程，去掉该参数即可。
+
+同一 device_id 只能跑一个 bridge（MQTT client_id 相同会互踢）；已有 posture-events bridge 时把 `--weight-url`、`--no-water`、`--drink-detect` 加到它上面即可一条桥同时发坐姿、重量和喝水事件。
+
 - `--dry-run` 只打印 topic/payload；`--jsonl` 落盘；`--replay-delay-ms` 控制回放节奏；`--hold` 输入结束后保持在线。
 
 ## 故障与离线验证
@@ -108,7 +135,7 @@ uv run sb-sim bridge \
 ## 测试
 
 ```bash
-uv run python -m unittest discover -s tests -v
+uv run python -m unittest discover -s tests -v   # 40 tests
 ```
 
 ## Topic

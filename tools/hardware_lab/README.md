@@ -21,9 +21,12 @@ cd /Users/baymax/Code/smart-bottle
 # 1. 起本机 Compose（只绑 127.0.0.1）
 ./tools/hardware_lab/scripts/lab.sh up
 
-# 2. 两个云端假设备（各开一个终端）
-./tools/hardware_lab/scripts/lab.sh sim dock
-./tools/hardware_lab/scripts/lab.sh sim base
+# 2. 当前真机模式：只跑 s3cam-posture-01（不要再启动 sim dock/base）
+./tools/hardware_lab/scripts/lab.sh bridge \
+  --device-id s3cam-posture-01 --model desk-dock-s3 --name 智能水杯真机 \
+  --source stdin --hold --presence --synthesize-hello \
+  --weight-url http://192.168.2.174:81 --weight-interval 1 --heartbeat-interval 3 \
+  --calibration-error-g 0.1 --no-water --drink-detect
 
 # 3. 看 retained 在线状态
 ./tools/hardware_lab/scripts/lab.sh status

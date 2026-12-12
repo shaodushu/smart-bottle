@@ -16,7 +16,7 @@
 - 16 MB flash（实测 `Detected flash size: 16MB` 的镜像头）、8 MB PSRAM（八线 OPI）、uid `68ee8f4d5210`。
 - 摄像头 OV2640：SCCB 地址 0x30，PID 0x26 / VER 0x42 / MIDH 0x7f / MIDL 0xa2。
 - **SCCB 只在 XCLK（GPIO15）≥2 MHz 时应答**；1 MHz 失败，2/5/8/10/20/24 MHz 通过。I2C 扫不到摄像头先查这条。
-- **摄像头独占 GPIO4–18**：XCLK 15、SIOD 4、SIOC 5、VSYNC 6、HREF 7、PCLK 13、D0–D7 = 11/9/8/10/12/18/17/16。上表 dock/base 的 OLED、HX711、DS18B20、超声、buzzer、button、LED 引脚全部落在这一段内 → **同一块板摄像头与 dock 外设二选一**。
+- **摄像头独占 GPIO4–18**：XCLK 15、SIOD 4、SIOC 5、VSYNC 6、HREF 7、PCLK 13、D0–D7 = 11/9/8/10/12/18/17/16。上表 dock/base 的 OLED、HX711、DS18B20、超声、buzzer、button、LED 引脚全部落在这一段内 → **同一块板摄像头与 dock 外设二选一**。唯一例外：HX711 可接空闲的 GPIO1(DT)/GPIO2(SCK)，2026-12-12 已在 `camera-stream-s3` 实测读取（`/weight`），见下文。
 - 板上没有 CP210x/CH34x：用 Arduino 固件必须 `-DARDUINO_USB_CDC_ON_BOOT=1`，否则 USB 线上看不到任何串口输出。
 
 - 不新增 `bottle-base-s3` model：现有 SQLite check constraint 和 Flutter 映射没有迁移工具；用 `desk-dock-s3` 兼容。若必须独立 model，另立迁移任务。
@@ -49,7 +49,7 @@
 
 1. 只接 USB-C/5V，测 3V3；I2C 扫描：OLED `0x3C`、ADS1115 `0x48`。
 2. 接 DS18B20：读室温；手捏应上升。失败查 4.7k 上拉/GPIO6。
-3. 接 HX711：去皮，放 100g/500g 砝码；记录 `set_scale` 与回零。HX711 不 ready 时不要阻塞式 `tare()`。
+3. 接 HX711：去皮，放 100g/500g 砝码；记录 `set_scale` 与回零。HX711 不 ready 时不要阻塞式 `tare()`。摄像头板用 GPIO1/2 + 固件 `/weight`（`?tare=1`/`?scale=`），2026-12-12 读取、去皮与 200 g 单点标定已实测（`scale=401.39`，读数 199.9–200.0 g；卸载后零漂约 -3 g，空载重新去皮回零）。
 4. 接超声：不同距离读数稳定；确认 Echo 分压。
 5. 接 TDS/浊度到 ADS1115 AIN1/AIN2：先用已知电压/标准液记录 raw/mV；再按 `docs/obsidian/面包板验证方案.md` 标定。TDS 温度补偿使用 DS18B20。
 6. 接按键/LED/蜂鸣器：确认极性、限流、NPN 驱动。
@@ -154,7 +154,28 @@ JPEG: 640x480 len=7859 seq=1
 
 真板实测（2026-12-11，板子 STA 连 `ChinaUnicom-FADA` ch1）：`192.168.2.174`，`curl /jpg` HTTP 200 / 7890 B / `JPEG 640x480`；`curl /stream` 6 s 得 65 个 JPEG 分片；OpenCV `VideoCapture(CAP_FFMPEG)` 5 s 读 69 帧（≈14 fps）。首帧可能偏黑（曝光未收敛），等 5 s 后正常。
 
-HTTP 端点：`/`（提示）、`/jpg`（单帧 JPEG）、`/stream`（MJPEG，给 Mac 用）、`/status`（JSON，含 psram/frames/fps）、`/tone`（I2S 测试音）、`/play`（内置提示音）、`/playurl`（HTTP 流式播放 PCM WAV）。
+HTTP 端点：`/`（提示）、`/jpg`（单帧 JPEG）、`/stream`（MJPEG，给 Mac 用）、`/status`（JSON，含 psram/frames/fps）、`/tone`（I2S 测试音）、`/play`（内置提示音）、`/playurl`（HTTP 流式播放 PCM WAV）、`/weight`（HX711 称重，80/81 双端口）。
+
+**HX711 称重（2026-12-12 实测读取+标定）**：模块 7916042F（5 kg 秤架自带）接摄像头板空闲脚：DT→GPIO1、SCK→GPIO2、VCC→3V3、GND 共地；秤架红/黑→E+/E−、绿/白→A+/A−（以模块丝印为准）。`GET /weight` 返回 `{"ok","ready","raw","weight_g","scale","offset"}`；`?tare=1` 去皮、`?scale=<counts/g>` 标定，两者写 NVS。HX711 约 10 Hz，接口 `wait_ready_timeout(300 ms)+read_average(3)`，同一秒连发三次均 `ready:true`；DOUT 常高（模块未接）时只返回 `ready:false`，不会卡死 HTTP。实测空载 raw≈417.8k、噪声约 ±40；`/stream` 占用时 `:81/weight` 仍可读；`/jpg`/`/play` 不受影响。**200 g 砝码标定：`scale=(498119-417841)/200=401.39 counts/g`，写入后连续 5 次读数 199.9–200.0 g**；`scale` 存 NVS，重启保留。**卸载后出现约 -3.0 g 零漂，空载重新 `?tare=1`（offset=416628）后读数 -0.1~+0.1 g**；换载后先重新去皮即可，无需重标 `scale`。100 g/500 g 线性仍待补测。
+
+**称重→后台/App（2026-12-12 实测）**：固件不连 MQTT；`sb-sim bridge` 加 `--weight-url http://<ip>:81` 每 1–2 s 拉 `/weight`，把克数写进 heartbeat（演示用 `--heartbeat-interval 3`）：
+
+```bash
+./tools/hardware_lab/scripts/lab.sh bridge \
+  --device-id s3cam-posture-01 --model desk-dock-s3 --name 智能水杯真机 \
+  --source stdin --hold --presence --synthesize-hello \
+  --weight-url http://192.168.2.174:81 --weight-interval 1 --heartbeat-interval 3 \
+  --calibration-error-g 0.1 --no-water --drink-detect \
+  --audio-url http://192.168.2.174:81 --audio-clip-dir /tmp/sbclips
+```
+
+实测空载：后端 `devices.weight_g=0`、`device_heartbeats` 每 3 s 一条 0–1 g；App 进程内 `Device.weightG=0`，设备页「台面重量」读同一字段。**放 50 g 砝码后板子读 51.0–51.2 g，后端心跳与 App 均变 51（0→51 在 5 s 内）**；单点 200 g 标定在 50 g 处偏高约 1.1 g，低载段如需精确，用 50 g + 200 g 双点重算 `scale`。已有 posture-events bridge 时把上述参数加到它上面即可一条桥同时发坐姿+重量；**同 device_id 不要跑两条 bridge**（同 MQTT client_id 会互踢）。
+
+**只保留真机 + 喝水联动（2026-12-12）**：本机后台已删除 `sim-dock-01` / `sim-base-01` / `e2e-app-01` / `e2e-run-01` / `wokwi-dock-01`，只保留 `s3cam-posture-01`（显示名「智能水杯真机」）；清空该设备的占位水质字段、32 条假 `water_readings` 和旧 retained app state。App 首页现在显示「水质未测」，不再显示 138 ppm。`--no-water` 让 heartbeat 的水质键保持 `null`，`measure_water` 回 `water_sensor_unavailable`。
+
+`--drink-detect` 用同一份 HX711 样本做状态机。默认模式：稳定载重 ≥10 g 持续 3 s → 记基线；重量掉到 10 g 以下 → `lifted`；放回后比基线少 ≥15 g → `drank`（1 g≈1 ml），多 ≥15 g → `refill`，差 ≤5 g → 不记（端起没喝）；持续离开 ≥20 min → `away` 并重置。**本机实际用法是不端起、直接在秤上喝/倒**，因此真机 bridge 固定加 `--drink-on-scale`：纯按稳定重量差记账，减少 ≥15 g → `drank`，增加 ≥15 g → `refill`，**不套用 10 g 端起阈值，重量可降到 10 g 以下或 0**。此模式下加减砝码也等同加水/喝水，符合当前产品规则。事件发到 `smartbottle/v1/devices/s3cam-posture-01/drink`，后端写 `drink_events`，App 首页“今天喝水”/喝水页读取。物理验证：空载去皮为 0 → 放水/砝码等 3 s 记基线 → 稳定减少 ≥15 g 等 3 s（日志 `drink drank N ml`）→ 后台新增 `drink_events`，App 今日次数/毫升数增加。状态机已有 40 个单测覆盖端起/放回、逐步卸砝码、秤上纯差值、补水、久离和阈值。
+
+**2026-12-12 真机首测修正 + 复测通过 + 秤上模式定稿**：第一次实际端起时基线为 81.8 g，放回后 61.8 g，旧默认 `--drink-min-weight-g 80` 把放回重量误判为“仍在手上”，状态卡在 `lifted`，`drink_events` 未增加。默认阈值已降到 10 g，并新增 `81.8 g → 61.8 g` 回归测试。23:13 复测：先加水触发两次 `refill 20 ml`（61.8→81→101.7 g），再端起喝掉 20 g 放回，bridge 日志 `drink drank 20 ml`，后台 `drink_events` 新增 `drank`，App 首页显示 **1 次 / 20 ml / 完成 13%**。随后分次拿走秤上的标定砝码/重物，旧“秤上直接减少也记”逻辑产生 7 条假事件，曾改为默认只认端起/放回并清理。**23:28 用户确认实际用法是“不端起，直接在秤上喝/倒”，真机 bridge 改为固定 `--drink-on-scale` 纯差值模式：79.9→59.5 g 记 20 ml；59.5→8.8 g（50.7 g）因旧 on-scale 路径仍套 10 g 端起阈值被误判为 `lifted`，修复为纯差值后按实测补记 50 ml（`drink_events` id 5），App 为 3 次/90 ml。23:36 空载 8.5 g 执行 `?tare=1`（offset 416004）归零，容量按 500 ml，剩余=当前秤重，App 首页/设备页显示“剩余 / 容量”。** 以后秤上直接加减重量都会按水记账，不再要求端起；做砝码标定时如不想计入喝水，需先停 bridge 或临时去掉 `--drink-on-scale`。
 
 **MAX98357A 喇叭测试（2026-12-12 实测出声）**：固件同时初始化 I2S0 TX，`GET /tone` 播放 1 kHz / 1 s。接线：BCLK→GPIO40、LRC→GPIO41、DIN→GPIO42、SD→3V3（悬空时芯片静音）、GAIN 悬空（9 dB）、Vin→5V、GND 共地；4Ω 3W 喇叭接模块蓝色端子 +/−（BTL 差分输出，任一端都不可接 GND/VCC）。`curl http://<ip>/tone` 返回 `{"tone":1000,"ms":1000,"ok":true}` 后以耳朵确认；`/jpg`、`/stream` 不受影响。
 
@@ -230,7 +251,7 @@ bridge（另一个终端，先起 posture_lab，否则 file 源找不到文件�
 - [ ] 断电无短路；5V/3V3/GND 正确；共地。
 - [ ] I2C：OLED 0x3C、ADS1115 0x48。
 - [ ] DS18B20 室温/手捏变化。
-- [ ] HX711 去皮/100g/500g 线性、回零。
+- [ ] HX711 去皮/100g/500g 线性、回零（`/weight` 读取、去皮、81 口并发与 200 g 单点标定 2026-12-12 已实测：`scale=401.39`，200 g 读数 199.9–200.0 g，卸载零漂约 -3 g、重新去皮后回零；100g/500g 多点线性待补）。
 - [ ] 超声不同距离稳定。
 - [ ] TDS/浊度 raw/mV 与标准液标定记录。
 - [ ] 按键/LED/蜂鸣器。
