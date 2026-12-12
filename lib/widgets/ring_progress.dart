@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_motion.dart';
 import '../theme/app_tokens.dart';
 
 class StatRing extends StatelessWidget {
@@ -25,31 +26,36 @@ class StatRing extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(
-        painter: _RingPainter(
-          progress: progress.toDouble(),
-          accent: tokens.accent,
-          track: tokens.grayBg,
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '$value',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: tokens.fg,
-                  height: 1,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0, end: progress.toDouble()),
+        duration: AppMotion.progress,
+        curve: AppMotion.out,
+        builder: (context, animatedProgress, _) => CustomPaint(
+          painter: _RingPainter(
+            progress: animatedProgress,
+            accent: tokens.accent,
+            track: tokens.grayBg,
+          ),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$value',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: tokens.fg,
+                    height: 1,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                unit,
-                style: TextStyle(fontSize: 9.5, color: tokens.sub, height: 1),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  unit,
+                  style: TextStyle(fontSize: 9.5, color: tokens.sub, height: 1),
+                ),
+              ],
+            ),
           ),
         ),
       ),

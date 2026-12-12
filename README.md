@@ -201,7 +201,7 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 
 - **配网**：旧 PRD/原型写「固件写死 Wi-Fi、本期不做配网」；App 采用项目分工的新口径：**SoftAP 配网本期实做**，Wi-Fi 凭证由 App 直送设备，只支持 2.4G。
 - **前端形态**：旧文档写「小程序」；最终口径是 **Flutter App**。
-- **水质分级**：原型有「好/中/差」与「优/一般/偏高」两套叫法；App 统一为好/中/差，阈值默认 300/500 ppm。
+- **水质分级**：按原型统一为「优/一般/偏高」，阈值默认 300/500 ppm；历史文档若写「好/中/差」为旧口径。
 - **P7 设备入口**：可操作原型里 `device()` 没有入口；App 补了首页右上和设置页两个入口。
 - **语音**：PRD 要求真实录音/上传/转码/试听；当前 Demo 为 Mock 交互，接口预留，后续替换真实 `VoiceProcessor`。
 - **真实 API**：App API `/api/v1/app` 与每用户 MQTT app state 已实现；默认仍 Mock，联调传 `USE_MOCK=false` 后邮箱+密码登录（账号体系见 [`docs/device-management/accounts.md`](docs/device-management/accounts.md)）。接口字段见 [`docs/device-management/app-api.md`](docs/device-management/app-api.md)。

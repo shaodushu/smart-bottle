@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_motion.dart';
 import '../theme/app_tokens.dart';
 
 class AppSwitch extends StatelessWidget {
@@ -26,7 +27,8 @@ class AppSwitch extends StatelessWidget {
       child: Opacity(
         opacity: enabled ? 1 : 0.45,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: AppMotion.slider,
+          curve: AppMotion.out,
           width: 46,
           height: 26,
           decoration: BoxDecoration(
@@ -34,7 +36,8 @@ class AppSwitch extends StatelessWidget {
             borderRadius: BorderRadius.circular(13),
           ),
           child: AnimatedAlign(
-            duration: const Duration(milliseconds: 180),
+            duration: AppMotion.slider,
+            curve: AppMotion.inOut,
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
             child: Container(
               width: 20,

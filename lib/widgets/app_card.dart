@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
+import 'press_scale.dart';
 
 class AppCard extends StatelessWidget {
   const AppCard({
@@ -50,11 +51,7 @@ class AppCard extends StatelessWidget {
     );
 
     if (onTap != null) {
-      content = GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: content,
-      );
+      content = PressScale(onTap: onTap, child: content);
     }
     return content;
   }

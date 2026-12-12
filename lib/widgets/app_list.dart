@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
 import 'app_card.dart';
+import 'press_scale.dart';
 
 class AppList extends StatelessWidget {
   const AppList({super.key, required this.children});
@@ -73,9 +74,9 @@ class AppListRow extends StatelessWidget {
       ],
     );
 
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
+    return PressScale(
+      onTap: onTap ?? () {},
+      enabled: onTap != null,
       child: Container(
         padding: EdgeInsets.symmetric(vertical: tokens.isMinimal ? 20 : 13),
         decoration: BoxDecoration(

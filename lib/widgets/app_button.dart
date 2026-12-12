@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_motion.dart';
 import '../theme/app_tokens.dart';
+import 'press_scale.dart';
 
 enum AppButtonVariant { primary, ghost, soft, danger }
 
@@ -53,13 +55,14 @@ class AppButton extends StatelessWidget {
 
     return SizedBox(
       width: expand ? double.infinity : null,
-      child: GestureDetector(
-        onTap: disabled ? null : onPressed,
-        behavior: HitTestBehavior.opaque,
+      child: PressScale(
+        onTap: onPressed,
+        enabled: !disabled,
         child: Opacity(
           opacity: disabled ? 0.5 : 1,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+            duration: AppMotion.control,
+            curve: AppMotion.out,
             height: height ?? tokens.buttonHeight,
             alignment: Alignment.center,
             padding: EdgeInsets.symmetric(horizontal: horizontalPadding),

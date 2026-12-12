@@ -5,7 +5,7 @@ class Copywriting {
   static const postureRoast = '你现在这个姿势，像在跟屏幕道歉。';
   static const waterDisclaimer =
       '读数反映水中溶解性总固体（TDS），仅作趋势参考，不作为饮用水安全判定。'
-      '分级：300 以下好，300–500 中，500 以上差。';
+      '分级：300 以下优，300–500 一般，500 以上偏高。';
   static const waterNoData = '还没测过。把探头放进水里，点下面这个按钮。';
   static const drinkEmptyTitle = '今天还没喝水记录';
   static const drinkEmptyBody = '拿起杯子喝完再放回，这里会自动记上一次。';

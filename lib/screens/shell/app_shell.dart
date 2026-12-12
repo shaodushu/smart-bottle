@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../theme/app_tokens.dart';
+import '../../widgets/press_scale.dart';
 import '../../widgets/status_banner.dart';
 
 class AppShell extends StatelessWidget {
@@ -57,12 +58,11 @@ class _AppBottomNav extends StatelessWidget {
               final selected = navigationShell.currentIndex == index;
               final (icon, label) = _items[index];
               return Expanded(
-                child: GestureDetector(
+                child: PressScale(
                   onTap: () => navigationShell.goBranch(
                     index,
                     initialLocation: index == navigationShell.currentIndex,
                   ),
-                  behavior: HitTestBehavior.opaque,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [

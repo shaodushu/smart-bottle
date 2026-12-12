@@ -42,7 +42,7 @@ class DrinkEvent {
   String get chipLabel {
     switch (type) {
       case DrinkEventType.drank:
-        return '计次 ${amountMl}ml';
+        return '计次';
       case DrinkEventType.missed:
         return '不计';
       case DrinkEventType.refill:

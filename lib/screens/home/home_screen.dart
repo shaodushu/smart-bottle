@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../models/posture.dart';
 import '../../models/water.dart';
 import '../../providers/debug_provider.dart';
 import '../../providers/dependency_providers.dart';
@@ -13,6 +14,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../providers/water_provider.dart';
 import '../../router/route_paths.dart';
+import '../../theme/app_motion.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/copywriting.dart';
 import '../../utils/date_formats.dart';
@@ -21,6 +23,7 @@ import '../../widgets/app_card.dart';
 import '../../widgets/app_chip.dart';
 import '../../widgets/app_list.dart';
 import '../../widgets/mascot_view.dart';
+import '../../widgets/press_scale.dart';
 import '../../widgets/ring_progress.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -66,12 +69,16 @@ class HomeScreen extends ConsumerWidget {
           onDevice: () => context.push(RoutePaths.device),
           onSettings: () => context.push(RoutePaths.settings),
         ),
-        const SizedBox(height: 12),
-        _Roast(
-          text: empty ? Copywriting.firstDayRoast : Copywriting.homeRoast,
-          offline: offline,
-        ),
-        const SizedBox(height: 14),
+        if (tokens.isMinimal) ...[
+          const SizedBox(height: 28),
+        ] else ...[
+          const SizedBox(height: 12),
+          _Roast(
+            text: empty ? Copywriting.firstDayRoast : Copywriting.homeRoast,
+            offline: offline,
+          ),
+          const SizedBox(height: 14),
+        ],
         Opacity(
           opacity: offline ? 0.6 : 1,
           child: _DrinkProgressCard(
@@ -84,44 +91,28 @@ class HomeScreen extends ConsumerWidget {
         const SizedBox(height: 12),
         Opacity(
           opacity: offline ? 0.6 : 1,
-          child: AppList(
-            children: [
-              AppListRow(
-                title: '坐姿 · 最近抽查',
-                trailing: _RowValue(
-                  text: latestPosture == null
-                      ? (empty ? '还没开始' : '今天还没查过')
-                      : '${latestPosture.score} 分',
+          child: tokens.isMinimal
+              ? _MinimalInfoRows(
+                  latestPosture: latestPosture,
+                  currentWater: currentWater,
+                  nextReminder: nextReminder,
+                  empty: empty,
+                  onPosture: () => context.go(RoutePaths.posture),
+                  onWater: () => context.push(RoutePaths.water),
+                )
+              : _VibeInfoCards(
+                  latestPosture: latestPosture,
+                  recentPostures: posture.day.recent(6).reversed.toList(),
+                  currentWater: currentWater,
+                  reminderCount: reminderCount,
+                  lastAtLabel: reminder.summary.lastAtLabel,
+                  lastSceneLabel: reminder.summary.lastSceneLabel,
+                  nextReminder: nextReminder,
+                  empty: empty,
+                  onPosture: () => context.go(RoutePaths.posture),
+                  onWater: () => context.push(RoutePaths.water),
+                  onRemind: () => context.go(RoutePaths.remind),
                 ),
-                onTap: () => context.go(RoutePaths.posture),
-              ),
-              AppListRow(
-                title: '水质 · 最近读数',
-                trailing: _RowValue(
-                  text: currentWater == null ? '未测' : '${currentWater.ppm} ppm',
-                  chip: currentWater == null
-                      ? null
-                      : AppChip(
-                          label: currentWater.grade.label,
-                          tone: switch (currentWater.grade) {
-                            WaterGrade.good => AppChipTone.good,
-                            WaterGrade.medium => AppChipTone.warn,
-                            WaterGrade.bad => AppChipTone.bad,
-                          },
-                        ),
-                ),
-                onTap: () => context.push(RoutePaths.water),
-              ),
-              AppListRow(
-                title: '今天提醒',
-                trailing: _RowValue(
-                  text: empty ? '还没提醒' : '$reminderCount 次 · 下次 $nextReminder',
-                ),
-                onTap: () => context.go(RoutePaths.remind),
-                isLast: true,
-              ),
-            ],
-          ),
         ),
         const SizedBox(height: 16),
         AppButton(
@@ -207,8 +198,6 @@ class _HomeHeader extends StatelessWidget {
             ],
           ),
         ),
-        _HeaderIcon(icon: Icons.devices_other_outlined, onTap: onDevice),
-        const SizedBox(width: 6),
         _HeaderIcon(icon: Icons.settings_outlined, onTap: onSettings),
       ],
     );
@@ -224,9 +213,8 @@ class _HeaderIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    return GestureDetector(
+    return PressScale(
       onTap: onTap,
-      behavior: HitTestBehavior.opaque,
       child: Padding(
         padding: const EdgeInsets.all(6),
         child: Icon(icon, size: 21, color: tokens.fg),
@@ -311,14 +299,19 @@ class _DrinkProgressCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
-                  '$count',
-                  style: TextStyle(
-                    fontSize: 70,
-                    height: 0.9,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -2,
-                    color: tokens.fg,
+                TweenAnimationBuilder<int>(
+                  tween: IntTween(begin: 0, end: count),
+                  duration: AppMotion.progress,
+                  curve: AppMotion.out,
+                  builder: (context, animatedCount, _) => Text(
+                    '$animatedCount',
+                    style: TextStyle(
+                      fontSize: 70,
+                      height: 0.9,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -2,
+                      color: tokens.fg,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -348,13 +341,18 @@ class _DrinkProgressCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            Container(
-              height: 2,
-              color: tokens.line,
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: progress,
-                child: Container(color: tokens.fg),
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: progress),
+              duration: AppMotion.progress,
+              curve: AppMotion.out,
+              builder: (context, animated, _) => Container(
+                height: 2,
+                color: tokens.line,
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: animated,
+                  child: Container(color: tokens.fg),
+                ),
               ),
             ),
             const SizedBox(height: 7),
@@ -391,12 +389,17 @@ class _DrinkProgressCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(
-                      '$totalMl',
-                      style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        height: 1,
+                    TweenAnimationBuilder<int>(
+                      tween: IntTween(begin: 0, end: totalMl),
+                      duration: AppMotion.progress,
+                      curve: AppMotion.out,
+                      builder: (context, animatedMl, _) => Text(
+                        '$animatedMl',
+                        style: const TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          height: 1,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -417,29 +420,278 @@ class _DrinkProgressCard extends StatelessWidget {
   }
 }
 
-class _RowValue extends StatelessWidget {
-  const _RowValue({required this.text, this.chip});
+/// 极简版：三行纯文本，沿用原型 A1「坐姿 / 水质 / 下次抽查」的文案。
+class _MinimalInfoRows extends StatelessWidget {
+  const _MinimalInfoRows({
+    required this.latestPosture,
+    required this.currentWater,
+    required this.nextReminder,
+    required this.empty,
+    required this.onPosture,
+    required this.onWater,
+  });
 
-  final String text;
-  final Widget? chip;
+  final PostureRecord? latestPosture;
+  final WaterReading? currentWater;
+  final String nextReminder;
+  final bool empty;
+  final VoidCallback onPosture;
+  final VoidCallback onWater;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppList(
+      children: [
+        AppListRow(
+          title: '坐姿',
+          trailing: _plainValue(
+            context,
+            latestPosture == null
+                ? (empty ? '还没开始' : '今天还没查过')
+                : '${latestPosture!.timeLabel}　${latestPosture!.result.label} ${latestPosture!.score}',
+          ),
+          onTap: onPosture,
+        ),
+        AppListRow(
+          title: '水质',
+          trailing: _plainValue(
+            context,
+            currentWater == null
+                ? '未测'
+                : '${currentWater!.ppm} ppm　${currentWater!.grade.label}',
+          ),
+          onTap: onWater,
+        ),
+        AppListRow(
+          title: '下次抽查',
+          trailing: _plainValue(context, empty ? '--' : nextReminder),
+          onTap: onPosture,
+          isLast: true,
+        ),
+      ],
+    );
+  }
+
+  Widget _plainValue(BuildContext context, String text) {
+    final tokens = context.tokens;
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 12,
+        color: tokens.sub,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+}
+
+/// 互动版：原型 B1 的三张独立卡片——坐姿带迷你柱，水质/提醒带图标与 chip。
+class _VibeInfoCards extends StatelessWidget {
+  const _VibeInfoCards({
+    required this.latestPosture,
+    required this.recentPostures,
+    required this.currentWater,
+    required this.reminderCount,
+    required this.lastAtLabel,
+    required this.lastSceneLabel,
+    required this.nextReminder,
+    required this.empty,
+    required this.onPosture,
+    required this.onWater,
+    required this.onRemind,
+  });
+
+  final PostureRecord? latestPosture;
+  final List<PostureRecord> recentPostures;
+  final WaterReading? currentWater;
+  final int reminderCount;
+  final String lastAtLabel;
+  final String lastSceneLabel;
+  final String nextReminder;
+  final bool empty;
+  final VoidCallback onPosture;
+  final VoidCallback onWater;
+  final VoidCallback onRemind;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Column(
       children: [
-        if (chip != null) ...[chip!, const SizedBox(width: 6)],
-        Text(
-          text,
-          style: TextStyle(
-            fontSize: 12,
-            color: tokens.sub,
-            fontWeight: FontWeight.w600,
+        PressScale(
+          onTap: onPosture,
+          child: AppCard(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '最近一次坐姿',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        latestPosture == null
+                            ? '-- 分'
+                            : '${latestPosture!.score} 分',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        latestPosture == null
+                            ? '今天还没查过'
+                            : '${latestPosture!.timeLabel} 抽查',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (latestPosture != null)
+                      AppChip(
+                        label: latestPosture!.result.label,
+                        tone: latestPosture!.result == PostureResult.upright
+                            ? AppChipTone.good
+                            : AppChipTone.bad,
+                      ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 34,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          for (final record in recentPostures) ...[
+                            Container(
+                              width: 8,
+                              height: (6 + record.score * 0.26).clamp(8.0, 34.0),
+                              decoration: BoxDecoration(
+                                color: record.result == PostureResult.slouch
+                                    ? tokens.bad
+                                    : tokens.accent.withValues(alpha: record == recentPostures.last ? 1 : 0.55),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(width: 2),
-        Icon(Icons.chevron_right, size: 17, color: tokens.sub),
+        const SizedBox(height: 12),
+        PressScale(
+          onTap: onWater,
+          child: AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: tokens.accentSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text('💧', style: TextStyle(fontSize: 15)),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        currentWater == null
+                            ? '水质未测'
+                            : '水质 ${currentWater!.ppm} ppm',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        currentWater == null
+                            ? '把探头放进水里再测'
+                            : currentWater!.dateLabel,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                if (currentWater != null)
+                  AppChip(
+                    label: currentWater!.grade.label,
+                    tone: switch (currentWater!.grade) {
+                      WaterGrade.good => AppChipTone.good,
+                      WaterGrade.medium => AppChipTone.warn,
+                      WaterGrade.bad => AppChipTone.bad,
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        PressScale(
+          onTap: onRemind,
+          child: AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: tokens.warnBg,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text('🔔', style: TextStyle(fontSize: 15)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        empty ? '今天还没提醒' : '今天提醒过 $reminderCount 次',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        empty
+                            ? '到点我再说'
+                            : '上次 $lastAtLabel · $lastSceneLabel',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                AppChip(
+                  label: '下次 $nextReminder',
+                  tone: AppChipTone.warn,
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }

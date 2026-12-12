@@ -8,11 +8,11 @@ enum WaterGrade {
   String get label {
     switch (this) {
       case WaterGrade.good:
-        return '好';
+        return '优';
       case WaterGrade.medium:
-        return '中';
+        return '一般';
       case WaterGrade.bad:
-        return '差';
+        return '偏高';
     }
   }
 

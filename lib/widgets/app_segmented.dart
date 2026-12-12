@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_motion.dart';
 import '../theme/app_tokens.dart';
 
 class AppSegmented<T> extends StatelessWidget {
@@ -72,9 +73,10 @@ class AppSegmented<T> extends StatelessWidget {
               child: GestureDetector(
                 onTap: () => onChanged(value),
                 behavior: HitTestBehavior.opaque,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: AnimatedContainer(
+                    duration: AppMotion.control,
+                    curve: AppMotion.out,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                   decoration: BoxDecoration(
                     color: value == selected ? tokens.card : Colors.transparent,
                     borderRadius: BorderRadius.circular(9),

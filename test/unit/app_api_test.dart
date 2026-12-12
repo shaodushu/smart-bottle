@@ -85,7 +85,7 @@ void main() {
     expect(snapshot.device.weightG, 412);
     expect(snapshot.drinkDays.single.events.single.amountMl, 120);
     expect(snapshot.postureToday.records.single.result.label, '坐直');
-    expect(snapshot.waterReadings.single.grade.label, '好');
+    expect(snapshot.waterReadings.single.grade.label, '优');
     expect(snapshot.voices.currentIds.keys, contains(VoiceScene.drink));
     expect(snapshot.reminder.todayCount, 2);
     expect(snapshot.settings.onboardingCompleted, true);
@@ -154,7 +154,7 @@ void main() {
 
     final reading = await client.measureWater('sim-dock-01');
     expect(reading.ppm, 168);
-    expect(reading.grade.label, '好');
+    expect(reading.grade.label, '优');
   });
 
   test('AppApiClient surfaces server detail on errors', () async {

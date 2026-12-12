@@ -34,8 +34,9 @@ void main() {
     expect(find.text('今天喝水'), findsOneWidget);
     expect(find.text('470'), findsOneWidget);
     expect(find.text('92 分'), findsOneWidget);
-    expect(find.text('138 ppm'), findsOneWidget);
-    expect(find.text('2 次 · 下次 15:00'), findsOneWidget);
+    expect(find.textContaining('138 ppm'), findsOneWidget);
+    expect(find.text('今天提醒过 2 次'), findsOneWidget);
+    expect(find.text('下次 15:00'), findsOneWidget);
   });
 
   testWidgets('four tabs switch and keep working', (tester) async {
@@ -86,6 +87,11 @@ void main() {
 
   testWidgets('water measure shows measuring then result', (tester) async {
     await pumpApp(tester, measureDelay: const Duration(seconds: 1));
+    await tester.scrollUntilVisible(
+      find.text('测一次水质'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('测一次水质'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
@@ -102,6 +108,11 @@ void main() {
         .read(debugProvider.notifier)
         .setMeasureFailure(timeout: true, invalid: false);
 
+    await tester.scrollUntilVisible(
+      find.text('测一次水质'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('测一次水质'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
