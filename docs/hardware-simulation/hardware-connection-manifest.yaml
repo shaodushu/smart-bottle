@@ -12,8 +12,76 @@
 # 摄像头独占 GPIO4–18，与下列 dock 外设二选一，本轮 dock 侧一项都不接。
 # 2026-12-12 实测：MAX98357A I2S 接 GPIO40/41/42，SD→3V3、Vin→5V，camera-stream-s3 的 /tone
 # 测试音已出声；摄像头（GPIO4–18）与 I2S 可同时工作（同一块 N16R8-CAM 板）。
+# 2026-12-13 实测：同一块 N16R8-CAM 再叠 HX711（GPIO1/2）+ ADS1115/TDS（I2C GPIO21/38，
+# ADDR=GND → 0x48，AIN1←TDS AOUT 0–2.3V 直连，T1 悬空不做温补）；/tds 清水 raw=2512/mv=314.00，
+# 同杯加盐后 raw=19200/mv=2400.00（前端响应正常；盐水超出模块 0–2.3V 标称上限，只做响应验证）。
+# 当前真实设备 s3cam-posture-01 以 real_camera_s3 为准；下面 real_dock_s3 / real_base_s3 是产品级预留。
 version: 1
 target_chip: esp32s3
+
+real_camera_s3:
+  device_id: s3cam-posture-01
+  model: desk-dock-s3
+  chip: esp32s3
+  flags:
+    USE_EMU_INPUTS: 0
+    USE_WIFI_MQTT: 0
+  connections:
+    - signal: OV2640
+      pin: GPIO4-18
+      connector: J5 (FPC)
+      voltage: 3V3
+      notes: CAMERA_MODEL_ESP32S3_EYE；PWDN/RESET=-1；摄像头独占 4–18
+    - signal: MAX98357A I2S
+      pin: GPIO40/41/42
+      connector: LS1
+      voltage: 5V
+      notes: BCLK=40 / LRC=41 / DIN=42；SD→3V3、GAIN 悬空 9dB；2026-12-12 /tone 实测出声
+    - signal: HX711 DT
+      pin: GPIO1
+      connector: HX711
+      voltage: 3V3
+      notes: 7916042F 5kg 秤架；2026-12-12 /weight 实测读取+去皮+标定
+    - signal: HX711 SCK
+      pin: GPIO2
+      connector: HX711
+      voltage: 3V3
+      notes: VCC=3V3；共地
+    - signal: I2C SDA
+      pin: GPIO21
+      connector: ADS1115 SDA
+      voltage: 3V3
+      notes: 100 kHz；2026-12-13 扫描到 0x48
+    - signal: I2C SCL
+      pin: GPIO38
+      connector: ADS1115 SCL
+      voltage: 3V3
+      notes: 100 kHz
+    - signal: ADS1115 ADDR
+      pin: GND
+      connector: GND
+      voltage: 0V
+      notes: 固定地址 0x48；不要接 5V
+    - signal: ADS1115 AIN1
+      pin: ADS1115 A1
+      connector: TDS AOUT
+      voltage: 0-2.3V
+      notes: TDS Board V1.0 的 A/AOUT 直连；±4.096V 量程；不接 T1、不做温补
+    - signal: TDS VCC
+      pin: 5V
+      connector: TDS +
+      voltage: 5V
+      notes: TDS Board V1.0 规格 3.3–5.5V
+    - signal: TDS GND
+      pin: GND
+      connector: TDS -
+      voltage: 0V
+      notes: 与 ESP32/ADS1115/MAX/HX711 共地
+    - signal: TDS T1
+      pin: 悬空
+      connector: 不接
+      voltage: —
+      notes: DS18B20 温补脚；本期不接，AOUT 不受影响
 
 real_dock_s3:
   device_id: real-dock-01
@@ -148,7 +216,7 @@ real_base_s3:
       pin: ADS1115 AIN1
       connector: 探头/分压
       voltage: 0-3.3V
-      notes: 已购 TDS 模块 AO 0-2.3V，直连 AIN1 无需 10k+10k 分压；换 0-5V 探头时再分压。S3-CAM 真实 pinout 待核实
+      notes: 已购 TDS 模块 AO 0-2.3V，直连 AIN1 无需 10k+10k 分压；换 0-5V 探头时再分压。当前单板验证用 S3-CAM GPIO21/38（见 real_camera_s3）
     - signal: turbidity OUT
       pin: ADS1115 AIN2
       connector: 探头/分压

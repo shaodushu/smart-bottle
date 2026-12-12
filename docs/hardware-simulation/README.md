@@ -44,7 +44,8 @@ cd /Users/baymax/Code/smart-bottle
   --device-id s3cam-posture-01 --model desk-dock-s3 --name 智能水杯真机 \
   --source stdin --hold --presence --synthesize-hello \
   --weight-url http://192.168.2.174:81 --weight-interval 1 --heartbeat-interval 3 \
-  --calibration-error-g 0.1 --no-water --drink-detect
+  --tds-url http://192.168.2.174:81 --tds-interval 5 \
+  --calibration-error-g 0.1 --drink-detect
 ./tools/hardware_lab/scripts/lab.sh status      # 看 retained 状态
 ```
 

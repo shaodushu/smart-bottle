@@ -676,6 +676,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="重量轮询间隔秒（默认 5）",
     )
     bridge.add_argument(
+        "--tds-url",
+        default="",
+        help="真板 TDS 端点基址（如 http://192.168.2.174:81）；设置后轮询 /tds 并按 25°C 换算 tds_ppm",
+    )
+    bridge.add_argument(
+        "--tds-interval",
+        type=float,
+        default=5.0,
+        help="TDS 轮询间隔秒（默认 5）",
+    )
+    bridge.add_argument(
         "--calibration-error-g",
         type=float,
         default=None,
@@ -684,7 +695,7 @@ def build_parser() -> argparse.ArgumentParser:
     bridge.add_argument(
         "--no-water",
         action="store_true",
-        help="不发送 profile 的占位水质字段（摄像头/HX711 板无 TDS/温度传感器）",
+        help="不发送任何水质字段；接真板 TDS 时不要带（与 --tds-url 互斥）",
     )
     bridge.add_argument(
         "--drink-detect",

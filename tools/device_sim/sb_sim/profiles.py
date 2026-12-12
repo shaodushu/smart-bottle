@@ -5,6 +5,9 @@ from datetime import UTC, datetime
 
 TOPIC_PREFIX = "smartbottle/v1/devices"
 
+# Heartbeat/lab field order is part of the wire format; keep it stable.
+WATER_FIELD_ORDER = ("water_temp_c", "tds_ppm", "turbidity_ntu", "battery_pct")
+
 
 @dataclass(frozen=True)
 class DeviceProfile:
@@ -15,6 +18,9 @@ class DeviceProfile:
     default_name: str
     has_weight: bool
     has_water: bool
+    # A real TDS-only bridge must not advertise the simulator's turbidity or
+    # battery placeholders. Profiles default to all water fields.
+    water_fields: frozenset[str] = frozenset(WATER_FIELD_ORDER)
 
 
 PROFILES: dict[str, DeviceProfile] = {
@@ -148,10 +154,9 @@ def build_heartbeat(
         payload["weight_g"] = telemetry.weight_g
         payload["calibration_error_g"] = telemetry.calibration_error_g
     if profile.has_water:
-        payload["water_temp_c"] = telemetry.water_temp_c
-        payload["tds_ppm"] = telemetry.tds_ppm
-        payload["turbidity_ntu"] = telemetry.turbidity_ntu
-        payload["battery_pct"] = telemetry.battery_pct
+        for field in WATER_FIELD_ORDER:
+            if field in profile.water_fields:
+                payload[field] = getattr(telemetry, field)
     return payload
 
 
@@ -167,10 +172,9 @@ def build_lab_telemetry(
         readings["weight_g"] = telemetry.weight_g
         readings["calibration_error_g"] = telemetry.calibration_error_g
     if profile.has_water:
-        readings["water_temp_c"] = telemetry.water_temp_c
-        readings["tds_ppm"] = telemetry.tds_ppm
-        readings["turbidity_ntu"] = telemetry.turbidity_ntu
-        readings["battery_pct"] = telemetry.battery_pct
+        for field in WATER_FIELD_ORDER:
+            if field in profile.water_fields:
+                readings[field] = getattr(telemetry, field)
     return {
         "v": 1,
         "device_id": device_id,

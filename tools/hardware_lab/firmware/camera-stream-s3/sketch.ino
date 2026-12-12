@@ -7,6 +7,7 @@
 //   GET /stream  multipart/x-mixed-replace MJPEG (what tools/posture_lab reads)
 //   GET /status  JSON with wifi/psram/frames/fps
 //   GET /weight  HX711 raw/grams (DT=GPIO1, SCK=GPIO2)
+//   GET /tds     ADS1115 AIN1 raw/mV (SDA=GPIO21, SCL=GPIO38, addr 0x48)
 //
 // Posture recognition itself runs on the Mac (tools/posture_lab, MediaPipe).
 // Results go to the App through `sb-sim bridge --format posture-events`.
@@ -17,6 +18,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <HX711.h>
+#include <Wire.h>
 #include <Preferences.h>
 #include <math.h>
 #include "driver/i2s_std.h"
@@ -65,6 +67,18 @@
 // the N16R8 flash/PSRAM. VCC->3V3, GND->common ground, DT->GPIO1, SCK->GPIO2.
 #define PIN_HX_DT 1
 #define PIN_HX_SCK 2
+
+// ADS1115 (TDS analog front-end). The camera uses its own SCCB pins (GPIO4/5),
+// so the general I2C bus goes on free header pins 21/38. ADDR->GND = 0x48.
+// TDS board AOUT (0-2.3 V) goes straight to AIN1; no divider.
+#define PIN_I2C_SDA 21
+#define PIN_I2C_SCL 38
+#define ADS1115_ADDR 0x48
+#define ADS1115_REG_CONVERSION 0x00
+#define ADS1115_REG_CONFIG 0x01
+// OS=1, MUX=AIN1 single-ended, PGA=+/-4.096 V, single-shot, 128 SPS,
+// comparator disabled. 0xD383 = AIN1 at 0.125 mV/LSB.
+#define ADS1115_CONFIG_AIN1 0xD383
 
 #define PART_BOUNDARY "123456789000000000000987654321"
 
@@ -296,7 +310,8 @@ static esp_err_t indexHandler(httpd_req_t *req) {
       "/tone  I2S test tone\n/play?scene=drink|posture&volume=0-100  reminder prompt\n"
       "/playurl?url=http://host/clip.wav&volume=0-100  stream WAV\n"
       "/weight  HX711 raw/grams; ?tare=1 zeroes, ?scale=<counts/g> calibrates\n"
-      "audio + weight endpoints also on port 81 (usable while /stream is open)\n",
+      "/tds  ADS1115 AIN1 raw/mV\n"
+      "audio + weight + tds endpoints also on port 81 (usable while /stream is open)\n",
       HTTPD_RESP_USE_STRLEN);
 }
 
@@ -372,6 +387,87 @@ static void initHx711() {
   logLine(
       "# hx711 ready dt=%d sck=%d scale=%.4f offset=%ld", PIN_HX_DT, PIN_HX_SCK,
       hxCountsPerGram, hxZeroOffset);
+}
+
+// ADS1115 over I2C. The camera's SCCB is bit-banged by esp32-camera on
+// GPIO4/5, so this bus is independent. TDS AOUT is a high-impedance analog
+// source; ADS1115 AIN1 is single-ended against GND.
+static bool ads1115Present = false;
+
+static void initI2c() {
+  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
+  Wire.setClock(100000);
+  Wire.setTimeOut(50);
+  logLine("# i2c sda=%d scl=%d", PIN_I2C_SDA, PIN_I2C_SCL);
+
+  int found = 0;
+  for (uint8_t addr = 1; addr < 127; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) {
+      logLine("# i2c device 0x%02x", addr);
+      found++;
+      if (addr == ADS1115_ADDR) {
+        ads1115Present = true;
+      }
+    }
+  }
+  if (found == 0) {
+    logLine("# i2c no devices (check SDA=%d SCL=%d)", PIN_I2C_SDA, PIN_I2C_SCL);
+  } else if (!ads1115Present) {
+    logLine("# i2c found %d device(s), no ADS1115 at 0x%02x", found, ADS1115_ADDR);
+  }
+}
+
+static bool readAds1115(int16_t *rawOut, float *mvOut) {
+  Wire.beginTransmission(ADS1115_ADDR);
+  Wire.write(ADS1115_REG_CONFIG);
+  Wire.write((uint8_t)(ADS1115_CONFIG_AIN1 >> 8));
+  Wire.write((uint8_t)(ADS1115_CONFIG_AIN1 & 0xFF));
+  if (Wire.endTransmission() != 0) {
+    return false;
+  }
+
+  // Single-shot at 128 SPS takes 7.8 ms; leave margin for the internal
+  // oscillator. The TDS node changes slowly, so one sample per request is fine.
+  delay(15);
+
+  Wire.beginTransmission(ADS1115_ADDR);
+  Wire.write(ADS1115_REG_CONVERSION);
+  if (Wire.endTransmission() != 0) {
+    return false;
+  }
+  if (Wire.requestFrom((uint8_t)ADS1115_ADDR, (uint8_t)2) != 2) {
+    return false;
+  }
+  uint16_t value = ((uint16_t)Wire.read() << 8) | (uint16_t)Wire.read();
+  int16_t raw = (int16_t)value;
+  *rawOut = raw;
+  *mvOut = (float)raw * 4096.0f / 32768.0f;  // +/-4.096 V, 0.125 mV/LSB
+  return true;
+}
+
+static esp_err_t tdsHandler(httpd_req_t *req) {
+  int16_t raw = 0;
+  float mv = 0.0f;
+  bool ok = readAds1115(&raw, &mv);
+
+  char buf[192];
+  if (ok) {
+    snprintf(
+        buf, sizeof(buf),
+        "{\"ok\":true,\"ready\":true,\"addr\":\"0x%02x\",\"channel\":\"AIN1\","
+        "\"raw\":%d,\"mv\":%.2f}",
+        ADS1115_ADDR, raw, mv);
+  } else {
+    snprintf(
+        buf, sizeof(buf),
+        "{\"ok\":false,\"ready\":false,\"addr\":\"0x%02x\",\"channel\":\"AIN1\","
+        "\"error\":\"ads1115_read_failed\"}",
+        ADS1115_ADDR);
+  }
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_send(req, buf, HTTPD_RESP_USE_STRLEN);
 }
 
 static esp_err_t weightHandler(httpd_req_t *req) {
@@ -773,7 +869,7 @@ static esp_err_t playUrlHandler(httpd_req_t *req) {
 static void startServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.server_port = 80;
-  config.max_uri_handlers = 8;
+  config.max_uri_handlers = 10;
   // MJPEG keeps one socket busy for a long time; the default 5 s send timeout
   // would drop the stream between frames.
   config.send_wait_timeout = 10;
@@ -786,6 +882,7 @@ static void startServer() {
   httpd_uri_t playUri = {.uri = "/play", .method = HTTP_GET, .handler = playHandler, .user_ctx = NULL};
   httpd_uri_t playUrlUri = {.uri = "/playurl", .method = HTTP_GET, .handler = playUrlHandler, .user_ctx = NULL};
   httpd_uri_t weightUri = {.uri = "/weight", .method = HTTP_GET, .handler = weightHandler, .user_ctx = NULL};
+  httpd_uri_t tdsUri = {.uri = "/tds", .method = HTTP_GET, .handler = tdsHandler, .user_ctx = NULL};
 
   esp_err_t rc = httpd_start(&server, &config);
   if (rc != ESP_OK) {
@@ -800,6 +897,7 @@ static void startServer() {
   httpd_register_uri_handler(server, &playUri);
   httpd_register_uri_handler(server, &playUrlUri);
   httpd_register_uri_handler(server, &weightUri);
+  httpd_register_uri_handler(server, &tdsUri);
 
   // Second HTTP server only for audio: /stream holds the main server's single
   // client slot while posture_lab is reading, so /playurl on port 80 would
@@ -807,13 +905,14 @@ static void startServer() {
   httpd_config_t audioConfig = HTTPD_DEFAULT_CONFIG();
   audioConfig.server_port = 81;
   audioConfig.ctrl_port = config.ctrl_port + 1;
-  audioConfig.max_uri_handlers = 4;
+  audioConfig.max_uri_handlers = 8;
   audioConfig.send_wait_timeout = 10;
   if (httpd_start(&audioServer, &audioConfig) == ESP_OK) {
     httpd_register_uri_handler(audioServer, &toneUri);
     httpd_register_uri_handler(audioServer, &playUri);
     httpd_register_uri_handler(audioServer, &playUrlUri);
     httpd_register_uri_handler(audioServer, &weightUri);
+    httpd_register_uri_handler(audioServer, &tdsUri);
     logLine("# audio http ready :81");
   } else {
     logLine("# audio http start failed");
@@ -844,6 +943,7 @@ void setup() {
 
   initI2s();  // optional: only needed for the /tone speaker test
   initHx711();
+  initI2c();  // ADS1115/TDS; logs every device found on the bus
   connectWifi();
   startServer();
 }

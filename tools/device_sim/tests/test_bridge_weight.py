@@ -6,7 +6,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
 
-from sb_sim.bridge import Bridge
+from sb_sim.bridge import Bridge, tds_ppm_from_mv
 from sb_sim.profiles import Telemetry, build_heartbeat
 
 
@@ -36,6 +36,8 @@ def _args(**overrides):
         "slouch_cooldown": 15.0,
         "weight_url": "",
         "weight_interval": 5.0,
+        "tds_url": "",
+        "tds_interval": 5.0,
         "calibration_error_g": None,
         "no_water": False,
         "drink_detect": False,
@@ -360,6 +362,91 @@ class BridgeDrinkTests(unittest.TestCase):
         self.assertEqual(sent[0][0], "command/result")
         self.assertFalse(sent[0][1]["ok"])
         self.assertEqual(sent[0][1]["error"], "water_sensor_unavailable")
+
+
+class BridgeTdsTests(unittest.TestCase):
+    def _bridge(self, base_url: str = "", **overrides) -> tuple[Bridge, list]:
+        overrides.setdefault("tds_url", base_url)
+        bridge = Bridge(_args(**overrides))  # type: ignore[arg-type]
+        sent: list = []
+        bridge.publish = lambda suffix, payload, **kwargs: sent.append(  # type: ignore[method-assign]
+            (suffix, payload)
+        )
+        return bridge, sent
+
+    def test_formula_matches_existing_sketch_curve(self) -> None:
+        self.assertEqual(tds_ppm_from_mv(314), 68)
+        self.assertEqual(tds_ppm_from_mv(2400), 668)
+        self.assertEqual(tds_ppm_from_mv(-1), 0)
+
+    def test_poll_publishes_tds_only_once_available(self) -> None:
+        payload = {
+            "ok": True,
+            "ready": True,
+            "addr": "0x48",
+            "channel": "AIN1",
+            "raw": 2512,
+            "mv": 314.0,
+        }
+        with _WeightServer(payload) as base_url:
+            bridge, sent = self._bridge(base_url)
+            # Before the first sample, do not advertise fake simulator water.
+            bridge._heartbeat_once()
+            self.assertNotIn("tds_ppm", sent[0][1])
+            bridge._poll_tds_once()
+            bridge.last_heartbeat_at = 0
+            bridge._heartbeat_once()
+
+        self.assertEqual(bridge.last_telemetry.tds_ppm, 68)
+        heartbeat = sent[-1][1]
+        self.assertEqual(heartbeat["tds_ppm"], 68)
+        for key in ("water_temp_c", "turbidity_ntu", "battery_pct"):
+            self.assertNotIn(key, heartbeat)
+        self.assertIn("weight_g", heartbeat)
+
+    def test_explicit_tds_path_is_not_duplicated(self) -> None:
+        payload = {"ok": True, "ready": True, "mv": 314.0}
+        server = _WeightServer(payload)
+        with server as base_url:
+            bridge, _sent = self._bridge(f"{base_url}/tds")
+            bridge._poll_tds_once()
+        self.assertEqual(bridge.last_telemetry.tds_ppm, 68)
+        self.assertEqual(server.seen_paths, ["/tds"])
+
+    def test_poll_failure_keeps_last_ppm(self) -> None:
+        with _WeightServer(None, status=500) as base_url:
+            bridge, _sent = self._bridge(base_url)
+            bridge.last_telemetry.tds_ppm = 68
+            bridge._tds_ok = True
+            bridge._poll_tds_once()
+        self.assertEqual(bridge.last_telemetry.tds_ppm, 68)
+        self.assertFalse(bridge._tds_ok)
+
+    def test_measure_water_uses_real_ppm(self) -> None:
+        payload = {"ok": True, "ready": True, "mv": 2400.0}
+        with _WeightServer(payload) as base_url:
+            bridge, sent = self._bridge(base_url)
+            bridge._poll_tds_once()
+        bridge._handle_device_command(
+            {"request_id": "r-water", "type": "measure_water"}
+        )
+        result = next(p for s, p in sent if s == "command/result")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"], {"ppm": 668})
+
+    def test_measure_water_rejected_before_first_sample(self) -> None:
+        bridge, sent = self._bridge("http://127.0.0.1:1")
+        bridge._handle_device_command(
+            {"request_id": "r-water", "type": "measure_water"}
+        )
+        self.assertFalse(sent[0][1]["ok"])
+        self.assertEqual(sent[0][1]["error"], "water_sensor_unavailable")
+
+    def test_tds_url_conflicts_with_no_water(self) -> None:
+        with self.assertRaises(SystemExit):
+            Bridge(  # type: ignore[arg-type]
+                _args(tds_url="http://127.0.0.1:1", no_water=True)
+            )
 
 
 if __name__ == "__main__":

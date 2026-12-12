@@ -99,10 +99,11 @@ uv run python -m unittest discover -s tests -v
 
 - [ ] ❌ 供电：Type-C 插电脑 USB；板子 5V 脚 → 面包板 5V 轨；MB-102 未接；5V3A 充电头未同时插入。
 - [ ] ❌ 断电通断：GND 全通；5 V 未串到 3V3/GPIO。
-- [ ] ❌ 上电 I2C 扫描：本期只应看到 `0x48`（ADS1115）；OLED `0x3C` 当前阶段不接，扫不到属正常。
-- [ ] ❌ 本期不接项：DS18B20（GPIO6）、浊度 SEN0189（AIN2）、超声 JSN-SR04T（GPIO9/10）均未接线；1413 µS/cm 标液未采购。
+- [x] ✅ 2026-12-13 上电 I2C 扫描：`camera-stream-s3` 用 SDA=GPIO21 / SCL=GPIO38，启动串口打印 `# i2c device 0x48`（ADS1115）；OLED `0x3C` 当前阶段不接，扫不到属正常。
+- [ ] ❌ 本期不接项：DS18B20（当前板走 TDS 模块 T1，悬空）、浊度 SEN0189（AIN2）、超声 JSN-SR04T（GPIO9/10）均未接线；1413 µS/cm 标液未采购。
 - [ ] ❌ 蜂鸣器：GPIO12 经 1 kΩ + NPN 驱动，鸣叫可控（器件已有）。
-- [ ] ❌ TDS：清水/盐水各读一组，记录原始 ADC；**本期不做** 1413 µS/cm 标定、温补与 EC25/TDS 换算。
+- [x] ✅ 2026-12-13 ADS1115/TDS 原始值：TDS Board V1.0 `A/AOUT`→AIN1、`+`→5V、`-`→GND、`T1` 悬空；`/tds` 清水 `raw=2512/mv=314.00`（连续 5 次一致），同一杯水加盐后 `raw=19200/mv=2400.00`（2 次 2398–2400），前端响应正常；盐水超过模块 0–2.3V 标称上限，只做响应验证。ppm 换算、标定与温补仍未做。
+- [x] ✅ 2026-12-13 TDS→bridge→后端/App：`--tds-url http://192.168.2.174:81 --tds-interval 5`，按 DFRobot 曲线（25°C 参考，未标定）换算；`2400 mV → 668 ppm`，后端 `devices.tds_ppm=668`、`water_readings` 两条（heartbeat/measure）均 668 ppm；heartbeat 只带 `tds_ppm`，App 首页显示「水质 668 ppm / 偏高」。`--tds-url` 与 `--no-water` 互斥，已去掉 `--no-water`。
 - [ ] ❌ 称重：HX711 去皮 + 200 g 砝码或已知重物线性与回零。
 - [ ] ❌ Wi-Fi/MQTT：设备在管理后台上线；心跳/重量正确。
 - [ ] ❌ 摄像头：Mac `posture_lab` 先跑 10 人误报 ≤1 次/小时；S3-CAM OV2640 MJPEG 到 App 留到真机。
@@ -113,9 +114,9 @@ uv run python -m unittest discover -s tests -v
 - [x] ✅ 2026-12-12 TTS / 预置语音：bridge `--tts`（Tingting）或 `--audio-clip-dir` → 临时 HTTP 服务 → 真板 `/playurl` 流式播放 WAV（`{"ok":true}`）→ `reminder spoken`；DB id 67/68 均 `spoken`，播完 `/jpg` 仍 200。
 - [x] ✅ 2026-12-12 音频 81 口 + slouch 联动：`/stream` 保持连接时 `:81/play` 0.71 s、`:81/playurl` 2.2 s 播完 2.28 s WAV（80 口同时超时）；bridge `--slouch-remind` 对合成 slouch 与真实摄像头轮次（score 67）都触发 `slouch -> spoken`。Mac 麦克风校验：测试音频带高 31 dB、语音 RMS 高 25–30 dB。该播报不写后端 `reminder_events`。
 - [x] ✅ 2026-12-12 HX711 读取+标定：DT=GPIO1 / SCK=GPIO2 / VCC=3V3，`/weight` 返回 `ready:true`、空载 raw≈417.8k（噪声约 ±40）；同一秒连发三次均 ready；`/stream` 占用时 `:81/weight` 仍可读；`/jpg` 640×480、`/play` 正常。**200 g 砝码：中位 raw=498119 → `scale=401.39 counts/g`，连续 5 次 199.9–200.0 g**。**卸载后零漂约 -3 g，空载重新 `?tare=1`（offset 417841→416628）后读数 -0.1~+0.1 g**；100g/500g 多点线性待补。
-- [x] ✅ 2026-12-12 称重→后台/App：`bridge --weight-url http://192.168.2.174:81 --weight-interval 2 --heartbeat-interval 5 --presence --hold` 后，后端 `devices.weight_g=0`、`device_heartbeats` 每 5 s 一行；App 进程内 `Device.weightG=0`。**放 50 g 砝码后板子读 51.0–51.2 g，后端心跳与 App 均变 51（5 s 内）**；单点 200 g 标定低载偏高约 1.1 g，双点待做。bridge 同 device_id 只能跑一条。当前桥已改为 1 s 轮询 / 3 s 心跳 + `--no-water`：实测水质字段全为 `null`，App 显示「水质未测」。
+- [x] ✅ 2026-12-12 称重→后台/App：`bridge --weight-url http://192.168.2.174:81 --weight-interval 2 --heartbeat-interval 5 --presence --hold` 后，后端 `devices.weight_g=0`、`device_heartbeats` 每 5 s 一行；App 进程内 `Device.weightG=0`。**放 50 g 砝码后板子读 51.0–51.2 g，后端心跳与 App 均变 51（5 s 内）**；单点 200 g 标定低载偏高约 1.1 g，双点待做。bridge 同 device_id 只能跑一条。2026-12-12 当时桥带 `--no-water`，App 显示「水质未测」；**2026-12-13 起加 `--tds-url` 并去掉 `--no-water`**。
 - [x] ✅ 2026-12-12 只保留真机：删除 `sim-dock-01`/`sim-base-01`/`e2e-app-01`/`e2e-run-01`/`wokwi-dock-01`，后台只剩 `s3cam-posture-01`（名「智能水杯真机」）；清空 32 条假水质、458 条心跳水质字段与旧 retained app state；App 确认在线/真机名/水质未测。实发 `measure_water` → bridge 回 `water_sensor_unavailable`，`water_readings` 仍 0。
-- [x] ✅ 2026-12-12 喝水检测单测：40 tests OK，覆盖端起/放回 `drank 20 ml`、轻瓶 81.8→61.8 g（默认阈值 10 g）、显式 80 g 阈值下 50 g 忽略、端起没喝、`refill`、3 s 稳定、一次返回一个事件、20 min `away`、`--no-water`、`calibration-error-g`、`measure_water` 拒绝；**默认要求真实端起/放回，逐步拿走砝码 202→101→50→29→0 g 不产生事件；`--drink-on-scale` 改为纯稳定差值，59.5→8.8 g 会记 `drank`，可从 0 g 起步**。
+- [x] ✅ 2026-12-12 喝水检测单测：47 tests OK（含 7 个 TDS bridge 测试），覆盖端起/放回 `drank 20 ml`、轻瓶 81.8→61.8 g（默认阈值 10 g）、显式 80 g 阈值下 50 g 忽略、端起没喝、`refill`、3 s 稳定、一次返回一个事件、20 min `away`、`--no-water`、`calibration-error-g`、`measure_water` 拒绝；**默认要求真实端起/放回，逐步拿走砝码 202→101→50→29→0 g 不产生事件；`--drink-on-scale` 改为纯稳定差值，59.5→8.8 g 会记 `drank`，可从 0 g 起步**。
 - [x] ✅ 2026-12-12 真机物理喝水事件复测：默认阈值 10 g 下，bridge 先记两次 `refill 20 ml`（加水 61.8→81→101.7 g），再记 `drank 20 ml`；今日 `drank` 合计 1 次/20 ml，App 首页显示「今天喝水 1 次 / 20 ml / 完成 13%」。首次 81.8→61.8 g 因旧阈值 80 g 漏记，已修复并加回归测试。
 - [x] ✅ 2026-12-12 砝码误判清理（历史）：复测后分次拿走标定砝码（202→101→50→29→0 g），旧“秤上直接减少也记”逻辑产生 4–10 号共 7 条假事件。当时已改为默认只认端起/放回；**该策略随后按产品规则再次调整**。
 - [x] ✅ 2026-12-12 秤上直接喝/倒模式：用户确认实际用法是不端起、直接在秤上喝/倒，真机 bridge 固定 `--drink-on-scale`。改为纯稳定差值：减少 ≥15 g 记 `drank`、增加 ≥15 g 记 `refill`，不套用 10 g 端起阈值。79.9→59.5 g 记 `drank 20 ml`；59.5→8.8 g 因旧阈值漏记，修复后按实测补记 **50 ml**（id 5），App **3 次/90 ml**。23:36 空载 8.5 g 去皮为 0（offset 416004），容量 **500 ml**，剩余=当前秤重；App 首页/设备页显示“剩余 / 容量”。
@@ -127,7 +128,7 @@ uv run python -m unittest discover -s tests -v
 | --- | --- |
 | OV2640 成像 / FPC 接口 | Wokwi 不支持；真板已出图（`/jpg` 640×480、`/stream` ~14 fps），坐姿准确率未验 |
 | ADS1115 时序/量程 | Wokwi 无官方件；等真板 |
-| TDS 原始值趋势、称重线性、长期漂移 | 本期只验趋势；绝对值标定需标液与温补（后续） |
+| TDS 原始值趋势、称重线性、长期漂移 | 2026-12-13 已通清水/盐水 → bridge → 后端/App；绝对值标定需标液与温补（后续） |
 | HX711 机械结构/回零 | 需真实支架与砝码 |
 | BLE 瓶底→基座 | 仓库无 BLE 桥接固件 |
 | Wi-Fi RF/天线/功耗 | Wokwi/串口桥不覆盖 |

@@ -165,15 +165,18 @@ HTTP 端点：`/`（提示）、`/jpg`（单帧 JPEG）、`/stream`（MJPEG，�
   --device-id s3cam-posture-01 --model desk-dock-s3 --name 智能水杯真机 \
   --source stdin --hold --presence --synthesize-hello \
   --weight-url http://192.168.2.174:81 --weight-interval 1 --heartbeat-interval 3 \
-  --calibration-error-g 0.1 --no-water --drink-detect \
+  --tds-url http://192.168.2.174:81 --tds-interval 5 \
+  --calibration-error-g 0.1 --drink-detect \
   --audio-url http://192.168.2.174:81 --audio-clip-dir /tmp/sbclips
 ```
 
-实测空载：后端 `devices.weight_g=0`、`device_heartbeats` 每 3 s 一条 0–1 g；App 进程内 `Device.weightG=0`，设备页「台面重量」读同一字段。**放 50 g 砝码后板子读 51.0–51.2 g，后端心跳与 App 均变 51（0→51 在 5 s 内）**；单点 200 g 标定在 50 g 处偏高约 1.1 g，低载段如需精确，用 50 g + 200 g 双点重算 `scale`。已有 posture-events bridge 时把上述参数加到它上面即可一条桥同时发坐姿+重量；**同 device_id 不要跑两条 bridge**（同 MQTT client_id 会互踢）。
+实测空载：后端 `devices.weight_g=0`、`device_heartbeats` 每 3 s 一条 0–1 g；App 进程内 `Device.weightG=0`，设备页「台面重量」读同一字段。**放 50 g 砝码后板子读 51.0–51.2 g，后端心跳与 App 均变 51（0→51 在 5 s 内）**；单点 200 g 标定在 50 g 处偏高约 1.1 g，低载段如需精确，用 50 g + 200 g 双点重算 `scale`。已有 posture-events bridge 时把上述参数加到它上面即可一条桥同时发坐姿+重量+TDS；**同 device_id 不要跑两条 bridge**（同 MQTT client_id 会互踢）。
 
-**只保留真机 + 喝水联动（2026-12-12）**：本机后台已删除 `sim-dock-01` / `sim-base-01` / `e2e-app-01` / `e2e-run-01` / `wokwi-dock-01`，只保留 `s3cam-posture-01`（显示名「智能水杯真机」）；清空该设备的占位水质字段、32 条假 `water_readings` 和旧 retained app state。App 首页现在显示「水质未测」，不再显示 138 ppm。`--no-water` 让 heartbeat 的水质键保持 `null`，`measure_water` 回 `water_sensor_unavailable`。
+**只保留真机 + 喝水联动（2026-12-12）**：本机后台已删除 `sim-dock-01` / `sim-base-01` / `e2e-app-01` / `e2e-run-01` / `wokwi-dock-01`，只保留 `s3cam-posture-01`（显示名「智能水杯真机」）；清空该设备的占位水质字段、32 条假 `water_readings` 和旧 retained app state。2026-12-12 当时 App 显示「水质未测」，不再显示 138 ppm；`--no-water` 让 heartbeat 的水质键保持 `null`，`measure_water` 回 `water_sensor_unavailable`。**2026-12-13 接上 TDS 后已去掉 `--no-water`，App 显示真实 TDS（实测 668 ppm）。**
 
-`--drink-detect` 用同一份 HX711 样本做状态机。默认模式：稳定载重 ≥10 g 持续 3 s → 记基线；重量掉到 10 g 以下 → `lifted`；放回后比基线少 ≥15 g → `drank`（1 g≈1 ml），多 ≥15 g → `refill`，差 ≤5 g → 不记（端起没喝）；持续离开 ≥20 min → `away` 并重置。**本机实际用法是不端起、直接在秤上喝/倒**，因此真机 bridge 固定加 `--drink-on-scale`：纯按稳定重量差记账，减少 ≥15 g → `drank`，增加 ≥15 g → `refill`，**不套用 10 g 端起阈值，重量可降到 10 g 以下或 0**。此模式下加减砝码也等同加水/喝水，符合当前产品规则。事件发到 `smartbottle/v1/devices/s3cam-posture-01/drink`，后端写 `drink_events`，App 首页“今天喝水”/喝水页读取。物理验证：空载去皮为 0 → 放水/砝码等 3 s 记基线 → 稳定减少 ≥15 g 等 3 s（日志 `drink drank N ml`）→ 后台新增 `drink_events`，App 今日次数/毫升数增加。状态机已有 40 个单测覆盖端起/放回、逐步卸砝码、秤上纯差值、补水、久离和阈值。
+**TDS/ADS1115 → bridge → App（2026-12-13 实测）**：当前单块摄像头板加 ADS1115，I2C **SDA=GPIO21 / SCL=GPIO38**（不是产品瓶底板的 GPIO4/5），ADDR→GND=**0x48**；TDS Board V1.0 的 `A/AOUT`→**AIN1**、`+`→5V、`-`→GND、`T1` 悬空。`camera-stream-s3` 的 `GET /tds`（80/81 口都有）在清水中返回 `raw=2512/mv=314.00`（连续 5 次一致），同一杯水加盐后 `raw=19200/mv=2400.00`（2 次 2398–2400），前端响应正常；盐水超过模块 0–2.3V 标称上限，只做响应验证。启动串口打印 `# i2c device 0x48`。bridge 新增 `--tds-url http://<ip>:81`，按 DFRobot 曲线（25°C 参考，未标定）把 `mv` 换算为 `tds_ppm`，只发布 `tds_ppm`，不带模拟水温/浊度/电量。实测 `2400 mV → 668 ppm`，后端 `devices.tds_ppm=668`、`water_readings` 落 heartbeat/measure 两类记录，App 首页显示「水质 668 ppm / 偏高」。`--tds-url` 与 `--no-water` 互斥。
+
+`--drink-detect` 用同一份 HX711 样本做状态机。默认模式：稳定载重 ≥10 g 持续 3 s → 记基线；重量掉到 10 g 以下 → `lifted`；放回后比基线少 ≥15 g → `drank`（1 g≈1 ml），多 ≥15 g → `refill`，差 ≤5 g → 不记（端起没喝）；持续离开 ≥20 min → `away` 并重置。**本机实际用法是不端起、直接在秤上喝/倒**，因此真机 bridge 固定加 `--drink-on-scale`：纯按稳定重量差记账，减少 ≥15 g → `drank`，增加 ≥15 g → `refill`，**不套用 10 g 端起阈值，重量可降到 10 g 以下或 0**。此模式下加减砝码也等同加水/喝水，符合当前产品规则。事件发到 `smartbottle/v1/devices/s3cam-posture-01/drink`，后端写 `drink_events`，App 首页“今天喝水”/喝水页读取。物理验证：空载去皮为 0 → 放水/砝码等 3 s 记基线 → 稳定减少 ≥15 g 等 3 s（日志 `drink drank N ml`）→ 后台新增 `drink_events`，App 今日次数/毫升数增加。状态机已有 47 个单测覆盖端起/放回、逐步卸砝码、秤上纯差值、补水、久离和阈值。
 
 **2026-12-12 真机首测修正 + 复测通过 + 秤上模式定稿**：第一次实际端起时基线为 81.8 g，放回后 61.8 g，旧默认 `--drink-min-weight-g 80` 把放回重量误判为“仍在手上”，状态卡在 `lifted`，`drink_events` 未增加。默认阈值已降到 10 g，并新增 `81.8 g → 61.8 g` 回归测试。23:13 复测：先加水触发两次 `refill 20 ml`（61.8→81→101.7 g），再端起喝掉 20 g 放回，bridge 日志 `drink drank 20 ml`，后台 `drink_events` 新增 `drank`，App 首页显示 **1 次 / 20 ml / 完成 13%**。随后分次拿走秤上的标定砝码/重物，旧“秤上直接减少也记”逻辑产生 7 条假事件，曾改为默认只认端起/放回并清理。**23:28 用户确认实际用法是“不端起，直接在秤上喝/倒”，真机 bridge 改为固定 `--drink-on-scale` 纯差值模式：79.9→59.5 g 记 20 ml；59.5→8.8 g（50.7 g）因旧 on-scale 路径仍套 10 g 端起阈值被误判为 `lifted`，修复为纯差值后按实测补记 50 ml（`drink_events` id 5），App 为 3 次/90 ml。23:36 空载 8.5 g 执行 `?tare=1`（offset 416004）归零，容量按 500 ml，剩余=当前秤重，App 首页/设备页显示“剩余 / 容量”。** 以后秤上直接加减重量都会按水记账，不再要求端起；做砝码标定时如不想计入喝水，需先停 bridge 或临时去掉 `--drink-on-scale`。
 

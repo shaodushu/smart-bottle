@@ -2,11 +2,12 @@
 
 真板：**ESP32-S3-N16R8-CAM**（16 MB flash / 8 MB PSRAM），OV2640 排线已插。
 
-这块板做两件事：把摄像头画面变成 HTTP JPEG，以及用 I2S 驱动 MAX98357A 播报；另接 HX711 读称重。**坐姿识别跑在 Mac 上**
+这块板做四件事：把摄像头画面变成 HTTP JPEG、用 I2S 驱动 MAX98357A 播报、用 HX711 读称重、用 ADS1115 读 TDS 原始电压。**坐姿识别跑在 Mac 上**
 （`tools/posture_lab`，MediaPipe PoseLandmarker），识别结果经
 `sb-sim bridge --format posture-events` 上云，最后到 App。
 
-不做 S3 端侧推理；摄像头占用 GPIO4–18，dock 外设不能再接，只有 GPIO1/2 上的 HX711 可共存（见下文）。
+不做 S3 端侧推理；摄像头占用 GPIO4–18，可共存的只有 I2S（GPIO40–42）、HX711（GPIO1/2）
+和 ADS1115 I2C（GPIO21/38，见下文）。
 
 ## 端点
 
@@ -19,9 +20,10 @@
 | `/play` | `?scene=drink\|posture&volume=0-100`，播放提醒场景提示音 |
 | `/playurl` | `?url=http://...&volume=0-100`，从 HTTP 拉取 16-bit PCM WAV 并流式播放 |
 | `/weight` | HX711：`{"ok","ready","raw","weight_g","scale","offset"}`；`?tare=1` 去皮，`?scale=<counts/g>` 标定 |
+| `/tds` | ADS1115 AIN1：`{"ok","ready","addr","channel","raw","mv"}`（TDS 原始电压；bridge `--tds-url` 负责换算 ppm） |
 | `/` | 一行纯文本说明 |
 
-**音频/称重专用端口 81**：`/tone`、`/play`、`/playurl`、`/weight` 同时注册在第二个 `httpd` 实例的 **81 口**。板子每个 httpd 实例单客户端——posture_lab 占着 80 口 `/stream` 时，80 口 `/playurl` 会排队超时；81 口有独立任务与 socket，实测 `/stream` 保持连接时 `:81/play` 0.71 s 返回、`:81/playurl` 2.2 s 播完 2.28 s 的 `posture.wav` 并返回 `{"ok":true}`、`:81/weight` 正常返回样本，同时 80 口 `/play` 超时（http=000）。`sb-sim bridge --audio-url http://<ip>:81`。
+**音频/称重/水质专用端口 81**：`/tone`、`/play`、`/playurl`、`/weight`、`/tds` 同时注册在第二个 `httpd` 实例的 **81 口**。板子每个 httpd 实例单客户端——posture_lab 占着 80 口 `/stream` 时，80 口 `/playurl` 会排队超时；81 口有独立任务与 socket，实测 `/stream` 保持连接时 `:81/play` 0.71 s 返回、`:81/playurl` 2.2 s 播完 2.28 s 的 `posture.wav` 并返回 `{"ok":true}`、`:81/weight` 正常返回样本，同时 80 口 `/play` 超时（http=000）。`sb-sim bridge --audio-url http://<ip>:81`。
 
 ## 接线（CAMERA_MODEL_ESP32S3_EYE）
 
@@ -125,22 +127,60 @@ curl 'http://<ip>/weight?tare=1'     # 当前载荷清零，offset 写入 NVS
 - HX711 转换率约 10 Hz；接口用 `wait_ready_timeout(300 ms)` + `read_average(3)`，同一秒内连发三次都返回 `ready:true`。模块未接/接线松时 DOUT 一直为高，固件**不会卡在 `begin()/read()`**，只返回 `ready:false`（启动日志 `# hx711 not ready`）。
 - 2026-12-12 实测：空载 raw ≈ 417.8k、计数噪声约 ±50；`?tare=1` 后 `weight_g` 归零；`/stream` 被占用时 `:81/weight` 仍能返回样本；`/jpg` 仍为 640×480，`/play` 照常 `ok:true`。**200 g 砝码标定结果：`scale=401.3900 counts/g`、`offset=417841`，连续 5 次读数为 199.9–200.0 g**（已写入本板 NVS）。卸载 200 g 后出现约 **-3 g 零漂**，空载重新 `?tare=1` 后 `offset=416628`，读数为 -0.1~+0.1 g；即砝码取下后建议重新去皮。**50 g 砝码实测 51.0–51.2 g（偏高约 1.1 g）；单点 200 g 标定在低载段有约 2% 误差，需要 50 g+200 g 双点重算 `scale`。**
 
+## 水质（ADS1115 + TDS Board V1.0）
+
+TDS 模块的模拟输出走 ADS1115 AIN1，I2C 用摄像头没占用的 GPIO21/38（2026-12-13 真板实测 0x48 应答）：
+
+| ADS1115 | ESP32-S3 | 说明 |
+| --- | --- | --- |
+| VDD | 3V3 | 逻辑/ADC 供电 |
+| GND | GND | 与摄像头、功放、HX711、TDS 共地 |
+| ADDR | GND | 固定地址 **0x48** |
+| SDA | GPIO21 | 100 kHz，模块板载上拉 |
+| SCL | GPIO38 | 100 kHz |
+| AIN1 | TDS `A` / AOUT | 0–2.3 V 直连，**不分压** |
+
+| TDS Board V1.0 | 接到 | 说明 |
+| --- | --- | --- |
+| `+` / VCC | 5V | 规格 3.3–5.5 V |
+| `-` / GND | GND | 共地 |
+| `A` / AOUT | ADS1115 AIN1 | 模拟输出 |
+| `T1` | 悬空 | DS18B20 温度补偿脚；本期不接、不做温补 |
+| 探头 2Pin | TDS 探头 | 板子和接头不防水，只有探头可入水 |
+
+```bash
+curl http://<ip>/tds
+# 2026-12-13 接好后实测：
+# 清水：{"ok":true,...,"raw":2512,"mv":314.00}（连续 5 次一致）
+# 同一杯水加盐后：raw=19200、mv=2400.00（2 次 2398–2400）
+```
+
+- 清水 → 盐水从 **314 mV 升到 2400 mV**，说明 TDS 前端和 AIN1 链路正常；盐水已超过模块标称
+  0–2.3 V 上限，只用于验证响应，不用于标定。
+- 固件启动时扫描 I2C，实测串口打印 `# i2c sda=21 scl=38` / `# i2c device 0x48`；找不到时 `/tds` 返回
+  `{"ok":false,"ready":false,...,"error":"ads1115_read_failed"}`。
+- 量程固定 **±4.096 V**（0.125 mV/LSB），TDS AOUT 最高 2.3 V，不会削顶。
+- **固件只输出原始值 `raw` / `mv`，不做 ppm 换算、不做温度补偿。** `sb-sim bridge --tds-url` 已按 DFRobot 曲线（25°C 参考）换算 `tds_ppm` 并上报；绝对值没有用标准液标定，先看趋势。
+- T1 悬空不影响 AOUT；以后接 DS18B20 时确认 T1 对 VCC 是否有板载 4.7 kΩ 上拉。
+
 ### 接到 App / 后台
 
-固件本身不连 MQTT；由 `sb-sim bridge` 轮询 `/weight` 并写进 heartbeat（`--weight-url`，2026-12-12 实测）：
+固件本身不连 MQTT；由 `sb-sim bridge` 轮询 `/weight` 和 `/tds` 并写进 heartbeat（`--weight-url` / `--tds-url`，2026-12-12/13 实测）：
 
 ```bash
 ./tools/hardware_lab/scripts/lab.sh bridge \
   --device-id s3cam-posture-01 --model desk-dock-s3 --name 智能水杯真机 \
   --source stdin --hold --presence --synthesize-hello \
   --weight-url http://<ip>:81 --weight-interval 1 --heartbeat-interval 3 \
-  --calibration-error-g 0.1 --no-water --drink-detect
+  --tds-url http://<ip>:81 --tds-interval 5 \
+  --calibration-error-g 0.1 --drink-detect
 ```
 
 - bridge 每 1 s `GET :81/weight`，把克数四舍五入写入 `weight_g`；heartbeat → 后端 `devices.weight_g` / `device_heartbeats` → App 设备页「台面重量」。
-- `--no-water`：本板没有 TDS/温度/浊度传感器，heartbeat 不再带 25 °C / 138 ppm / 0.8 NTU / 86% 占位，`measure_water` 直接回 `water_sensor_unavailable`；后台 `water_readings` 为空，App 显示「水质未测」。
+- `--tds-url`：每 5 s `GET :81/tds`，用固件返回的 `mv` 按 DFRobot 曲线换算 `tds_ppm`（25°C 参考，未用标准液标定），只写 `tds_ppm`；**不再带模拟器的水温/浊度/电量占位**。2026-12-13 实测盐水 `2400 mV → 668 ppm`，后端 `devices.tds_ppm=668`、`water_readings` 落一行，App 首页显示「水质 668 ppm / 偏高」。`--tds-url` 与 `--no-water` 互斥，接 TDS 时不要带 `--no-water`。
+- 不接 TDS 时才带 `--no-water`：heartbeat 不带任何水质字段，`measure_water` 回 `water_sensor_unavailable`，App 显示「水质未测」。
 - `--drink-detect`：默认模式稳定载重先记基线；完全端起再放回，放回少 ≥15 g 发 `drank`（1 g≈1 ml），变重 ≥15 g 发 `refill`，差值 ≤5 g 不记；持续离开 ≥20 min 发 `away`。**本机实际用法是不端起、直接在秤上喝/倒，bridge 固定加 `--drink-on-scale`：纯稳定差值，减少 ≥15 g 记 `drank`、增加 ≥15 g 记 `refill`，不套用 10 g 端起阈值，重量可低于 10 g 或为 0；加减砝码也按水记账。** 事件走 `.../drink` → 后端 `drink_events` → App。bridge 日志会打印 `drink baseline/lifted/drank/refill/away`。2026-12-12 实测：79.9→59.5 g 记 20 ml；59.5→8.8 g 修复后补记 50 ml，App 今日 3 次/90 ml。空载 8.5 g 已 `?tare=1` 归零（offset 416004），容量按 500 ml，剩余=当前秤重。
-- 同 device_id 只能有一条 bridge（MQTT client_id 相同会互踢）。已有 `--format posture-events` 的坐姿 bridge 时，把 `--weight-url http://<ip>:81`、`--no-water`、`--drink-detect` 加到同一条命令即可同时上报坐姿、重量和喝水。
+- 同 device_id 只能有一条 bridge（MQTT client_id 相同会互踢）。已有 `--format posture-events` 的坐姿 bridge 时，把 `--weight-url http://<ip>:81`、`--tds-url http://<ip>:81`、`--drink-detect` 加到同一条命令即可同时上报坐姿、重量、喝水和 TDS。
 
 ## WiFi 凭证
 
@@ -287,3 +327,5 @@ App 端：后台设备详情拿 `s3cam-posture-01` 绑定码 → App `USE_MOCK=f
 | `# cam init rc=0x101` | `ESP_ERR_NO_MEM`：无 PSRAM 时降 QVGA + `fb_count=1`（固件已自动降） |
 | 反复重启 | OV2640 ~150 mA + WiFi 峰值；换有源 HUB 或 5V 脚单独供电 |
 | `/jpg` 连不上 | Mac 和板子不在同一网段；确认是 2.4 GHz |
+| `/tds` 返回 `ads1115_read_failed` | SDA=GPIO21 / SCL=GPIO38 是否接反、ADDR 是否接 GND（0x48）、ADS1115 VDD 是否有 3.3V；启动串口应出现 `# i2c device 0x48` |
+| `/tds` 的 `mv` 不动 | 探头是否插在 TDS 板的 2Pin 座（不是 T1）；探头是否入水；TDS VCC 是否 5V |

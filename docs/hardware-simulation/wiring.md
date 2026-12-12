@@ -11,6 +11,8 @@
 > [`real-dock-s3-wiring.svg`](real-dock-s3-wiring.svg)、[`real-base-s3-wiring.svg`](real-base-s3-wiring.svg)、
 > [`real-hardware-guide.md`](real-hardware-guide.md)、[`hardware-connection-manifest.yaml`](hardware-connection-manifest.yaml)。
 > Wokwi 网页项目：[S3 桌面基座](https://wokwi.com/projects/482635302091211777)。Wokwi 接线 ≠ 真实产品接线。
+>
+> **2026-12-13 单板验证现状**：当前真机 `s3cam-posture-01` 是单块 N16R8-CAM，ADS1115 I2C 用 **GPIO21/38**（ADDR→GND=0x48，TDS AOUT→AIN1），不是本页产品瓶底板的 GPIO4/5；以 `hardware-connection-manifest.yaml` 的 `real_camera_s3` 为准。
 
 ## 1. 产品硬件架构
 

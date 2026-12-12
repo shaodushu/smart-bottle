@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
 import signal
@@ -47,6 +48,29 @@ def _local_ip_towards(host: str) -> str:
         return ""
 
 
+def tds_ppm_from_mv(mv: float, temp_c: float = 25.0) -> int:
+    """Convert TDS AOUT millivolts to ppm with the DFRobot-style curve.
+
+    This is the same formula used by the `bottle-base-s3`/`desk-dock-s3`
+    sketches, with a 25 C reference. It is a trend estimate, not a calibrated
+    absolute value (no standard solution has been used yet).
+    """
+
+    try:
+        millivolts = float(mv)
+        temperature = float(temp_c)
+    except (TypeError, ValueError):
+        return 0
+    if not math.isfinite(millivolts) or millivolts <= 0:
+        return 0
+    if not math.isfinite(temperature):
+        temperature = 25.0
+    voltage = millivolts / 1000.0
+    ec = (133.42 * voltage**3 - 255.86 * voltage**2 + 857.39 * voltage) * 0.5
+    ec25 = ec / (1.0 + 0.02 * (temperature - 25.0))
+    return max(0, min(5000, int(round(ec25 * 0.55))))
+
+
 class Bridge:
     """Turn firmware/Wokwi serial JSON lines into an MQTT device.
 
@@ -65,6 +89,19 @@ class Bridge:
             # The camera/HX711 board has no TDS/temperature sensors. Keep the
             # model identity but stop advertising the simulator's water fields.
             self.profile = replace(self.profile, has_water=False)
+        # Optional real TDS hook: poll the board's ADS1115 endpoint and publish
+        # only tds_ppm. `--no-water` must not silently suppress it.
+        self.tds_url = (getattr(args, "tds_url", "") or "").rstrip("/")
+        self.tds_interval = max(1.0, float(getattr(args, "tds_interval", 5.0)))
+        if self.tds_url and self.no_water:
+            raise SystemExit("--tds-url 与 --no-water 互斥：接真板 TDS 时去掉 --no-water")
+        if self.tds_url:
+            # Stay silent about water until the first successful sample; then
+            # advertise only tds_ppm (no fake temperature/turbidity/battery).
+            self.profile = replace(self.profile, has_water=False)
+        self._tds_ok = False
+        self._tds_failures = 0
+        self._last_logged_tds: int | None = None
         self.device_id = args.device_id
         self.name = args.name or self.profile.default_name
         self.firmware = args.firmware
@@ -324,15 +361,32 @@ class Bridge:
                 },
             )
             return
+        if kind == "measure_water" and self.tds_url and not self._tds_ok:
+            self.publish(
+                "command/result",
+                {
+                    "v": 1,
+                    "device_id": self.device_id,
+                    "request_id": request_id,
+                    "type": kind,
+                    "ok": False,
+                    "error": "water_sensor_unavailable",
+                    "ts": iso_now(),
+                },
+            )
+            return
         if self.args.command_policy == "ignore":
             print(f"[bridge] command ignored: {kind}", flush=True)
             return
         if kind == "measure_water":
-            data = {
-                "ppm": int(self.last_telemetry.tds_ppm),
-                "water_temp_c": round(float(self.last_telemetry.water_temp_c), 1),
-                "turbidity_ntu": round(float(self.last_telemetry.turbidity_ntu), 2),
-            }
+            if self.tds_url:
+                data = {"ppm": int(self.last_telemetry.tds_ppm)}
+            else:
+                data = {
+                    "ppm": int(self.last_telemetry.tds_ppm),
+                    "water_temp_c": round(float(self.last_telemetry.water_temp_c), 1),
+                    "turbidity_ntu": round(float(self.last_telemetry.turbidity_ntu), 2),
+                }
         elif kind == "posture_check":
             if (
                 self.last_posture is not None
@@ -835,6 +889,49 @@ class Bridge:
             self._poll_weight_once()
             self.stop_event.wait(self.weight_interval)
 
+    def _poll_tds_once(self) -> None:
+        if not self.tds_url:
+            return
+        url = (
+            self.tds_url
+            if self.tds_url.endswith("/tds")
+            else f"{self.tds_url}/tds"
+        )
+        try:
+            with urllib.request.urlopen(url, timeout=3) as response:
+                data = json.loads(response.read().decode("utf-8"))
+            if not isinstance(data, dict) or not data.get("ok") or not data.get("ready"):
+                raise ValueError("board reports ready=false")
+            millivolts = float(data["mv"])
+        except Exception as exc:  # noqa: BLE001 - HTTP/JSON/board error
+            self._tds_failures += 1
+            if self._tds_ok or self._tds_failures == 1:
+                print(f"[bridge] tds poll failed ({url}): {exc}", flush=True)
+            self._tds_ok = False
+            return
+
+        ppm = tds_ppm_from_mv(millivolts)
+        self.last_telemetry.tds_ppm = ppm
+        if not self._tds_ok:
+            # First usable sample: now it is honest to advertise TDS. Only
+            # tds_ppm is included; temperature/turbidity/battery stay absent.
+            self.profile = replace(
+                self.profile,
+                has_water=True,
+                water_fields=frozenset({"tds_ppm"}),
+            )
+            print(f"[bridge] tds {millivolts:.2f} mV -> {ppm} ppm from {url}", flush=True)
+        elif self._last_logged_tds is None or abs(ppm - self._last_logged_tds) >= 10:
+            print(f"[bridge] tds {millivolts:.2f} mV -> {ppm} ppm", flush=True)
+        self._last_logged_tds = ppm
+        self._tds_ok = True
+        self._tds_failures = 0
+
+    def _tds_loop(self) -> None:
+        while not self.stop_event.is_set():
+            self._poll_tds_once()
+            self.stop_event.wait(self.tds_interval)
+
     def _heartbeat_once(self) -> None:
         if not self.presence:
             return
@@ -898,6 +995,8 @@ class Bridge:
     def run(self) -> int:
         if self.weight_url:
             threading.Thread(target=self._weight_loop, daemon=True).start()
+        if self.tds_url:
+            threading.Thread(target=self._tds_loop, daemon=True).start()
         if not self.args.dry_run and self.client is not None:
             self.client.connect(
                 self.args.mqtt_host,
