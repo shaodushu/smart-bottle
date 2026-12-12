@@ -142,9 +142,11 @@ def normalize_posture_event(
 ) -> NormalizedMessage | None:
     """Map a posture_lab events/*.jsonl row to a formal posture record.
 
-    Only round labels are forwarded; frame-level landmarks and images stay on
-    disk. Alerts are ignored because the labeled round already carries the
-    result and score.
+    Only round results are forwarded; frame-level landmarks and images stay on
+    disk. Both ``round_labeled`` (operator pressed u/s/n) and ``round_captured``
+    (5 frames finished, no ground truth yet) carry a usable prediction, so
+    unattended runs only need the latter. Alerts are ignored because the round
+    event already carries the result and score.
     """
 
     text = strip_ansi(line).strip()
@@ -157,7 +159,7 @@ def normalize_posture_event(
     if not isinstance(data, dict):
         return None
     event_type = str(data.get("type") or "")
-    if event_type != "round_labeled":
+    if event_type not in {"round_labeled", "round_captured"}:
         return None
     round_data = data.get("data") or {}
     kind = str(round_data.get("pred") or "")

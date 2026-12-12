@@ -101,6 +101,47 @@ class ProtocolTests(unittest.TestCase):
         )
         self.assertIsNone(frame)
 
+    def test_round_captured_also_forwards(self) -> None:
+        captured = normalize_posture_event(
+            '{"ts_iso":"2026-12-06T10:01:00Z","type":"round_captured",'
+            '"data":{"round_idx":4,"n_person":5,"n_slouch":4,"n_upright":1,'
+            '"n_none":0,"pred":"slouch","confidence":"high","score":61}}',
+            device_id="s3cam-posture-01",
+            profile=self.dock,
+        )
+        self.assertIsNotNone(captured)
+        assert captured is not None
+        self.assertEqual(captured.suffix, "posture")
+        self.assertEqual(captured.payload["kind"], "slouch")
+        self.assertEqual(captured.payload["score"], 61)
+        self.assertEqual(captured.payload["confidence"], 0.9)
+        self.assertEqual(
+            captured.payload["record_id"],
+            "s3cam-posture-01:4:2026-12-06T10:01:00Z",
+        )
+
+        # Captured round without an explicit score still maps, with the
+        # per-kind fallback.
+        no_score = normalize_posture_event(
+            '{"type":"round_captured","data":{"round_idx":5,"pred":"upright",'
+            '"confidence":"low"}}',
+            device_id="s3cam-posture-01",
+            profile=self.dock,
+        )
+        self.assertIsNotNone(no_score)
+        assert no_score is not None
+        self.assertEqual(no_score.payload["score"], 90)
+        self.assertEqual(no_score.payload["confidence"], 0.5)
+
+        # A round where nobody was in frame carries no result.
+        none_pred = normalize_posture_event(
+            '{"type":"round_captured","data":{"round_idx":6,"pred":"none",'
+            '"confidence":"low","score":0}}',
+            device_id="s3cam-posture-01",
+            profile=self.dock,
+        )
+        self.assertIsNone(none_pred)
+
 
 if __name__ == "__main__":
     unittest.main()

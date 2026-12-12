@@ -4,9 +4,15 @@ import json
 import os
 import random
 import signal
+import socket
+import subprocess
+import tempfile
 import threading
 import time
+import urllib.parse
+import urllib.request
 import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
@@ -26,6 +32,18 @@ from .protocol import (
     normalize_sbjson_line,
 )
 from .sources import read_lines
+
+
+def _local_ip_towards(host: str) -> str:
+    """Best-effort local IP the board can use to reach this Mac."""
+    if not host:
+        return ""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect((host, 9))  # no packet is sent for UDP connect
+            return str(sock.getsockname()[0])
+    except OSError:
+        return ""
 
 
 class Bridge:
@@ -55,6 +73,29 @@ class Bridge:
             else self.presence
         )
         self.password = os.environ.get(args.mqtt_password_env, "")
+        # Optional real-speaker hook (hardware lab): after a reminder command,
+        # ask the board to play its scene prompt before acking `spoken`.
+        self.audio_url = (getattr(args, "audio_url", "") or "").rstrip("/")
+        self.audio_timeout = getattr(args, "audio_timeout", 15.0)
+        self.tts = bool(getattr(args, "tts", False))
+        self.tts_voice = getattr(args, "tts_voice", "Tingting")
+        self.tts_texts = {
+            "drink": getattr(args, "tts_drink_text", "该喝水啦，起来喝口水吧。"),
+            "posture": getattr(args, "tts_posture_text", "坐直一点，别驼背。"),
+        }
+        clip_dir = getattr(args, "audio_clip_dir", "") or ""
+        self.audio_clip_dir = Path(clip_dir).expanduser() if clip_dir else None
+        self.audio_serve_host = getattr(args, "audio_serve_host", "") or ""
+        self._audio_server: ThreadingHTTPServer | None = None
+        self._audio_clips: dict[str, bytes] = {}
+        self._tts_cache: dict[str, bytes] = {}
+        self._audio_host = ""
+        self._audio_port = 0
+        # Hardware-lab demo hook: speak right after a slouch round arrives,
+        # without waiting for the backend timer-based reminder.
+        self.slouch_remind = bool(getattr(args, "slouch_remind", False))
+        self.slouch_cooldown = float(getattr(args, "slouch_cooldown", 15.0))
+        self._last_slouch_audio_at = float("-inf")
         if not args.dry_run and not self.password:
             raise SystemExit(
                 f"缺少 MQTT 密码：请设置环境变量 {args.mqtt_password_env}"
@@ -214,7 +255,10 @@ class Bridge:
                 self.settings.update(settings)
             print(f"[bridge] settings updated: {self.settings}", flush=True)
         elif topic == self.topic("reminder/command"):
-            self._handle_reminder_command(data)
+            # Playback can take ~1 s; keep the paho network loop responsive.
+            threading.Thread(
+                target=self._handle_reminder_command, args=(data,), daemon=True
+            ).start()
 
     def _handle_device_command(self, command: dict) -> None:
         request_id = str(command.get("request_id") or "")
@@ -269,11 +313,173 @@ class Bridge:
             },
         )
 
+    def _synthesize_tts(self, scene: str) -> bytes:
+        text = self.tts_texts.get(scene, self.tts_texts["drink"])
+        with tempfile.TemporaryDirectory(prefix="sb-tts-") as tmp:
+            aiff = Path(tmp) / "clip.aiff"
+            wav = Path(tmp) / "clip.wav"
+            subprocess.run(
+                ["say", "-v", self.tts_voice, "-o", str(aiff), text],
+                check=True,
+                capture_output=True,
+                timeout=20,
+            )
+            subprocess.run(
+                [
+                    "afconvert",
+                    "-f",
+                    "WAVE",
+                    "-d",
+                    "LEI16@16000",
+                    "-c",
+                    "1",
+                    str(aiff),
+                    str(wav),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=20,
+            )
+            data = wav.read_bytes()
+        if len(data) <= 44:
+            raise RuntimeError(f"empty tts output for {scene}")
+        print(
+            f"[bridge] tts {scene} voice={self.tts_voice} bytes={len(data)}",
+            flush=True,
+        )
+        return data
+
+    def _resolve_audio(self, scene: str) -> bytes:
+        if self.audio_clip_dir is not None:
+            path = self.audio_clip_dir / f"{scene}.wav"
+            if path.is_file():
+                return path.read_bytes()
+            print(f"[bridge] audio clip missing: {path}", flush=True)
+        if self.tts:
+            if scene not in self._tts_cache:
+                try:
+                    self._tts_cache[scene] = self._synthesize_tts(scene)
+                except Exception as exc:  # noqa: BLE001 - fall back to tones
+                    print(f"[bridge] tts failed: {exc}; using tones", flush=True)
+                    return b""
+            return self._tts_cache[scene]
+        return b""
+
+    def _ensure_audio_server(self) -> None:
+        if self._audio_server is not None:
+            return
+        if not self._audio_host:
+            board_host = urllib.parse.urlparse(self.audio_url).hostname or ""
+            self._audio_host = self.audio_serve_host or _local_ip_towards(board_host)
+            if not self._audio_host:
+                raise RuntimeError(
+                    "cannot determine local IP for audio; pass --audio-serve-host"
+                )
+        bridge = self
+
+        class ClipHandler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                token = ""
+                if self.path.startswith("/c/"):
+                    token = self.path[len("/c/") :].split(".wav", 1)[0]
+                data = bridge._audio_clips.get(token)
+                if data is None:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/wav")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *args) -> None:
+                pass
+
+        server = ThreadingHTTPServer(("0.0.0.0", 0), ClipHandler)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self._audio_server = server
+        self._audio_port = int(server.server_address[1])
+        print(
+            f"[bridge] audio server http://{self._audio_host}:{self._audio_port}/",
+            flush=True,
+        )
+
+    def _serve_audio(self, data: bytes) -> str:
+        self._ensure_audio_server()
+        token = uuid.uuid4().hex
+        self._audio_clips[token] = data
+        if len(self._audio_clips) > 8:
+            for old in list(self._audio_clips)[:-8]:
+                self._audio_clips.pop(old, None)
+        return f"http://{self._audio_host}:{self._audio_port}/c/{token}.wav"
+
+    def _play_reminder_audio(self, scene: str) -> None:
+        volume = int(self.settings.get("volume", 60) or 60)
+        volume = max(0, min(100, volume))
+        audio = self._resolve_audio(scene)
+        if audio:
+            clip_url = self._serve_audio(audio)
+            url = f"{self.audio_url}/playurl?url={clip_url}&volume={volume}"
+            kind = "wav"
+        else:
+            query = urllib.parse.urlencode({"scene": scene, "volume": volume})
+            url = f"{self.audio_url}/play?{query}"
+            kind = "tones"
+        with urllib.request.urlopen(url, timeout=self.audio_timeout) as response:
+            body = response.read(256).decode("utf-8", "replace")
+            if response.status != 200:
+                raise RuntimeError(f"HTTP {response.status}: {body}")
+        print(f"[bridge] audio {scene} {kind} volume={volume} -> {body}", flush=True)
+
+    def _slouch_due(self, payload: dict) -> bool:
+        if not self.slouch_remind or not self.audio_url:
+            return False
+        if payload.get("kind") != "slouch":
+            return False
+        now = time.monotonic()
+        if now - self._last_slouch_audio_at < self.slouch_cooldown:
+            return False
+        self._last_slouch_audio_at = now
+        return True
+
+    def _maybe_remind_slouch(self, payload: dict) -> None:
+        if not self._slouch_due(payload):
+            return
+
+        def play() -> None:
+            try:
+                self._play_reminder_audio("posture")
+                print(
+                    f"[bridge] slouch -> spoken score={payload.get('score')}",
+                    flush=True,
+                )
+            except Exception as exc:  # noqa: BLE001 - demo hook must not crash
+                print(f"[bridge] slouch audio failed: {exc}", flush=True)
+
+        threading.Thread(target=play, daemon=True).start()
+
     def _handle_reminder_command(self, command: dict) -> None:
         request_id = str(command.get("request_id") or "")
         if not request_id:
             return
+        scene = str(command.get("scene") or "drink")
         muted = bool(self.settings.get("muted"))
+        reason: str | None = None
+        if muted:
+            action = "skipped"
+            reason = "muted"
+        elif self.audio_url:
+            try:
+                self._play_reminder_audio(scene)
+                action = "spoken"
+            except Exception as exc:  # noqa: BLE001 - any I/O failure is a skip
+                print(f"[bridge] audio play failed: {exc}", flush=True)
+                action = "skipped"
+                reason = "audio_unavailable"
+        else:
+            action = "spoken"
         self.publish(
             "reminder",
             {
@@ -281,13 +487,14 @@ class Bridge:
                 "device_id": self.device_id,
                 "event_id": str(uuid.uuid4()),
                 "request_id": request_id,
-                "scene": command.get("scene") or "drink",
-                "action": "skipped" if muted else "spoken",
+                "scene": scene,
+                "action": action,
                 "voice_id": command.get("voice_id"),
-                "reason": "muted" if muted else None,
+                "reason": reason,
                 "ts": iso_now(),
             },
         )
+        print(f"[bridge] reminder {scene} -> {action}", flush=True)
 
     def _handle_ota_command(self, command: dict) -> None:
         task_id = str(command.get("task_id") or "")
@@ -381,30 +588,44 @@ class Bridge:
         elif message.suffix == "posture":
             self.last_posture = message.payload
             self.last_posture_at = time.monotonic()
+            self._maybe_remind_slouch(message.payload)
+
+    def _heartbeat_once(self) -> None:
+        if not self.presence:
+            return
+        if (
+            time.monotonic() - self.last_heartbeat_at
+            < self.args.heartbeat_interval
+        ):
+            return
+        self.publish(
+            "heartbeat",
+            build_heartbeat(
+                device_id=self.device_id,
+                profile=self.profile,
+                firmware=self.firmware,
+                telemetry=self.last_telemetry,
+                rssi_dbm=-52,
+                uptime_s=self._uptime(),
+                free_heap_bytes=142336,
+                ip="127.0.0.1",
+                ssid="lab-bridge",
+            ),
+        )
+        self.last_heartbeat_at = time.monotonic()
+
+    def _heartbeat_loop(self) -> None:
+        # Without this, `--follow` sources never reach _hold(), so no heartbeat
+        # is published at all and the backend marks the device offline after
+        # device_offline_after_seconds (90 s).
+        while not self.stop_event.is_set():
+            self._heartbeat_once()
+            self.stop_event.wait(1.0)
 
     def _hold(self) -> None:
         print("[bridge] 输入结束，--hold 保持在线（Ctrl-C 退出）", flush=True)
         while not self.stop_event.is_set():
-            if (
-                self.presence
-                and time.monotonic() - self.last_heartbeat_at
-                >= self.args.heartbeat_interval
-            ):
-                self.publish(
-                    "heartbeat",
-                    build_heartbeat(
-                        device_id=self.device_id,
-                        profile=self.profile,
-                        firmware=self.firmware,
-                        telemetry=self.last_telemetry,
-                        rssi_dbm=-52,
-                        uptime_s=self._uptime(),
-                        free_heap_bytes=142336,
-                        ip="127.0.0.1",
-                        ssid="lab-bridge",
-                    ),
-                )
-                self.last_heartbeat_at = time.monotonic()
+            self._heartbeat_once()
             self.stop_event.wait(1.0)
 
     def _posture_loop(self) -> None:
@@ -446,6 +667,16 @@ class Bridge:
                 threading.Thread(
                     target=self._posture_loop, daemon=True
                 ).start()
+
+        # `--follow` never reaches _hold(), so posture-event bridges (no
+        # firmware heartbeats on the wire) need their own heartbeat thread or
+        # the backend marks the device offline after 90 s. Serial/SBJSON
+        # sources usually carry their own heartbeat lines, so only opt in when
+        # the caller asked for it (posture-events or --hold).
+        if self.presence and (
+            self.args.format == "posture-events" or self.args.hold
+        ):
+            threading.Thread(target=self._heartbeat_loop, daemon=True).start()
 
         print(
             f"[bridge] device={self.device_id} model={self.profile.model} "

@@ -1,0 +1,758 @@
+// camera-stream-s3 — OV2640 over WiFi for Mac-side posture inference.
+//
+// The board is an ESP32-S3-N16R8-CAM (16 MB flash, 8 MB PSRAM) with the OV2640
+// FPC cable plugged in. This firmware only serves JPEG frames:
+//
+//   GET /jpg     one frame, image/jpeg
+//   GET /stream  multipart/x-mixed-replace MJPEG (what tools/posture_lab reads)
+//   GET /status  JSON with wifi/psram/frames/fps
+//
+// Posture recognition itself runs on the Mac (tools/posture_lab, MediaPipe).
+// Results go to the App through `sb-sim bridge --format posture-events`.
+//
+// WiFi credentials come from secrets.h (gitignored). Without it the firmware
+// still initialises the camera and starts HTTP, but there is no LAN address.
+
+#include <Arduino.h>
+#include <WiFi.h>
+#include <math.h>
+#include "driver/i2s_std.h"
+#include "esp_camera.h"
+#include "esp_http_client.h"
+#include "esp_http_server.h"
+#include "esp_psram.h"
+#include "esp_timer.h"
+
+#if __has_include("secrets.h")
+#include "secrets.h"
+#define HAVE_WIFI_SECRETS 1
+#else
+#define HAVE_WIFI_SECRETS 0
+#endif
+
+// CAMERA_MODEL_ESP32S3_EYE pin map — matches the SCCB scan measured over
+// MicroPython on this board (ack at 0x30 only with XCLK >= 2 MHz).
+#define PIN_XCLK 15
+#define PIN_SIOD 4
+#define PIN_SIOC 5
+#define PIN_VSYNC 6
+#define PIN_HREF 7
+#define PIN_PCLK 13
+#define PIN_D0 11
+#define PIN_D1 9
+#define PIN_D2 8
+#define PIN_D3 10
+#define PIN_D4 12
+#define PIN_D5 18
+#define PIN_D6 17
+#define PIN_D7 16
+// PWDN / RESET are not wired on the FPC breakout.
+#define PIN_PWDN -1
+#define PIN_RESET -1
+
+// MAX98357A test tone (I2S TX). The camera owns GPIO4-18, so use free header
+// pins. Wiring: BCLK->GPIO40, LRC->GPIO41, DIN->GPIO42, SD->3V3, Vin->5V,
+// GND->GND; speaker goes to the module's screw terminal (BTL, not GND).
+#define PIN_I2S_BCLK 40
+#define PIN_I2S_LRC 41
+#define PIN_I2S_DIN 42
+
+#define PART_BOUNDARY "123456789000000000000987654321"
+
+// SoftAP fallback: fixed, printed in the serial log, no secrets needed.
+#ifndef AP_SSID
+#define AP_SSID "s3cam-posture"
+#endif
+#ifndef AP_PASSWORD
+#define AP_PASSWORD "posture1234"
+#endif
+static const char *STREAM_CONTENT_TYPE = "multipart/x-mixed-replace;boundary=" PART_BOUNDARY;
+static const char *STREAM_BOUNDARY = "\r\n--" PART_BOUNDARY "\r\n";
+static const char *STREAM_PART = "Content-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n";
+
+static httpd_handle_t server = NULL;
+static httpd_handle_t audioServer = NULL;
+static size_t psramSize = 0;
+static uint16_t frameWidth = 0;
+static uint16_t frameHeight = 0;
+static uint32_t framesServed = 0;
+static volatile bool streamActive = false;
+static float streamFps = 0.0f;
+static i2s_chan_handle_t txChan = NULL;
+static uint32_t i2sRate = 16000;
+
+static void logLine(const char *fmt, ...) {
+  char buf[192];
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(buf, sizeof(buf), fmt, args);
+  va_end(args);
+  Serial.println(buf);
+}
+
+static bool initCamera() {
+  camera_config_t config = {};
+  config.ledc_channel = LEDC_CHANNEL_0;
+  config.ledc_timer = LEDC_TIMER_0;
+  config.pin_d0 = PIN_D0;
+  config.pin_d1 = PIN_D1;
+  config.pin_d2 = PIN_D2;
+  config.pin_d3 = PIN_D3;
+  config.pin_d4 = PIN_D4;
+  config.pin_d5 = PIN_D5;
+  config.pin_d6 = PIN_D6;
+  config.pin_d7 = PIN_D7;
+  config.pin_xclk = PIN_XCLK;
+  config.pin_pclk = PIN_PCLK;
+  config.pin_vsync = PIN_VSYNC;
+  config.pin_href = PIN_HREF;
+  config.pin_sccb_sda = PIN_SIOD;
+  config.pin_sccb_scl = PIN_SIOC;
+  config.pin_pwdn = PIN_PWDN;
+  config.pin_reset = PIN_RESET;
+  config.xclk_freq_hz = 20000000;
+  config.pixel_format = PIXFORMAT_JPEG;
+  config.frame_size = psramSize ? FRAMESIZE_VGA : FRAMESIZE_QVGA;
+  config.jpeg_quality = 12;
+  config.fb_location = psramSize ? CAMERA_FB_IN_PSRAM : CAMERA_FB_IN_DRAM;
+  config.fb_count = psramSize ? 2 : 1;
+  config.grab_mode = psramSize ? CAMERA_GRAB_LATEST : CAMERA_GRAB_WHEN_EMPTY;
+  // pin_sccb_sda is set, so this field is ignored; -1 keeps it off Wire.
+  config.sccb_i2c_port = -1;
+  config.jpeg_buffer_size = 0;
+
+  esp_err_t rc = esp_camera_init(&config);
+  if (rc != ESP_OK) {
+    logLine("# cam init rc=0x%x (%s)", rc, esp_err_to_name(rc));
+    return false;
+  }
+  sensor_t *sensor = esp_camera_sensor_get();
+  sensor->set_vflip(sensor, 1);  // EYE module mounts the sensor upside down
+  frameWidth = sensor->status.framesize == FRAMESIZE_VGA ? 640 : 320;
+  frameHeight = sensor->status.framesize == FRAMESIZE_VGA ? 480 : 240;
+  logLine("# cam init rc=0 (ESP_OK) size=%ux%u", frameWidth, frameHeight);
+  logLine(
+      "sensor: pid=0x%02x ver=0x%02x midh=0x%02x midl=0x%02x addr=0x30",
+      sensor->id.PID, sensor->id.VER, sensor->id.MIDH, sensor->id.MIDL);
+  return true;
+}
+
+static void connectWifi() {
+  // Bring up netif/lwIP even without credentials: httpd_start() calls socket(),
+  // which asserts inside lwIP if esp_netif was never initialised (measured:
+  // "assert failed: xQueueSemaphoreTake queue.c:1709 (( pxQueue ))" from
+  // httpd_server_init). WiFi.mode() runs wifiLowLevelInit() -> Network.begin().
+#if HAVE_WIFI_SECRETS
+  WiFi.mode(WIFI_STA);
+#ifdef WIFI_CHANNEL
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD, WIFI_CHANNEL);
+#else
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+#endif
+  WiFi.setSleep(false);
+  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) {
+    delay(250);
+  }
+  if (WiFi.status() == WL_CONNECTED) {
+    logLine("# wifi sta ip=%s rssi=%d", WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    return;
+  }
+  logLine("# wifi connect timeout, falling back to softAP");
+#else
+  logLine("# wifi skipped (no secrets.h), using softAP");
+#endif
+
+  // Show what the board can actually see on 2.4 GHz; the Mac can only list
+  // 2.4 GHz APs when it is idle on the 5 GHz side, and macOS redacts SSIDs.
+  int n = WiFi.scanNetworks(false, true);
+  logLine("# wifi scan: %d networks", n);
+  for (int i = 0; i < n && i < 24; i++) {
+    logLine(
+        "#   %-20s ch=%2d rssi=%3d %s", WiFi.SSID(i).c_str(), (int)WiFi.channel(i), (int)WiFi.RSSI(i),
+        WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "open" : "secured");
+  }
+  WiFi.scanDelete();
+
+  // No credentials (or they failed): host our own 2.4 GHz AP so the Mac can
+  // reach the HTTP endpoints without knowing the household SSID. The board
+  // never needs internet for this chain — posture_lab and the MQTT bridge both
+  // run on the Mac.
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(AP_SSID, AP_PASSWORD);
+  logLine("# wifi ap ssid=%s ip=%s", AP_SSID, WiFi.softAPIP().toString().c_str());
+}
+
+static esp_err_t jpgHandler(httpd_req_t *req) {
+  camera_fb_t *fb = esp_camera_fb_get();
+  if (!fb) {
+    logLine("JPEG: empty");
+    httpd_resp_send_500(req);
+    return ESP_FAIL;
+  }
+  httpd_resp_set_type(req, "image/jpeg");
+  httpd_resp_set_hdr(req, "Content-Disposition", "inline; filename=capture.jpg");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  esp_err_t res = httpd_resp_send(req, (const char *)fb->buf, fb->len);
+  esp_camera_fb_return(fb);
+  if (res == ESP_OK) {
+    framesServed++;
+  }
+  return res;
+}
+
+static esp_err_t streamHandler(httpd_req_t *req) {
+  esp_err_t res = httpd_resp_set_type(req, STREAM_CONTENT_TYPE);
+  if (res != ESP_OK) {
+    return res;
+  }
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+
+  streamActive = true;
+  int64_t lastFrameUs = 0;
+  char partBuf[96];
+
+  while (true) {
+    camera_fb_t *fb = esp_camera_fb_get();
+    if (!fb) {
+      logLine("JPEG: empty");
+      res = ESP_FAIL;
+      break;
+    }
+    if (res == ESP_OK) {
+      res = httpd_resp_send_chunk(req, STREAM_BOUNDARY, strlen(STREAM_BOUNDARY));
+    }
+    if (res == ESP_OK) {
+      size_t hlen = snprintf(partBuf, sizeof(partBuf), STREAM_PART, (unsigned)fb->len);
+      res = httpd_resp_send_chunk(req, partBuf, hlen);
+    }
+    if (res == ESP_OK) {
+      res = httpd_resp_send_chunk(req, (const char *)fb->buf, fb->len);
+    }
+    esp_camera_fb_return(fb);
+
+    if (res != ESP_OK) {
+      break;  // client went away
+    }
+    framesServed++;
+
+    int64_t nowUs = esp_timer_get_time();
+    if (lastFrameUs) {
+      float ms = (nowUs - lastFrameUs) / 1000.0f;
+      if (ms > 0) {
+        streamFps = 1000.0f / ms;
+      }
+    }
+    lastFrameUs = nowUs;
+  }
+
+  streamActive = false;
+  return res;
+}
+
+static esp_err_t statusHandler(httpd_req_t *req) {
+  char buf[192];
+  // Keep the String alive for the snprintf: toString().c_str() on a temporary
+  // would dangle.
+  String ip = "";
+  int rssi = 0;
+  if (WiFi.getMode() & WIFI_MODE_AP) {
+    ip = WiFi.softAPIP().toString();
+  } else if (WiFi.status() == WL_CONNECTED) {
+    ip = WiFi.localIP().toString();
+    rssi = WiFi.RSSI();
+  }
+  snprintf(
+      buf, sizeof(buf),
+      "{\"wifi\":\"%s\",\"rssi\":%d,\"psram\":%u,\"frames\":%u,\"fps\":%.1f}",
+      ip.c_str(), rssi, (unsigned)psramSize, (unsigned)framesServed, streamFps);
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_send(req, buf, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t indexHandler(httpd_req_t *req) {
+  httpd_resp_set_type(req, "text/plain");
+  return httpd_resp_send(
+      req,
+      "camera-stream-s3\n/jpg  one frame\n/stream  MJPEG\n/status  JSON\n"
+      "/tone  I2S test tone\n/play?scene=drink|posture&volume=0-100  reminder prompt\n"
+      "/playurl?url=http://host/clip.wav&volume=0-100  stream WAV\n"
+      "audio endpoints also on port 81 (independent server, usable while /stream is open)\n",
+      HTTPD_RESP_USE_STRLEN);
+}
+
+static bool initI2s() {
+  i2s_chan_config_t chanCfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
+  chanCfg.auto_clear = true;  // output silence between writes instead of the last sample
+  esp_err_t rc = i2s_new_channel(&chanCfg, &txChan, NULL);
+  if (rc != ESP_OK) {
+    logLine("# i2s new_channel rc=0x%x (%s)", rc, esp_err_to_name(rc));
+    txChan = NULL;
+    return false;
+  }
+
+  i2s_std_config_t cfg = {};
+  cfg.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(16000);
+  cfg.slot_cfg =
+      I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
+  cfg.gpio_cfg.mclk = I2S_GPIO_UNUSED;
+  cfg.gpio_cfg.bclk = (gpio_num_t)PIN_I2S_BCLK;
+  cfg.gpio_cfg.ws = (gpio_num_t)PIN_I2S_LRC;
+  cfg.gpio_cfg.dout = (gpio_num_t)PIN_I2S_DIN;
+  cfg.gpio_cfg.din = I2S_GPIO_UNUSED;
+
+  rc = i2s_channel_init_std_mode(txChan, &cfg);
+  if (rc == ESP_OK) {
+    rc = i2s_channel_enable(txChan);
+  }
+  if (rc != ESP_OK) {
+    logLine("# i2s init rc=0x%x (%s)", rc, esp_err_to_name(rc));
+    i2s_del_channel(txChan);
+    txChan = NULL;
+    return false;
+  }
+  i2sRate = 16000;
+  logLine("# i2s ready bclk=%d lrc=%d din=%d", PIN_I2S_BCLK, PIN_I2S_LRC, PIN_I2S_DIN);
+  return true;
+}
+
+// 1 kHz sine, 16 kHz stereo 16-bit. Keeps phase across buffers so chunk and
+// segment boundaries do not click.
+static bool playSegment(uint32_t freqHz, uint32_t ms, uint32_t volumePct, float *phase) {
+  if (!txChan) {
+    return false;
+  }
+  static int16_t buf[256 * 2];
+  const float amp = 9000.0f * (float)volumePct / 100.0f;
+  const float step = 2.0f * (float)M_PI * (float)freqHz / 16000.0f;
+  size_t target = (size_t)(16000ULL * ms / 1000ULL);
+  size_t played = 0;
+  while (played < target) {
+    size_t frames = target - played < 256 ? target - played : 256;
+    for (size_t i = 0; i < frames; i++) {
+      int16_t s = 0;
+      if (freqHz > 0) {
+        s = (int16_t)(sinf(*phase) * amp);
+        *phase += step;
+        if (*phase >= 2.0f * (float)M_PI) {
+          *phase -= 2.0f * (float)M_PI;
+        }
+      }
+      buf[2 * i] = s;
+      buf[2 * i + 1] = s;
+    }
+    size_t written = 0;
+    esp_err_t rc =
+        i2s_channel_write(txChan, buf, frames * 4, &written, pdMS_TO_TICKS(1000));
+    if (rc != ESP_OK || written == 0) {
+      logLine("# i2s write rc=0x%x (%s)", rc, esp_err_to_name(rc));
+      return false;
+    }
+    played += written / 4;  // 2 ch * 16 bit
+  }
+  return true;
+}
+
+static bool playTone(uint32_t freqHz, uint32_t ms, uint32_t volumePct) {
+  float phase = 0.0f;
+  return playSegment(freqHz, ms, volumePct, &phase);
+}
+
+// Scene prompts used by reminder/command. Distinct patterns so the two
+// reminder types are recognisable without any TTS/audio download.
+struct ToneStep {
+  uint16_t freq_hz;
+  uint16_t ms;
+};
+static const ToneStep DRINK_PROMPT[] = {
+    {880, 160}, {0, 60}, {1175, 220}, {0, 80}, {1568, 320}};
+static const ToneStep POSTURE_PROMPT[] = {
+    {988, 140}, {0, 70}, {988, 140}, {0, 70}, {784, 280}};
+
+static bool playSequence(const ToneStep *steps, size_t count, uint32_t volumePct) {
+  float phase = 0.0f;
+  for (size_t i = 0; i < count; i++) {
+    if (!playSegment(steps[i].freq_hz, steps[i].ms, volumePct, &phase)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static esp_err_t toneHandler(httpd_req_t *req) {
+  bool ok = playTone(1000, 1000, 100);
+  char buf[64];
+  int n = snprintf(buf, sizeof(buf), "{\"tone\":1000,\"ms\":1000,\"ok\":%s}", ok ? "true" : "false");
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_send(req, buf, n);
+}
+
+static esp_err_t playHandler(httpd_req_t *req) {
+  char query[128] = "";
+  char scene[16] = "drink";
+  char volumeBuf[8] = "60";
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+    httpd_query_key_value(query, "scene", scene, sizeof(scene));
+    httpd_query_key_value(query, "volume", volumeBuf, sizeof(volumeBuf));
+  }
+  long volume = atol(volumeBuf);
+  if (volume < 0) {
+    volume = 0;
+  }
+  if (volume > 100) {
+    volume = 100;
+  }
+
+  bool ok = false;
+  if (strcmp(scene, "drink") == 0) {
+    ok = playSequence(DRINK_PROMPT, sizeof(DRINK_PROMPT) / sizeof(DRINK_PROMPT[0]), volume);
+  } else if (strcmp(scene, "posture") == 0) {
+    ok = playSequence(
+        POSTURE_PROMPT, sizeof(POSTURE_PROMPT) / sizeof(POSTURE_PROMPT[0]), volume);
+  } else {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "scene must be drink|posture");
+    return ESP_FAIL;
+  }
+
+  char buf[96];
+  int n = snprintf(
+      buf, sizeof(buf), "{\"scene\":\"%s\",\"volume\":%ld,\"ok\":%s}", scene, volume,
+      ok ? "true" : "false");
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_send(req, buf, n);
+}
+
+// ---- /playurl: stream 16-bit PCM WAV from an HTTP URL into I2S ----
+// Used by the lab bridge for TTS / pre-recorded voice clips. The device never
+// stores audio; it downloads and plays in chunks.
+
+static bool httpReadExact(esp_http_client_handle_t client, uint8_t *buf, size_t len) {
+  size_t got = 0;
+  while (got < len) {
+    int n = esp_http_client_read(client, (char *)buf + got, (int)(len - got));
+    if (n <= 0) {
+      return false;
+    }
+    got += (size_t)n;
+  }
+  return true;
+}
+
+static bool httpSkipBytes(esp_http_client_handle_t client, uint32_t bytes) {
+  uint8_t tmp[256];
+  while (bytes > 0) {
+    size_t n = bytes < sizeof(tmp) ? bytes : sizeof(tmp);
+    if (!httpReadExact(client, tmp, n)) {
+      return false;
+    }
+    bytes -= (uint32_t)n;
+  }
+  return true;
+}
+
+static uint16_t readU16(const uint8_t *p) {
+  return (uint16_t)(p[0] | (p[1] << 8));
+}
+
+static uint32_t readU32(const uint8_t *p) {
+  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+         ((uint32_t)p[3] << 24);
+}
+
+static bool ensureI2sRate(uint32_t rateHz) {
+  if (!txChan) {
+    return false;
+  }
+  if (rateHz == i2sRate) {
+    return true;
+  }
+  esp_err_t rc = i2s_channel_disable(txChan);
+  if (rc == ESP_OK) {
+    i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(rateHz);
+    rc = i2s_channel_reconfig_std_clock(txChan, &clk);
+  }
+  if (rc == ESP_OK) {
+    rc = i2s_channel_enable(txChan);
+  }
+  if (rc == ESP_OK) {
+    i2sRate = rateHz;
+    return true;
+  }
+  // Try to leave the channel usable at the previous rate.
+  logLine("# i2s reconfig %u rc=0x%x (%s)", (unsigned)rateHz, rc, esp_err_to_name(rc));
+  i2s_std_clk_config_t oldClk = I2S_STD_CLK_DEFAULT_CONFIG(i2sRate);
+  i2s_channel_reconfig_std_clock(txChan, &oldClk);
+  i2s_channel_enable(txChan);
+  return false;
+}
+
+static bool streamWavData(
+    esp_http_client_handle_t client, uint32_t dataBytes, uint16_t channels,
+    uint32_t volumePct) {
+  static uint8_t raw[2048];
+  static int16_t outBuf[2048];  // 1024 frames stereo, worst case
+  uint32_t remaining = dataBytes;
+  while (remaining > 0) {
+    size_t n = remaining < sizeof(raw) ? remaining : sizeof(raw);
+    if (!httpReadExact(client, raw, n)) {
+      return false;
+    }
+    remaining -= (uint32_t)n;
+
+    size_t frames;
+    if (channels == 1) {
+      frames = n / 2;
+      for (size_t i = 0; i < frames; i++) {
+        int32_t s = (int32_t)(int16_t)readU16(&raw[2 * i]) * (int32_t)volumePct / 100;
+        outBuf[2 * i] = (int16_t)s;
+        outBuf[2 * i + 1] = (int16_t)s;
+      }
+    } else {
+      frames = n / 4;
+      for (size_t i = 0; i < frames * 2; i++) {
+        int32_t s = (int32_t)(int16_t)readU16(&raw[2 * i]) * (int32_t)volumePct / 100;
+        outBuf[i] = (int16_t)s;
+      }
+    }
+    if (frames == 0) {
+      continue;
+    }
+    size_t written = 0;
+    esp_err_t rc = i2s_channel_write(
+        txChan, outBuf, frames * 4, &written, pdMS_TO_TICKS(1000));
+    if (rc != ESP_OK || written == 0) {
+      logLine("# playurl i2s rc=0x%x (%s)", rc, esp_err_to_name(rc));
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool playWavUrl(const char *url, uint32_t volumePct) {
+  esp_http_client_config_t cfg = {};
+  cfg.url = url;
+  cfg.timeout_ms = 10000;
+  cfg.buffer_size = 2048;
+  esp_http_client_handle_t client = esp_http_client_init(&cfg);
+  if (!client) {
+    logLine("# playurl client init failed");
+    return false;
+  }
+
+  bool ok = false;
+  do {
+    esp_err_t err = esp_http_client_open(client, 0);
+    if (err != ESP_OK) {
+      logLine("# playurl open rc=0x%x (%s)", err, esp_err_to_name(err));
+      break;
+    }
+    esp_http_client_fetch_headers(client);
+    int status = esp_http_client_get_status_code(client);
+    if (status != 200) {
+      logLine("# playurl http %d", status);
+      break;
+    }
+
+    uint8_t hdr[12];
+    if (!httpReadExact(client, hdr, sizeof(hdr)) || memcmp(hdr, "RIFF", 4) != 0 ||
+        memcmp(hdr + 8, "WAVE", 4) != 0) {
+      logLine("# playurl not a RIFF/WAVE body");
+      break;
+    }
+
+    uint16_t format = 0;
+    uint16_t channels = 0;
+    uint16_t bits = 0;
+    uint32_t rate = 0;
+    uint32_t dataBytes = 0;
+    bool haveFmt = false;
+    bool haveData = false;
+
+    while (true) {
+      uint8_t chunk[8];
+      if (!httpReadExact(client, chunk, sizeof(chunk))) {
+        logLine("# playurl chunk eof");
+        break;
+      }
+      uint32_t size = readU32(chunk + 4);
+      uint32_t pad = size & 1;
+      if (memcmp(chunk, "fmt ", 4) == 0) {
+        if (size < 16) {
+          break;
+        }
+        uint8_t fmt[16];
+        if (!httpReadExact(client, fmt, sizeof(fmt))) {
+          break;
+        }
+        format = readU16(fmt);
+        channels = readU16(fmt + 2);
+        rate = readU32(fmt + 4);
+        bits = readU16(fmt + 14);
+        if (!httpSkipBytes(client, size - 16 + pad)) {
+          break;
+        }
+        haveFmt = true;
+        logLine(
+            "# playurl wav fmt=%u ch=%u rate=%u bits=%u", format, channels,
+            (unsigned)rate, bits);
+      } else if (memcmp(chunk, "data", 4) == 0) {
+        dataBytes = size;
+        haveData = true;
+        break;
+      } else if (!httpSkipBytes(client, size + pad)) {
+        break;
+      }
+    }
+
+    if (!haveFmt || !haveData || format != 1 || bits != 16 || channels < 1 ||
+        channels > 2 || rate == 0) {
+      logLine(
+          "# playurl unsupported wav fmt=%u ch=%u bits=%u", format, channels, bits);
+      break;
+    }
+    if (!ensureI2sRate(rate)) {
+      break;
+    }
+    if (!streamWavData(client, dataBytes, channels, volumePct)) {
+      break;
+    }
+    ok = true;
+  } while (false);
+
+  esp_http_client_close(client);
+  esp_http_client_cleanup(client);
+  return ok;
+}
+
+static esp_err_t playUrlHandler(httpd_req_t *req) {
+  char query[256] = "";
+  char url[192] = "";
+  char volumeBuf[8] = "60";
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+      httpd_query_key_value(query, "url", url, sizeof(url)) != ESP_OK) {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "url required");
+    return ESP_FAIL;
+  }
+  httpd_query_key_value(query, "volume", volumeBuf, sizeof(volumeBuf));
+  long volume = atol(volumeBuf);
+  if (volume < 0) {
+    volume = 0;
+  }
+  if (volume > 100) {
+    volume = 100;
+  }
+  if (strncmp(url, "http://", 7) != 0) {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "only http:// urls");
+    return ESP_FAIL;
+  }
+
+  bool ok = playWavUrl(url, (uint32_t)volume);
+  if (!ok) {
+    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "play failed");
+    return ESP_FAIL;
+  }
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_send(req, "{\"ok\":true}", HTTPD_RESP_USE_STRLEN);
+}
+
+static void startServer() {
+  httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+  config.server_port = 80;
+  config.max_uri_handlers = 8;
+  // MJPEG keeps one socket busy for a long time; the default 5 s send timeout
+  // would drop the stream between frames.
+  config.send_wait_timeout = 10;
+
+  httpd_uri_t indexUri = {.uri = "/", .method = HTTP_GET, .handler = indexHandler, .user_ctx = NULL};
+  httpd_uri_t jpgUri = {.uri = "/jpg", .method = HTTP_GET, .handler = jpgHandler, .user_ctx = NULL};
+  httpd_uri_t streamUri = {.uri = "/stream", .method = HTTP_GET, .handler = streamHandler, .user_ctx = NULL};
+  httpd_uri_t statusUri = {.uri = "/status", .method = HTTP_GET, .handler = statusHandler, .user_ctx = NULL};
+  httpd_uri_t toneUri = {.uri = "/tone", .method = HTTP_GET, .handler = toneHandler, .user_ctx = NULL};
+  httpd_uri_t playUri = {.uri = "/play", .method = HTTP_GET, .handler = playHandler, .user_ctx = NULL};
+  httpd_uri_t playUrlUri = {.uri = "/playurl", .method = HTTP_GET, .handler = playUrlHandler, .user_ctx = NULL};
+
+  esp_err_t rc = httpd_start(&server, &config);
+  if (rc != ESP_OK) {
+    logLine("# http start rc=0x%x", rc);
+    return;
+  }
+  httpd_register_uri_handler(server, &indexUri);
+  httpd_register_uri_handler(server, &jpgUri);
+  httpd_register_uri_handler(server, &streamUri);
+  httpd_register_uri_handler(server, &statusUri);
+  httpd_register_uri_handler(server, &toneUri);
+  httpd_register_uri_handler(server, &playUri);
+  httpd_register_uri_handler(server, &playUrlUri);
+
+  // Second HTTP server only for audio: /stream holds the main server's single
+  // client slot while posture_lab is reading, so /playurl on port 80 would
+  // queue behind it. Port 81 has its own task/sockets and stays responsive.
+  httpd_config_t audioConfig = HTTPD_DEFAULT_CONFIG();
+  audioConfig.server_port = 81;
+  audioConfig.ctrl_port = config.ctrl_port + 1;
+  audioConfig.max_uri_handlers = 4;
+  audioConfig.send_wait_timeout = 10;
+  if (httpd_start(&audioServer, &audioConfig) == ESP_OK) {
+    httpd_register_uri_handler(audioServer, &toneUri);
+    httpd_register_uri_handler(audioServer, &playUri);
+    httpd_register_uri_handler(audioServer, &playUrlUri);
+    logLine("# audio http ready :81");
+  } else {
+    logLine("# audio http start failed");
+  }
+
+  if (WiFi.getMode() & WIFI_MODE_AP) {
+    logLine("# http ready http://%s/", WiFi.softAPIP().toString().c_str());
+  } else if (WiFi.status() == WL_CONNECTED) {
+    logLine("# http ready http://%s/", WiFi.localIP().toString().c_str());
+  } else {
+    logLine("# http ready (no ip)");
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(300);
+  logLine("# cam boot");
+
+  // psramFound() is always true under CONFIG_SPIRAM_BOOT_INIT (the qio_opi
+  // sdkconfig sets it), so ask the IDF driver for the real size instead.
+  psramSize = esp_psram_get_size();
+  logLine("psram: found=%d size=%u", psramSize ? 1 : 0, (unsigned)psramSize);
+
+  if (!initCamera()) {
+    return;  // no camera, no point in serving an empty stream
+  }
+
+  initI2s();  // optional: only needed for the /tone speaker test
+  connectWifi();
+  startServer();
+}
+
+void loop() {
+  static uint32_t seq = 0;
+  static int64_t nextLogUs = 0;
+
+  if (streamActive) {
+    // The stream handler owns the camera while a client is attached.
+    delay(200);
+    return;
+  }
+  int64_t nowUs = esp_timer_get_time();
+  if (nowUs < nextLogUs) {
+    delay(50);
+    return;
+  }
+  nextLogUs = nowUs + 3000000;
+
+  camera_fb_t *fb = esp_camera_fb_get();
+  if (!fb) {
+    logLine("JPEG: empty");
+    return;
+  }
+  logLine("JPEG: %ux%u len=%u seq=%u", (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->len, (unsigned)++seq);
+  esp_camera_fb_return(fb);
+}

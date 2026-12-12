@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智能水杯 · Wokwi 接线安装指南（单板验证版）</title>
+<style>
+  :root { --bg:#f6f8fb; --panel:#fff; --ink:#111827; --muted:#4b5563; --line:#cbd5e1;
+    --accent:#1d4ed8; --ok:#15803d; --warn:#b45309; --red:#dc2626; --purple:#7c3aed; --teal:#0f766e; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+  .wrap { max-width:1280px; margin:0 auto; padding:28px 24px 56px; }
+  h1 { font-size:24px; margin:0 0 6px; }
+  .meta { color:var(--muted); font-size:12px; }
+  .summary { margin:18px 0 26px; padding:12px 16px; background:#eef2ff; border-left:4px solid var(--accent);
+    border-radius:4px; font-weight:600; }
+  .caution { margin:14px 0 24px; padding:10px 14px; background:#fff7ed; border-left:4px solid var(--warn); border-radius:4px; }
+  h2 { font-size:18px; margin:34px 0 12px; padding-bottom:6px; border-bottom:2px solid var(--line); }
+  h3 { font-size:14px; margin:20px 0 8px; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; background:var(--panel); margin-bottom:14px;
+    border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  th,td { padding:7px 10px; text-align:left; border-bottom:1px solid #e5e7eb; vertical-align:top; }
+  th { background:#f1f5f9; font-size:12px; color:var(--muted); white-space:nowrap; }
+  tr:last-child td { border-bottom:0; }
+  td:first-child { font-weight:600; white-space:nowrap; }
+  code { background:#f1f5f9; padding:1px 5px; border-radius:3px; font-size:12px; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:11px; font-weight:700; white-space:nowrap; }
+  .yes { background:#dcfce7; color:var(--ok); }
+  .half { background:#fef3c7; color:var(--warn); }
+  .no { background:#fee2e2; color:var(--red); }
+  .hold { background:#f1f5f9; color:#64748b; }
+  .svgbox { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px; margin-bottom:10px; }
+  svg { width:100%; height:auto; display:block; }
+  pre { background:#0f172a; color:#e2e8f0; padding:14px; border-radius:6px; overflow:auto; font-size:12px; line-height:1.45; }
+  details { margin:12px 0 20px; }
+  summary { cursor:pointer; color:var(--accent); font-weight:600; }
+  ol,ul { padding-left:22px; }
+  li { margin-bottom:6px; }
+  footer { margin-top:34px; padding-top:12px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
+  @media print { body{background:#fff;} .wrap{max-width:none;padding:0;} h2{break-after:avoid;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Wokwi 接线安装指南 · 单板验证版</h1>
+<div class="meta">2026-12-09 · 当前阶段（无 OLED）对应 <code>tools/hardware_lab/firmware/desk-dock-s3/diagram-stage1-no-oled.json</code> + <code>sketch.ino</code> · 目标是先在 Wokwi 把固件/引脚/MQTT 链路跑通，再上真实板</div>
+
+<div class="summary">Wokwi 里用 <b>ESP32-S3 DevKitC-1</b> 代替买到的 S3-CAM；<b>ADS1115、TDS 模块、OV2640 摄像头、MAX98357A 音频在 Wokwi 里都没有</b>，水质用两个电位器接 GPIO1/2 模拟，摄像头用 posture_lab 替代，音频跳过。<b>OLED 当前阶段不接</b>。HX711 / DS18B20 / HC-SR04 / 按键 / 蜂鸣器 / LED 都可以直接仿真。</div>
+
+<div class="caution"><b>别把两套接线搞混：</b>下面是 Wokwi 的接法（GPIO1/2 是板载 ADC）。真实板是 TDS 模块 AO 直连 ADS1115 AIN1，走 I2C GPIO4/5；两者固件开关不同——Wokwi 保持 <code>USE_ADS1115=0</code>（默认），真实板才改 1。<br><b>OLED 不接不会卡住固件</b>：<code>sketch.ino</code> 的 <code>setupDisplay()</code> 检测不到 0x3C 时会打印 <code># SSD1306 not found, continuing without display</code> 然后继续跑，串口/MQTT 照常。</div>
+
+<h2>1 · 先选一条路</h2>
+<h3>路线 A：导入现成工程（最快）</h3>
+<ol>
+  <li>打开已有 S3 项目：<code>https://wokwi.com/projects/482635302091211777</code>；或新建空白 <b>ESP32-S3 DevKitC-1</b> 项目。</li>
+  <li>在左侧文件区用 <code>tools/hardware_lab/firmware/desk-dock-s3/diagram-stage1-no-oled.json</code> 覆盖默认 diagram.json，把 <code>sketch.ino</code> 内容粘进 sketch.ino。完整版 <code>diagram.json</code> 保留了 OLED 和 4 根显示线，后续要做本地显示时再切换。</li>
+  <li>点 Library Manager，安装 <code>libraries.txt</code> 里的 6 个库：Adafruit GFX Library、Adafruit SSD1306、Adafruit BusIO、HX711、OneWire、DallasTemperature。<b>即使本期不接 OLED 也要装</b>——固件头文件无条件 include SSD1306。</li>
+  <li>点 Run，串口设 115200，应看到 <code>SBJSON:{"type":"hello"...}</code>、telemetry、heartbeat。</li>
+</ol>
+
+<h3>路线 B：手动加零件接线（按下面第 2、3 节做）</h3>
+<ol>
+  <li>新建项目时板型选 <b>ESP32-S3 DevKitC-1</b>，不要选 ESP32 DevKit v1——引脚名和编号都不一样。</li>
+  <li>点画布右上角 <b>+</b>，搜下面零件表里的名字，逐个添加并拖到画布上。</li>
+  <li>接线方法：<b>点住一个引脚，拖到另一个引脚松开</b>。线色只影响显示，随便选，逻辑只看两端引脚。</li>
+  <li>同一个 <code>GND.1 / GND.2 / GND.3 / GND.4</code> 是板上不同 GND 针脚，电气上同一个网；<code>3V3.1 / 3V3.2</code> 同理。</li>
+</ol>
+
+<h2>2 · 零件对照表</h2>
+<table>
+  <tr><th>实物（购物车）</th><th>Wokwi 里加什么</th><th>搜索名 / part type</th><th>可仿真</th><th>说明</th></tr>
+  <tr><td>ESP32-S3-N16R8-CAM</td><td>ESP32-S3 DevKitC-1</td><td><code>board-esp32-s3-devkitc-1</code></td><td><span class="pill yes">部分</span></td><td>主控可仿真；板上的 OV2640 FPC 摄像头 Wokwi 没有。</td></tr>
+  <tr><td>ADS1115 模块</td><td>不加</td><td>—</td><td><span class="pill no">不支持</span></td><td>Wokwi 无官方 ADS1115 part；用 ESP32 板载 ADC + 电位器代替。</td></tr>
+  <tr><td>TDS 模块 + 探头</td><td>Potentiometer</td><td><code>wokwi-potentiometer</code></td><td><span class="pill half">模拟</span></td><td>电位器 SIG 当 AO，接 GPIO1；拖动旋钮即改变水质读数。</td></tr>
+  <tr><td>浊度传感器</td><td>Potentiometer</td><td><code>wokwi-potentiometer</code></td><td><span class="pill half">模拟</span></td><td>SIG 接 GPIO2；同样只能验证固件链路，不验证标定。</td></tr>
+  <tr><td>5KG 秤架（含 HX711）</td><td>HX711 Load Cell</td><td><code>wokwi-hx711</code></td><td><span class="pill yes">支持</span></td><td>属性 <code>type</code> 设为 <code>5kg</code>；E+/E-/A+/A- 是不可交互的示意脚。</td></tr>
+  <tr><td>DS18B20 防水</td><td>DS18B20 + 4.7kΩ 电阻</td><td><code>wokwi-ds18b20</code> + <code>wokwi-resistor</code></td><td><span class="pill yes">支持</span></td><td>属性 <code>temperature</code> 可改温度，验证 TDS 温补。</td></tr>
+  <tr><td>JSN-SR04T 超声</td><td>HC-SR04 + 1kΩ/2kΩ</td><td><code>wokwi-hc-sr04</code> + 电阻×2</td><td><span class="pill yes">支持</span></td><td>用 HC-SR04 代替；属性 <code>distance</code> 可改距离；Echo 仍需分压。</td></tr>
+  <tr><td>SSD1306 OLED</td><td><b>本期不接</b>，不要加零件</td><td><code>board-ssd1306</code></td><td><span class="pill hold">暂缓</span></td><td>后续做本地显示时再加，属性 <code>i2cAddress=0x3c</code>；当前固件缺显示会继续跑。</td></tr>
+  <tr><td>轻触开关</td><td>Pushbutton</td><td><code>wokwi-pushbutton</code></td><td><span class="pill yes">支持</span></td><td>按键事件走 GPIO13。</td></tr>
+  <tr><td>蜂鸣器 + NPN + 1k</td><td>Buzzer</td><td><code>wokwi-buzzer</code></td><td><span class="pill half">简化</span></td><td>Wokwi 里直接接 GPIO12，不需要 NPN 和 1k。</td></tr>
+  <tr><td>状态 LED（选配）</td><td>LED + 330Ω 电阻</td><td><code>wokwi-led</code> + <code>wokwi-resistor</code></td><td><span class="pill yes">支持</span></td><td>GPIO14 → 330Ω → LED A，LED C → GND。</td></tr>
+  <tr><td>MAX98357A + 喇叭</td><td>不加</td><td>—</td><td><span class="pill no">不支持</span></td><td>Wokwi 无 I2S 音频；音频链路留到真板验证。</td></tr>
+  <tr><td>5V3A 充电头 / 面包板 / WAGO / 杜邦线</td><td>不用加</td><td>用板子引脚</td><td><span class="pill yes">内置</span></td><td>直接用 ESP32-S3 板上的 <code>5V</code> / <code>3V3</code> / <code>GND</code> 引脚。</td></tr>
+</table>
+
+<h2>3 · 接线示意图</h2>
+<div class="svgbox">
+<svg viewBox="0 0 1180 810" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Wokwi 单板验证接线示意图">
+  <defs>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1d4ed8"/></marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#15803d"/></marker>
+    <marker id="a-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0f766e"/></marker>
+    <marker id="a-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#b45309"/></marker>
+    <marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7c3aed"/></marker>
+  </defs>
+  <style>
+    .nt{font:600 13px -apple-system,"PingFang SC",sans-serif;fill:#111827}
+    .ns{font:12px -apple-system,"PingFang SC",sans-serif;fill:#4b5563}
+    .nb{font:700 16px -apple-system,"PingFang SC",sans-serif;fill:#111827}
+    .wl{font:11px -apple-system,"PingFang SC",sans-serif}
+    .box{fill:#fff;stroke:#cbd5e1;stroke-width:1.5}
+    .core{fill:#eef2ff;stroke:#1d4ed8;stroke-width:2}
+    .i2c{fill:none;stroke:#1d4ed8;stroke-width:2}
+    .adc{fill:none;stroke:#15803d;stroke-width:2}
+    .dig{fill:none;stroke:#0f766e;stroke-width:2}
+    .ow{fill:none;stroke:#b45309;stroke-width:2}
+    .io{fill:none;stroke:#7c3aed;stroke-width:2}
+  </style>
+  <text x="40" y="32" class="nb">Wokwi 接线示意 · ESP32-S3 DevKitC-1</text>
+  <text x="40" y="56" class="ns">箭头 = 信号线；每个框里写明了电源/地和信号脚的对应关系。所有 GND 必须共地。</text>
+
+  <rect x="460" y="300" width="260" height="180" rx="12" class="core"/>
+  <text x="476" y="330" class="nb">ESP32-S3 DevKitC-1</text>
+  <text x="476" y="354" class="ns">虚拟主控 · 代替 S3-CAM</text>
+  <text x="476" y="380" class="ns">4/5 I2C · 6 DQ · 7/8 HX711</text>
+  <text x="476" y="402" class="ns">1/2 ADC · 9/10 超声</text>
+  <text x="476" y="424" class="ns">12 蜂鸣 · 13 按键 · 14 LED</text>
+  <text x="476" y="452" class="ns">TX / RX → Serial Monitor</text>
+
+  <rect x="60" y="220" width="280" height="115" rx="10" class="box"/>
+  <text x="76" y="246" class="nt">HX711 Load Cell（5kg）</text>
+  <text x="76" y="270" class="ns">DT→GPIO7 · SCK→GPIO8</text>
+  <text x="76" y="292" class="ns">VCC←5V · GND←GND.2</text>
+  <text x="76" y="314" class="ns">type 属性设为 5kg</text>
+  <text x="76" y="332" class="ns">称重由 Automation load 控制</text>
+  <path d="M340 260 H400 V400 H460" class="dig" marker-end="url(#a-teal)"/>
+  <text x="348" y="252" class="wl" fill="#0f766e">DT/SCK</text>
+
+  <rect x="60" y="365" width="280" height="110" rx="10" class="box"/>
+  <text x="76" y="391" class="nt">DS18B20 + 4.7kΩ</text>
+  <text x="76" y="415" class="ns">DQ→GPIO6，同时经 4.7k 上拉到 3V3.2</text>
+  <text x="76" y="437" class="ns">VCC←3V3.2 · GND←GND.3</text>
+  <text x="76" y="459" class="ns">temperature 属性可改温度</text>
+  <path d="M340 410 H400 V420 H460" class="ow" marker-end="url(#a-orange)"/>
+  <text x="348" y="402" class="wl" fill="#b45309">DQ</text>
+
+  <rect x="60" y="505" width="280" height="90" rx="10" class="box"/>
+  <text x="76" y="531" class="nt">Buzzer</text>
+  <text x="76" y="555" class="ns">1←GPIO12 · 2←GND.2</text>
+  <text x="76" y="577" class="ns">仿真里直驱，无 NPN / 1k</text>
+  <path d="M340 550 H410 V450 H460" class="io" marker-end="url(#a-purple)"/>
+  <text x="412" y="442" class="wl" fill="#7c3aed">GPIO12</text>
+
+  <rect x="60" y="620" width="280" height="80" rx="10" class="box"/>
+  <text x="76" y="646" class="nt">Pushbutton</text>
+  <text x="76" y="670" class="ns">1.l→GPIO13 · 2.l→GND.3</text>
+  <path d="M340 660 H420 V470 H460" class="dig" marker-end="url(#a-teal)"/>
+  <text x="422" y="462" class="wl" fill="#0f766e">GPIO13</text>
+
+  <rect x="840" y="90" width="280" height="100" rx="10" class="box"/>
+  <text x="856" y="116" class="nt">Potentiometer · TDS 模拟</text>
+  <text x="856" y="140" class="ns">SIG→GPIO1（板载 ADC）</text>
+  <text x="856" y="162" class="ns">VCC←3V3.1 · GND←GND.4</text>
+  <text x="856" y="182" class="ns">真实板：AO→ADS1115 AIN1</text>
+  <path d="M840 140 H760 V340 H720" class="adc" marker-end="url(#a-green)"/>
+  <text x="756" y="132" class="wl" fill="#15803d">GPIO1</text>
+
+  <rect x="840" y="220" width="280" height="100" rx="10" class="box"/>
+  <text x="856" y="246" class="nt">Potentiometer · 浊度模拟</text>
+  <text x="856" y="270" class="ns">SIG→GPIO2（板载 ADC）</text>
+  <text x="856" y="292" class="ns">VCC←3V3.1 · GND←GND.4</text>
+  <text x="856" y="312" class="ns">真实板：OUT→ADS1115 AIN2</text>
+  <path d="M840 270 H780 V360 H720" class="adc" marker-end="url(#a-green)"/>
+  <text x="782" y="354" class="wl" fill="#15803d">GPIO2</text>
+
+  <rect x="840" y="350" width="280" height="110" rx="10" class="box"/>
+  <text x="856" y="376" class="nt">HC-SR04</text>
+  <text x="856" y="400" class="ns">TRIG←GPIO9 · ECHO→GPIO10</text>
+  <text x="856" y="422" class="ns">VCC←5V · GND←GND.1</text>
+  <text x="856" y="444" class="ns">distance 属性可改距离</text>
+  <path d="M840 400 H760 V380 H720" class="i2c" marker-end="url(#a-blue)"/>
+  <text x="752" y="372" class="wl" fill="#1d4ed8">9/10</text>
+
+  <rect x="840" y="490" width="280" height="90" rx="10" class="box"/>
+  <text x="856" y="516" class="nt">ECHO 分压电阻</text>
+  <text x="856" y="540" class="ns">1kΩ：ECHO → GPIO10</text>
+  <text x="856" y="562" class="ns">2kΩ：GPIO10 → GND.4</text>
+
+  <rect x="840" y="610" width="280" height="90" rx="10" class="box"/>
+  <text x="856" y="636" class="nt">LED + 330Ω</text>
+  <text x="856" y="660" class="ns">GPIO14 → 330Ω → LED A</text>
+  <text x="856" y="682" class="ns">LED C → GND.4</text>
+  <path d="M840 655 H760 V460 H720" class="io" marker-end="url(#a-purple)"/>
+  <text x="762" y="452" class="wl" fill="#7c3aed">GPIO14</text>
+
+  <line x1="40" y1="740" x2="1140" y2="740" stroke="#e5e7eb"/>
+  <text x="40" y="768" class="ns">电源：3V3.1 / 3V3.2 → DS18B20、两个电位器；5V → HX711、HC-SR04。OLED 本期不接。</text>
+  <text x="40" y="792" class="ns">串口：ESP32 TX → Serial Monitor RX，ESP32 RX → Serial Monitor TX（stage1 无 OLED 的 diagram.json 已接好）。</text>
+</svg>
+</div>
+
+<h2>4 · 逐线接线表（照着拖线即可）</h2>
+
+<h3>4.1 OLED（本期不接，跳过 4 根线）</h3>
+<p class="note">当前阶段不接 OLED：不要加 <code>board-ssd1306</code>，也不要接 <code>esp:4/5 → oled:SDA/SCL</code>、<code>esp:3V3.1 → oled:VCC</code>、<code>esp:GND.1 → oled:GND</code>。后续要显示时再切回完整版 diagram.json 并补这 4 根。</p>
+
+<h3>4.2 HX711 称重（4 根）</h3>
+<table>
+  <tr><th>#</th><th>从</th><th>到</th><th>线色</th><th>说明</th></tr>
+  <tr><td>5</td><td><code>esp:7</code></td><td><code>hx:DT</code></td><td>绿</td><td>称重数据。</td></tr>
+  <tr><td>6</td><td><code>esp:8</code></td><td><code>hx:SCK</code></td><td>蓝</td><td>称重时钟。</td></tr>
+  <tr><td>7</td><td><code>esp:5V</code></td><td><code>hx:VCC</code></td><td>红</td><td>HX711 VCC 接 5V，不要接 3V3。</td></tr>
+  <tr><td>8</td><td><code>esp:GND.2</code></td><td><code>hx:GND</code></td><td>黑</td><td>共地；E+/E-/A+/A- 是示意脚，不用接。</td></tr>
+</table>
+
+<h3>4.3 DS18B20 + 4.7kΩ 上拉（4 根）</h3>
+<table>
+  <tr><th>#</th><th>从</th><th>到</th><th>线色</th><th>说明</th></tr>
+  <tr><td>9</td><td><code>esp:6</code></td><td><code>temp:DQ</code></td><td>绿</td><td>单总线数据。</td></tr>
+  <tr><td>10</td><td><code>esp:3V3.2</code></td><td><code>temp:VCC</code></td><td>红</td><td>3V3 供电。</td></tr>
+  <tr><td>11</td><td><code>esp:GND.3</code></td><td><code>temp:GND</code></td><td>黑</td><td>共地。</td></tr>
+  <tr><td>12</td><td><code>temp:DQ</code> → <code>r_pullup:1</code> → <code>r_pullup:2</code></td><td><code>esp:3V3.2</code></td><td>橙 / 红</td><td>4.7kΩ 上拉，不能省。</td></tr>
+</table>
+
+<h3>4.4 两个电位器模拟 TDS / 浊度（6 根）</h3>
+<table>
+  <tr><th>#</th><th>从</th><th>到</th><th>线色</th><th>说明</th></tr>
+  <tr><td>13</td><td><code>esp:3V3.1</code></td><td><code>pot_tds:VCC</code></td><td>红</td><td>TDS 模拟电位器供电。</td></tr>
+  <tr><td>14</td><td><code>esp:GND.4</code></td><td><code>pot_tds:GND</code></td><td>黑</td><td>共地。</td></tr>
+  <tr><td>15</td><td><code>pot_tds:SIG</code></td><td><code>esp:1</code></td><td>绿</td><td>模拟 TDS AO，固件读 ADC1。</td></tr>
+  <tr><td>16</td><td><code>esp:3V3.1</code></td><td><code>pot_turb:VCC</code></td><td>红</td><td>浊度模拟电位器供电。</td></tr>
+  <tr><td>17</td><td><code>esp:GND.4</code></td><td><code>pot_turb:GND</code></td><td>黑</td><td>共地。</td></tr>
+  <tr><td>18</td><td><code>pot_turb:SIG</code></td><td><code>esp:2</code></td><td>绿</td><td>模拟浊度 OUT，固件读 ADC2。</td></tr>
+</table>
+
+<h3>4.5 HC-SR04 + Echo 分压（7 根）</h3>
+<table>
+  <tr><th>#</th><th>从</th><th>到</th><th>线色</th><th>说明</th></tr>
+  <tr><td>19</td><td><code>esp:5V</code></td><td><code>sonar:VCC</code></td><td>红</td><td>超声模块 5V。</td></tr>
+  <tr><td>20</td><td><code>esp:GND.1</code></td><td><code>sonar:GND</code></td><td>黑</td><td>共地。</td></tr>
+  <tr><td>21</td><td><code>esp:9</code></td><td><code>sonar:TRIG</code></td><td>蓝</td><td>触发脚。</td></tr>
+  <tr><td>22</td><td><code>sonar:ECHO</code></td><td><code>r_echo1:1</code>（1kΩ）</td><td>橙</td><td>Echo 先串 1k。</td></tr>
+  <tr><td>23</td><td><code>r_echo1:2</code></td><td><code>esp:10</code></td><td>绿</td><td>分压后进入 GPIO10。</td></tr>
+  <tr><td>24</td><td><code>esp:10</code></td><td><code>r_echo2:1</code>（2kΩ）</td><td>绿</td><td>GPIO10 再接 2k 到地。</td></tr>
+  <tr><td>25</td><td><code>r_echo2:2</code></td><td><code>esp:GND.4</code></td><td>黑</td><td>分压完成，5V Echo 不会打到 GPIO。</td></tr>
+</table>
+
+<h3>4.6 蜂鸣器 / 按键 / LED / 串口（8 根）</h3>
+<table>
+  <tr><th>#</th><th>从</th><th>到</th><th>线色</th><th>说明</th></tr>
+  <tr><td>26</td><td><code>esp:12</code></td><td><code>buzzer:1</code></td><td>蓝</td><td>提醒输出。</td></tr>
+  <tr><td>27</td><td><code>buzzer:2</code></td><td><code>esp:GND.2</code></td><td>黑</td><td>共地。</td></tr>
+  <tr><td>28</td><td><code>esp:13</code></td><td><code>btn:1.l</code></td><td>绿</td><td>按键输入，固件内部上拉。</td></tr>
+  <tr><td>29</td><td><code>btn:2.l</code></td><td><code>esp:GND.3</code></td><td>黑</td><td>另一端接地。</td></tr>
+  <tr><td>30</td><td><code>esp:14</code></td><td><code>r_led:1</code>（330Ω）</td><td>蓝</td><td>LED 限流。</td></tr>
+  <tr><td>31</td><td><code>r_led:2</code></td><td><code>led:A</code></td><td>橙</td><td>接 LED 阳极。</td></tr>
+  <tr><td>32</td><td><code>led:C</code></td><td><code>esp:GND.4</code></td><td>黑</td><td>LED 阴极接地。</td></tr>
+  <tr><td>33</td><td><code>esp:TX</code> / <code>esp:RX</code></td><td><code>$serialMonitor:RX</code> / <code>$serialMonitor:TX</code></td><td>—</td><td>串口监视器，波特率 115200。</td></tr>
+</table>
+
+<h2>5 · 跑起来以后怎么调</h2>
+<ul>
+  <li><b>看输出</b>：Run 后串口应出现 <code>SBJSON:{"type":"hello"…}</code>、<code>status</code>、<code>heartbeat</code>、<code>telemetry</code>；先打印一行 <code># SSD1306 not found, continuing without display</code> 是<b>预期现象</b>（本期没接 OLED），不是错误。没有 SBJSON 再查串口波特率和 <code>esp:TX/RX</code> 两根线。</li>
+  <li><b>调水质</b>：点 TDS / 浊度电位器拖旋钮（或改属性 value），telemetry 里的 tds / turbidity 应跟着变。这里只验证固件和上报，不做真实标定。</li>
+  <li><b>调温度</b>：点 DS18B20，改 <code>temperature</code> 属性，验证温补计算。</li>
+  <li><b>调称重</b>：Wokwi 的 HX711 通过 Automation Scenario 的 <code>load</code> 控制改重量（单位 kg）；也可以在代码里先写死重量。零件属性 <code>type=5kg</code> 决定原始值范围 0–2100。</li>
+  <li><b>调距离</b>：点 HC-SR04，改 <code>distance</code> 属性；液位是选配，不接也能跑。</li>
+  <li><b>联后台</b>：网页端不能直连本机 MQTT；保存串口日志后用 <code>./tools/hardware_lab/scripts/lab.sh bridge --device-id wokwi-dock-01 --model desk-dock-s3 --source file:/tmp/wokwi-dock.log --replay-delay-ms 200 --hold</code> 回放。要实时上线用 Wokwi for VS Code 的直连方案（<code>secrets.h</code> 别放进公开网页项目）。</li>
+</ul>
+
+<h2>6 · 常见坑</h2>
+<ol>
+  <li>板型选成 ESP32 DevKit v1：引脚名对不上，固件里的 GPIO4/5/6/7/8 会接错。</li>
+  <li>GPIO1 / GPIO2 当 I2C 用：它们是这里的水质 ADC，I2C 固定 GPIO4 / GPIO5。</li>
+  <li>HX711 的 VCC 接到 3V3：仿真按文档走 5V，接错读数不对。</li>
+  <li>漏掉 DS18B20 的 4.7kΩ 上拉，或漏掉 Echo 的 1k/2k 分压：前者温度读不到，后者 5V 打到 GPIO10。</li>
+  <li>找 ADS1115 / 摄像头 / MAX98357A：Wokwi 没有这些 part，付费也不解锁；别把时间花在这。</li>
+  <li>以为 Wokwi 里改了电位器就等于真实 TDS 标定完成：这里只验固件链路，标定必须到真板做。</li>
+  <li>把 <code>secrets.h</code> 贴进 wokwi.com 网页项目：网页项目文件是公开的，设备密码会泄露。</li>
+</ol>
+
+<details>
+  <summary>展开当前阶段 diagram.json（无 OLED，可直接复制到 Wokwi 项目文件区）</summary>
+  <pre>{
+  "version": 1,
+  "author": "smart-bottle hardware lab - stage1 no OLED",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-s3-devkitc-1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-hx711", "id": "hx", "top": 180, "left": 260, "attrs": { "type": "5kg" } },
+    { "type": "wokwi-ds18b20", "id": "temp", "top": -60, "left": 470, "attrs": { "temperature": "25" } },
+    { "type": "wokwi-resistor", "id": "r_pullup", "top": 30, "left": 470, "attrs": { "value": "4700" } },
+    { "type": "wokwi-potentiometer", "id": "pot_tds", "top": 80, "left": 470, "attrs": { "value": "512" } },
+    { "type": "wokwi-potentiometer", "id": "pot_turb", "top": 200, "left": 470, "attrs": { "value": "256" } },
+    { "type": "wokwi-hc-sr04", "id": "sonar", "top": 330, "left": 470, "attrs": { "distance": "30" } },
+    { "type": "wokwi-resistor", "id": "r_echo1", "top": 330, "left": 650, "attrs": { "value": "1000" } },
+    { "type": "wokwi-resistor", "id": "r_echo2", "top": 370, "left": 650, "attrs": { "value": "2000" } },
+    { "type": "wokwi-buzzer", "id": "buzzer", "top": 330, "left": 260, "attrs": {} },
+    { "type": "wokwi-pushbutton", "id": "btn", "top": 420, "left": 80, "attrs": { "color": "green", "label": "闭嘴/配网" } },
+    { "type": "wokwi-led", "id": "led", "top": 480, "left": 260, "attrs": { "color": "green" } },
+    { "type": "wokwi-resistor", "id": "r_led", "top": 440, "left": 380, "attrs": { "value": "330" } }
+  ],
+  "connections": [
+    ["esp:7", "hx:DT", "green", []],
+    ["esp:8", "hx:SCK", "blue", []],
+    ["esp:5V", "hx:VCC", "red", []],
+    ["esp:GND.2", "hx:GND", "black", []],
+    ["esp:6", "temp:DQ", "green", []],
+    ["esp:3V3.2", "temp:VCC", "red", []],
+    ["esp:GND.3", "temp:GND", "black", []],
+    ["temp:DQ", "r_pullup:1", "orange", []],
+    ["r_pullup:2", "esp:3V3.2", "red", []],
+    ["esp:3V3.1", "pot_tds:VCC", "red", []],
+    ["esp:GND.4", "pot_tds:GND", "black", []],
+    ["pot_tds:SIG", "esp:1", "green", []],
+    ["esp:3V3.1", "pot_turb:VCC", "red", []],
+    ["esp:GND.4", "pot_turb:GND", "black", []],
+    ["pot_turb:SIG", "esp:2", "green", []],
+    ["esp:5V", "sonar:VCC", "red", []],
+    ["esp:GND.1", "sonar:GND", "black", []],
+    ["esp:9", "sonar:TRIG", "blue", []],
+    ["sonar:ECHO", "r_echo1:1", "orange", []],
+    ["r_echo1:2", "esp:10", "green", []],
+    ["esp:10", "r_echo2:1", "green", []],
+    ["r_echo2:2", "esp:GND.4", "black", []],
+    ["esp:12", "buzzer:1", "blue", []],
+    ["buzzer:2", "esp:GND.2", "black", []],
+    ["esp:13", "btn:1.l", "green", []],
+    ["btn:2.l", "esp:GND.3", "black", []],
+    ["esp:14", "r_led:1", "blue", []],
+    ["r_led:2", "led:A", "orange", []],
+    ["led:C", "esp:GND.4", "black", []],
+    ["esp:TX", "$serialMonitor:RX", "", []],
+    ["esp:RX", "$serialMonitor:TX", "", []]
+  ],
+  "serialMonitor": {
+    "collapse": false,
+    "display": "always"
+  }
+}</pre>
+</details>
+
+<footer>
+  <div>源文件：<code>tools/hardware_lab/firmware/desk-dock-s3/diagram-stage1-no-oled.json</code>（当前阶段）· <code>diagram.json</code>（含 OLED 完整版，后续显示阶段）· <code>sketch.ino</code> · <code>libraries.txt</code></div>
+  <div>相关：<code>docs/hardware-simulation/wokwi-web.md</code> · <code>wokwi_vscode/README.md</code> · <code>接入清单与接线图纸.html</code>（真实板接线）</div>
+</footer>
+
+</div>
+</body>
+</html>

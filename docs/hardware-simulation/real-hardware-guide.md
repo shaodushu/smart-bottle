@@ -35,7 +35,7 @@
 | TDS/浊度 | dock board GPIO1/2 电位器 | 瓶底 S3 + ADS1115 I2C 0x48（AIN1/AIN2） |
 | HX711/DS18B20/HC-SR04 | 固件模拟 | dock S3 实际 GPIO7/8、6、9/10 |
 | OLED | SSD1306 part 4/5 | dock S3 I2C 4/5（J4） |
-| 相机/音频 | camera/audio 独立 board | dock S3 FPC J5 / I2S J3+LS1；音频针号 TBD，OV2640 DVP 已实测（见 §1） |
+| 相机/音频 | camera/audio 独立 board | dock S3 FPC J5 / I2S J3+LS1；OV2640 DVP 已实测（见 §1）；MAX98357A I2S 40/41/42 测试音已实测出声（见 §5） |
 | 设备拓扑 | Wokwi 单板网页仿真 | 两个设备 `real-dock-01` / `real-base-01` |
 
 ## 3. 上电前检查
@@ -114,11 +114,13 @@
    B=tools/hardware_lab/firmware/camera-stream-s3/.pio/build/camera-stream-s3
    BOOT_APP0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
    $ESPTOOL --chip esp32s3 -p <端口> -b 460800 \
-     --before no-reset --after hard-reset \
+     --before no-reset --after watchdog-reset \
      write-flash -z --flash-mode dio --flash-freq 80m --flash-size 16MB \
      0x0 $B/bootloader.bin  0x8000 $B/partitions.bin \
      0xe000 $BOOT_APP0      0x10000 $B/firmware.bin
    ```
+
+   > USB-Serial-JTAG 上 esptool v5.4.0 的 `--after hard-reset` 只打印 `Hard resetting via RTS pin...`，芯片实际仍停在下载模式（下次连接报 `Stub flasher is already running`，app 不运行）。改用 `--after watchdog-reset` 实测能真正重启进 app；`--after usb-reset` 不是合法值（只有 `--before usb-reset`）。
 
 构建：`uvx --from platformio pio run -d tools/hardware_lab/firmware/camera-stream-s3 -e camera-stream-s3`（本机 `pio` 不在 PATH；工程里不能加 `espressif/esp32-camera` 到 `lib_deps`，framework 已带预编译库）。
 
@@ -152,7 +154,42 @@ JPEG: 640x480 len=7859 seq=1
 
 真板实测（2026-12-11，板子 STA 连 `ChinaUnicom-FADA` ch1）：`192.168.2.174`，`curl /jpg` HTTP 200 / 7890 B / `JPEG 640x480`；`curl /stream` 6 s 得 65 个 JPEG 分片；OpenCV `VideoCapture(CAP_FFMPEG)` 5 s 读 69 帧（≈14 fps）。首帧可能偏黑（曝光未收敛），等 5 s 后正常。
 
-HTTP 端点：`/`（提示）、`/jpg`（单帧 JPEG）、`/stream`（MJPEG，给 Mac 用）、`/status`（JSON，含 psram/frames/fps）。
+HTTP 端点：`/`（提示）、`/jpg`（单帧 JPEG）、`/stream`（MJPEG，给 Mac 用）、`/status`（JSON，含 psram/frames/fps）、`/tone`（I2S 测试音）、`/play`（内置提示音）、`/playurl`（HTTP 流式播放 PCM WAV）。
+
+**MAX98357A 喇叭测试（2026-12-12 实测出声）**：固件同时初始化 I2S0 TX，`GET /tone` 播放 1 kHz / 1 s。接线：BCLK→GPIO40、LRC→GPIO41、DIN→GPIO42、SD→3V3（悬空时芯片静音）、GAIN 悬空（9 dB）、Vin→5V、GND 共地；4Ω 3W 喇叭接模块蓝色端子 +/−（BTL 差分输出，任一端都不可接 GND/VCC）。`curl http://<ip>/tone` 返回 `{"tone":1000,"ms":1000,"ok":true}` 后以耳朵确认；`/jpg`、`/stream` 不受影响。
+
+**提醒播放闭环（2026-12-12 实测）**：`sb-sim bridge --device-id s3cam-posture-01 --presence --hold --audio-url http://<ip>` 收到后端 `reminder/command` 后先播报，成功才回 `reminder action=spoken`，失败回 `skipped/audio_unavailable`。实测调度器 13:19 下发 posture 提醒 → 真板出声 → 数据库同一 `request_id` 行 `sent`→`spoken`，App `/reminders` 显示 `today_count=1 / 13:19 / 坐姿 / next 13:49`。
+
+**TTS / 预置语音（2026-12-12 实测上岸）**：bridge 新增两种整句语音，最终都走真板 `GET /playurl?url=http://<Mac-IP>:<port>/c/<token>.wav&volume=`（固件拉 WAV → 重配 I2S 采样率 → 流式播放）：
+
+```bash
+# A. TTS：say 合成（Tingting）→ afconvert 16 kHz mono PCM → bridge 临时 HTTP 服务 → /playurl
+./tools/hardware_lab/scripts/lab.sh bridge --device-id s3cam-posture-01 \
+  --presence --hold --audio-url http://<ip> --tts
+# B. 预置语音：先生成 <dir>/{drink,posture}.wav，再 --audio-clip-dir（优先于 --tts）
+./tools/hardware_lab/scripts/make_voice_clips.sh /tmp/sbclips
+./tools/hardware_lab/scripts/lab.sh bridge --device-id s3cam-posture-01 \
+  --presence --hold --audio-url http://<ip> --audio-clip-dir /tmp/sbclips
+```
+
+实测日志：`tts posture voice=Tingting bytes=73020` → `audio server http://192.168.2.165:60735/` → `audio posture wav volume=60 -> {"ok":true}` → `reminder posture -> spoken`；换 `--audio-clip-dir` 后同样 `audio posture wav ... {"ok":true}`，数据库 id 67/68 均 `spoken`，播完 `/jpg` 仍 200。`say -v Flo/Eddy` 念中文只出 ~0.14 s，必须用 `Tingting`（或 `Meijia`）。bridge 自动探测朝板子方向的 Mac 内网 IP，可用 `--audio-serve-host` 覆盖；`--audio-timeout` 默认 15 s。App 上传录音/后端音频文件下发仍未做。
+
+**摄像头→喇叭实时联动（2026-12-12 实测，用于演示视频）**：后端提醒是定时器（默认 30 min，demo 1 min），不跟单轮坐姿；要“驼背立刻响”用 bridge 本地钩子 `--slouch-remind`。固件同时把 `/tone`、`/play`、`/playurl` 注册到**音频专用 81 口**（第二个 httpd 实例），解决 80 口被 `/stream` 独占的问题。实测 `/stream` 占用时 `:81/play` 0.71 s、`:81/playurl` 2.2 s 播完 2.28 s 语音；合成 slouch 轮次触发 `audio posture wav -> {"ok":true}` + `slouch -> spoken score=42`。
+
+```bash
+# 终端 1：板子出图 + Mac 推理（窗口 "Posture Lab"，3 帧 / 1 s，约 5 s 一轮）
+cd tools/posture_lab
+.venv/bin/python posture_lab.py --stream-url "http://<ip>/stream" \
+  --auto-calibrate-seconds 4 --auto-rounds 3 --round-frames 3 --round-interval 1 \
+  --subject S01 --max-seconds 1800
+# 终端 2：bridge 消费 events 文件，slouch 立即播报（音频走 81 口）
+./tools/hardware_lab/scripts/lab.sh bridge --device-id s3cam-posture-01 \
+  --format posture-events --source file:../posture_lab/data/events/<session>.jsonl \
+  --follow --presence --synthesize-hello --hold \
+  --audio-url http://<ip>:81 --audio-clip-dir /tmp/sbclips --slouch-remind --slouch-cooldown 10
+```
+
+录制节奏：坐直约 5 s（校准；窗口里按 `c` 可随时重做 5 s 校准）→ 明显塌肩或前倾并保持 2–3 s → 下一轮（约 5 s 内）判定 `slouch` → 喇叭念“坐直一点，别驼背”。声音用 App 设置音量（演示建议 100）。`--slouch-cooldown` 默认 15 s，演示可降到 10 s。窗口里可看到骨架与 `upright/slouch` 标签；App 同步收到 posture 记录。**注意：slouch 播报是 bridge 本地钩子，不会生成后端 `reminder_events`，App 的提醒计数/提醒列表不会增加**；后端提醒仍是定时器。
 
 Mac 端一条龙：
 
@@ -198,7 +235,10 @@ bridge（另一个终端，先起 posture_lab，否则 file 源找不到文件�
 - [ ] TDS/浊度 raw/mV 与标准液标定记录。
 - [ ] 按键/LED/蜂鸣器。
 - [ ] dock/base 分别上线；App 绑定；后台心跳/水质/重量。
-- [ ] 相机 FPC/音频 I2S 接线与供电（产品级固件链路另验）。
+- [ ] 相机 FPC 接线；MAX98357A I2S 接线与供电（产品级语音链路另验）。
+- [x] MAX98357A 测试音：`curl /tone` 后 4Ω 3W 喇叭出声（2026-12-12 实测）。
+- [x] 提醒播放闭环：调度器 `reminder/command` → bridge `--audio-url` → 真板 `/play` 出声 → `reminder spoken`，App 今日提醒计数 +1（2026-12-12 实测）。
+- [x] TTS / 预置语音：bridge `--tts`（Tingting）或 `--audio-clip-dir` → 真板 `/playurl` 流式播放整句语音 → `reminder spoken`（2026-12-12 实测，id 67/68）。
 - [ ] 摄像头链路（`s3cam-posture-01`）：串口 `psram: found=1 size=8388608` → `# cam init rc=0` → `sensor: pid=0x26` → `# wifi ip=` → `# http ready`；`curl /jpg` 得 640×480 JPEG；`/status` 有 `frames>0`。
 - [ ] 坐姿识别：`posture_lab --stream-url` 窗口 HUD 出 fps、关键点压在肩上；`round_captured` 的 `pred` 随姿势变化（坐直 upright / 塌肩 slouch）。
 - [ ] 上云：bridge 打出 `posture` 发布；`posture_records` 有新行；App「坐姿记录」刷新；「抽查」返回最近一轮。
@@ -209,7 +249,7 @@ bridge（另一个终端，先起 posture_lab，否则 file 源找不到文件�
 
 - 相机产品级链路：本轮已打通 **OV2640 → Wi-Fi MJPEG → Mac MediaPipe 坐姿 → bridge → App**，但**没做端侧 S3 推理**（framework 带 `esp-dl` 静态库，本机却没有任何 `.espdl` 姿态模型，精度/帧率未验证）。
 - 摄像头独占 GPIO4–18，接了摄像头就不能同时接 dock 外设；`real-dock-01` 的完整外设组合需要换板或换引脚。
-- 音频 I2S 针号仍 TBD；语音提醒闭环未做。
+- 音频 I2S 引脚已定（GPIO40/41/42）；提醒播放闭环已通：内置提示音 `/play`，整句语音 `/playurl`（TTS 与预置 WAV 均实测）。App 上传录音 / 后端音频文件下发仍未做。
 - BLE/无线充/电池管理未实现或不在此仓库；真实产品若需要，另立硬件/固件任务。
 - C3 瓶底为 legacy；真实 S3 瓶底固件/ADS1115 标定需上板验证。
 - 真实 OTA flash 写入/回滚未实现；OTA 状态机仍用 `sb-sim` 验证。

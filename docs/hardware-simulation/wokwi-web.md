@@ -2,6 +2,8 @@
 
 Wokwi 文档：<https://docs.wokwi.com/>
 
+手搭线路逐步指导见 [`Wokwi接线安装指南.html`](Wokwi接线安装指南.html)（零件对照 + 逐针接线表 + 常见坑）。当前阶段不接 OLED：用 `tools/hardware_lab/firmware/desk-dock-s3/diagram-stage1-no-oled.json`，固件扫不到 0x3C 会打印提示后继续跑；需要本地显示时再切回完整版 `diagram.json`。
+
 本仓库用 **Wokwi 网页项目**做虚拟硬件，不使用 Wokwi CLI/CI（避免 token/配额依赖）。
 
 ## 项目

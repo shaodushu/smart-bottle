@@ -660,6 +660,58 @@ def build_parser() -> argparse.ArgumentParser:
         help="收到 measure_water/posture_check 时合成结果或忽略",
     )
     bridge.add_argument(
+        "--audio-url",
+        default="",
+        help="真板音频端点基址（如 http://192.168.2.174）；设置后提醒命令先播报再回执",
+    )
+    bridge.add_argument(
+        "--audio-timeout",
+        type=float,
+        default=15.0,
+        help="提醒音频 HTTP 超时秒数（默认 15，需覆盖整段语音播放）",
+    )
+    bridge.add_argument(
+        "--tts",
+        action="store_true",
+        help="用 macOS say 合成提醒语音，经临时 HTTP 服务器喂给真板 /playurl",
+    )
+    bridge.add_argument(
+        "--tts-voice",
+        default="Tingting",
+        help="say 语音名（默认 Tingting；Flo/Eddy 念中文会截断）",
+    )
+    bridge.add_argument(
+        "--tts-drink-text",
+        default="该喝水啦，起来喝口水吧。",
+        help="喝水提醒的 TTS 文本",
+    )
+    bridge.add_argument(
+        "--tts-posture-text",
+        default="坐直一点，别驼背。",
+        help="坐姿提醒的 TTS 文本",
+    )
+    bridge.add_argument(
+        "--audio-clip-dir",
+        default="",
+        help="预置语音目录（读取 <scene>.wav，16-bit PCM）；优先于 --tts",
+    )
+    bridge.add_argument(
+        "--audio-serve-host",
+        default="",
+        help="bridge 音频服务器的对外地址；默认按板子地址自动探测本机 LAN IP",
+    )
+    bridge.add_argument(
+        "--slouch-remind",
+        action="store_true",
+        help="posture-events 收到 slouch 立即播报 posture 语音（本地联动，需 --audio-url）",
+    )
+    bridge.add_argument(
+        "--slouch-cooldown",
+        type=float,
+        default=15.0,
+        help="两次 slouch 播报的最小间隔秒数（默认 15）",
+    )
+    bridge.add_argument(
         "--presence",
         action=argparse.BooleanOptionalAction,
         default=None,

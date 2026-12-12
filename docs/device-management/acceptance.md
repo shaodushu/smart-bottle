@@ -63,8 +63,11 @@
 - [x] 服务端提醒调度五道闸与设备回执
 - [x] 管理端今日业务数据与最近业务事件
 - [x] 本地 lab + 腾讯云公网 App 联调
-- [ ] 真实录音/TTS/音频下发（仍 Mock）
-- [ ] 真机 ESP32 固件联调（本期只交付协议与模拟器）
+- [ ] App 录音 / 后端音频文件上传下发（仍 Mock；真板侧 TTS 与预置 WAV 已能经 `/playurl` 播放）
+- [x] 真机提醒播放与回执（bridge `--audio-url` → 真板 `/play` → `reminder spoken`，2026-12-12 实测）
+- [x] 真机 TTS / 预置语音播放（bridge `--tts` / `--audio-clip-dir` → 真板 `/playurl` → `spoken`，2026-12-12 实测）
+- [x] 真板音频 81 口并发与 slouch 即时播报（实验室 hook：`--slouch-remind` + 合成事件实测，2026-12-12）
+- [ ] 真机固件直连 MQTT（设备身份仍由 sb-sim bridge 代理）
 - [ ] HTTPS / MQTT TLS / 每设备凭证（产品化）
 
 ## 复跑命令

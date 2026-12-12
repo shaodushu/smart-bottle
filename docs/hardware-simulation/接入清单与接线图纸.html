@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智能水杯 · 单板验证接入清单与接线图纸</title>
+<style>
+  :root {
+    --bg: #f6f8fb; --panel: #ffffff; --ink: #111827; --muted: #4b5563;
+    --line: #cbd5e1; --accent: #1d4ed8; --ok: #15803d; --warn: #b45309;
+    --red: #dc2626; --purple: #7c3aed; --teal: #0f766e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 28px 24px 56px; }
+  header h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: .2px; }
+  header .meta { color: var(--muted); font-size: 12px; }
+  .summary { margin: 18px 0 26px; padding: 12px 16px; background: #eef2ff;
+    border-left: 4px solid var(--accent); border-radius: 4px; font-weight: 600; }
+  h2 { font-size: 18px; margin: 34px 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+  h3 { font-size: 14px; margin: 20px 0 8px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); margin-bottom: 14px;
+    border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+  th { background: #f1f5f9; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .have { background: #dcfce7; color: var(--ok); }
+  .need { background: #fef3c7; color: var(--warn); }
+  .opt { background: #e2e8f0; color: var(--muted); }
+  .done { background: #dbeafe; color: var(--accent); }
+  .hold { background: #f1f5f9; color: #64748b; }
+  .svgbox { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 16px; }
+  svg { width: 100%; height: auto; display: block; }
+  .note { font-size: 12px; color: var(--muted); margin: -4px 0 14px; }
+  ol.questions { padding-left: 22px; }
+  ol.questions li { margin-bottom: 6px; }
+  footer { margin-top: 34px; padding-top: 12px; border-top: 1px solid var(--line);
+    font-size: 12px; color: var(--muted); }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+  @media print { body { background: #fff; } .wrap { max-width: none; padding: 0; } h2 { break-after: avoid; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>智能水杯 · 单板验证接入清单与接线图纸</h1>
+  <div class="meta">2026-12-08 生成 · 2026-12-09 更新供电方式 · 依据购物车实物图与项目硬件文档核对 · 一块 ESP32-S3-N16R8-CAM 验证全部外设</div>
+</header>
+
+<div class="summary">已核实：面包板、电阻包/0.1µF/烧杯/万用表、蜂鸣器+NPN+1kΩ 已有 · <b>ESP32 由电脑 USB 口供电</b>（Type-C 线同时做串口） · 5KG 秤架成品自带 HX711 · TDS 模块 AO 0–2.3V 直连 AIN1（不用 10k 分压） · <b>本期只验 TDS 原始值 + 称重</b>：DS18B20 / 浊度 / 标液 / 超声 / OLED 都不接 · S3-CAM 真实 pinout 待确认 · dock/base 双设备链路本轮不验</div>
+
+<h2>1 · 接入清单</h2>
+
+<h3>1.1 主控与供电</h3>
+<table>
+  <tr><th>模块</th><th>状态</th><th>接口 / 接入点</th><th>关键说明</th></tr>
+  <tr><td>ESP32-S3-N16R8-CAM + OV2640 FPC</td><td><span class="badge have">已购</span></td><td>Type-C 插电脑 USB 口 · 供电 + 串口</td><td>16MB Flash + 8MB PSRAM；当前供电和日志都走这根线，不需要额外电源模块。</td></tr>
+  <tr><td>5V3A Type-C 充电头</td><td><span class="badge opt">备用</span></td><td>必要时改插板子 Type-C</td><td>电脑 USB 口带不动摄像头+外设时再换上；不要和电脑 USB 同时插。</td></tr>
+  <tr><td>10V470µF 电解电容</td><td><span class="badge have">已购</span></td><td>并在 5V 轨</td><td>清单原写 1000µF；本期不装 WS2812B 灯环，470µF 足够做电源滤波。</td></tr>
+  <tr><td>830 孔面包板</td><td><span class="badge have">已有</span></td><td>搭建平台 / 5V、GND 分配</td><td>5V 从 ESP32 板子 5V 脚引到面包板轨；<b>MB-102 不需要买</b>，充电头也不直接插面包板。</td></tr>
+  <tr><td>WAGO 221 端子 ×2</td><td><span class="badge have">已购</span></td><td>5V / GND 分线</td><td>替代反复插拔的杜邦接头，固定电源轨。</td></tr>
+</table>
+
+<h3>1.2 水质（原瓶底侧，现并在同一块板）</h3>
+<table>
+  <tr><th>模块</th><th>状态</th><th>接口 / 接入点</th><th>关键说明</th></tr>
+  <tr><td>ADS1115 模块</td><td><span class="badge have">已购</span></td><td>I2C → GPIO4/5 · 地址 0x48</td><td>ADDR 接 GND；本期 I2C 总线上只有它（OLED 暂缓）；GPIO 映射待拿到板子核实。</td></tr>
+  <tr><td>TDS 模块 + 防水探头</td><td><span class="badge have">已购</span></td><td>AO → ADS1115 AIN1</td><td>3.3–5.5V 供电、AO 0–2.3V、2Pin XH-2.54 探头（适配 702 三通）；直连，不加分压。</td></tr>
+  <tr><td>防水 DS18B20 本体</td><td><span class="badge hold">本期不接</span></td><td>DQ → GPIO6（后续阶段）</td><td>本期不做温补，TDS 只记原始 ADC；TDS 模块虽留 3Pin 接口，但不装探头，上拉问题也推迟。</td></tr>
+  <tr><td>浊度 SEN0189</td><td><span class="badge hold">本期不接</span></td><td>OUT → ADS1115 AIN2（后续阶段）</td><td>AIN2 本期空置；模块输出范围和是否分压留到启用时再测。</td></tr>
+  <tr><td>1413µS/cm 电导标准液</td><td><span class="badge hold">本期不买</span></td><td>标定物（后续阶段）</td><td>本期用清水/盐水看趋势即可；EC25 / TDS 换算与单点标定等标液到位再做。</td></tr>
+</table>
+
+<h3>1.3 称重（原基座侧，现并在同一块板）</h3>
+<table>
+  <tr><th>模块</th><th>状态</th><th>接口 / 接入点</th><th>关键说明</th></tr>
+  <tr><td>5KG 秤架成品（含 HX711）</td><td><span class="badge have">已购</span></td><td>DT→GPIO7 · SCK→GPIO8 · VCC→5V</td><td>商品图标注「AD模块：HX711（24位AD转换）」，24 位 AD、5kg 量程、校准后精度 1g 内；无需另买 HX711。</td></tr>
+  <tr><td>200g 砝码套装</td><td><span class="badge have">已购</span></td><td>标定物</td><td>补一只 500g 砝码或用已知重物，覆盖 100g / 500g 两点线性。</td></tr>
+  <tr><td>JSN-SR04T 防水超声</td><td><span class="badge hold">本期不接</span></td><td>Trig→GPIO9 · Echo→GPIO10（后续阶段）</td><td>液位测量本期不做；启用时 Echo 必须经 1k/2k 分压到 3.3V。</td></tr>
+</table>
+
+<h3>1.4 交互 / 音频 / 线材（显示暂缓）</h3>
+<table>
+  <tr><th>模块</th><th>状态</th><th>接口 / 接入点</th><th>关键说明</th></tr>
+  <tr><td>MAX98357A</td><td><span class="badge have">已购</span></td><td>I2S → GPIO40/41/42 · VCC 5V</td><td>已焊排针；camera-stream-s3 的 /tone 已实测出声，不做产品级语音闭环。</td></tr>
+  <tr><td>腔体喇叭</td><td><span class="badge have">已购</span></td><td>接 MAX98357A 输出</td><td>下单选 4Ω3W / PH2.0 规格，标题里的 8Ω2W 是另一变体。</td></tr>
+  <tr><td>SSD1306 OLED 0.96″</td><td><span class="badge hold">本期不接</span></td><td>I2C 0x3C（后续阶段）</td><td>当前阶段不买不接；I2C 只留 ADS1115 0x48。后续做本地显示再补。</td></tr>
+  <tr><td>轻触开关</td><td><span class="badge have">已购</span></td><td>GPIO13 · 内部上拉</td><td>另一端接 GND，验证按键事件。</td></tr>
+  <tr><td>有源蜂鸣器 + NPN + 1kΩ</td><td><span class="badge have">已有</span></td><td>GPIO12 驱动</td><td>提醒链路验证；5V 从板子 5V 脚引到面包板轨，NPN 负端共地。</td></tr>
+  <tr><td>杜邦线（一分四×2 / 一分二×2 / 40P 公母×1 / 母母×1）</td><td><span class="badge have">已购</span></td><td>接线</td><td>电源轨用红/黑固定，信号线按信号色标。</td></tr>
+  <tr><td>电阻包 + 0.1µF×2 + 烧杯 + 万用表</td><td><span class="badge have">已有</span></td><td>上拉 / 限流 / 滤波 / 标定</td><td>4.7k 用于 I2C 上拉，1k/330Ω 做限流，0.1µF 作 ADC 滤波；10k 分压电阻本期不用。</td></tr>
+</table>
+
+<h2>2 · 接线图纸</h2>
+
+<h3>2.1 接入关系总览</h3>
+
+<div class="svgbox">
+<svg viewBox="0 0 1240 860" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="单板验证接线总览">
+  <defs>
+    <marker id="a-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#dc2626"/></marker>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1d4ed8"/></marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#15803d"/></marker>
+    <marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7c3aed"/></marker>
+    <marker id="a-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0f766e"/></marker>
+    <marker id="a-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#94a3b8"/></marker>
+  </defs>
+  <style>
+    .nt { font: 600 14px -apple-system, "PingFang SC", sans-serif; fill: #111827; }
+    .ns { font: 12px -apple-system, "PingFang SC", sans-serif; fill: #4b5563; }
+    .nb { font: 700 16px -apple-system, "PingFang SC", sans-serif; fill: #111827; }
+    .wl { font: 11px -apple-system, "PingFang SC", sans-serif; }
+    .box { fill: #fff; stroke: #cbd5e1; stroke-width: 1.5; }
+    .pend { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .core { fill: #eef2ff; stroke: #1d4ed8; stroke-width: 2; }
+    .w5 { fill: none; stroke: #dc2626; stroke-width: 2; }
+    .wi2c { fill: none; stroke: #1d4ed8; stroke-width: 2; }
+    .wadc { fill: none; stroke: #15803d; stroke-width: 2; }
+    .wi2s { fill: none; stroke: #7c3aed; stroke-width: 2; }
+    .wdig { fill: none; stroke: #0f766e; stroke-width: 2; }
+    .wpend { fill: none; stroke: #94a3b8; stroke-width: 1.6; stroke-dasharray: 5 4; }
+  </style>
+
+  <text x="40" y="34" class="nb">单板验证接线总览 · ESP32-S3-N16R8-CAM</text>
+  <text x="40" y="58" class="ns">实线 = 本期已接　虚线框/虚线 = 待补件或本期不接　GPIO 编号暂按 manifest，拿到板子先核实 pinout</text>
+
+  <!-- power -->
+  <rect x="60" y="110" width="250" height="100" rx="10" class="box"/>
+  <text x="76" y="138" class="nt">电脑 USB 口（Type-C 线）</text>
+  <text x="76" y="162" class="ns">当前供电 + 串口日志</text>
+  <text x="76" y="184" class="ns">面包板已有 · 不需 MB-102</text>
+
+  <rect x="60" y="230" width="250" height="70" rx="10" class="box"/>
+  <text x="76" y="256" class="nt">470µF 电容 + 5V3A 充电头</text>
+  <text x="76" y="280" class="ns">电容滤波；充电头备用</text>
+
+  <path d="M310 160 H420 V360 H480" class="w5" marker-end="url(#a-red)"/>
+  <text x="330" y="150" class="wl" fill="#dc2626">板子 5V 脚</text>
+  <path d="M310 265 H420 V360" class="w5"/>
+  <path d="M420 360 V390 H310" class="w5" marker-end="url(#a-red)"/>
+  <text x="340" y="382" class="wl" fill="#dc2626">面包板 5V 轨</text>
+
+  <!-- HX711 -->
+  <rect x="60" y="350" width="250" height="125" rx="10" class="box"/>
+  <text x="76" y="376" class="nt">5KG 秤架成品（已购）</text>
+  <text x="76" y="400" class="ns">内含 HX711 24bit AD</text>
+  <text x="76" y="422" class="ns">5kg 应变片 + 亚克力盘</text>
+  <text x="76" y="444" class="ns">DT→GPIO7 · SCK→GPIO8</text>
+  <text x="76" y="466" class="ns">VCC 5V（推荐）</text>
+  <path d="M310 420 H480" class="wdig" marker-end="url(#a-teal)"/>
+  <path d="M310 445 H480" class="wdig" marker-end="url(#a-teal)"/>
+  <text x="380" y="414" class="wl" fill="#0f766e">DT</text>
+  <text x="380" y="463" class="wl" fill="#0f766e">SCK</text>
+
+  <!-- button / buzzer -->
+  <rect x="60" y="510" width="250" height="70" rx="10" class="box"/>
+  <text x="76" y="536" class="nt">轻触开关（已购）</text>
+  <text x="76" y="560" class="ns">GPIO13 · 内部上拉 · 另一端 GND</text>
+  <path d="M310 545 H400 V480 H480" class="wdig" marker-end="url(#a-teal)"/>
+  <text x="404" y="476" class="wl" fill="#0f766e">GPIO13</text>
+
+  <rect x="60" y="600" width="250" height="70" rx="10" class="box"/>
+  <text x="76" y="626" class="nt">蜂鸣器 + NPN + 1kΩ（已有）</text>
+  <text x="76" y="650" class="ns">GPIO12 驱动 · 5V 从面包板轨取</text>
+  <path d="M310 635 H420 V465 H480" class="wdig" marker-end="url(#a-teal)"/>
+  <text x="422" y="456" class="wl" fill="#0f766e">GPIO12</text>
+
+  <!-- core board -->
+  <rect x="480" y="330" width="300" height="180" rx="12" class="core"/>
+  <text x="496" y="360" class="nb">ESP32-S3-N16R8-CAM</text>
+  <text x="496" y="384" class="ns">16MB Flash / 8MB PSRAM · OV2640 FPC</text>
+  <text x="496" y="408" class="ns">GPIO4–14 暂按 manifest，真实 pinout 待核实</text>
+  <text x="496" y="432" class="ns">单板验证：dock / base 不分离</text>
+  <text x="496" y="466" class="ns">4/5 I2C · 7/8 HX711 · 6/9/10 本期不用</text>
+  <text x="496" y="488" class="ns">12/13/14 交互 · 3V3 逻辑 / 5V 执行器</text>
+
+  <!-- right stack -->
+  <rect x="920" y="100" width="280" height="110" rx="10" class="box"/>
+  <text x="936" y="126" class="nt">ADS1115（已购）</text>
+  <text x="936" y="150" class="ns">I2C 地址 0x48 · ADDR→GND</text>
+  <text x="936" y="174" class="ns">AIN1 ← TDS AO　AIN2 本期空置</text>
+  <text x="936" y="196" class="ns">SDA/SCL → GPIO4/5（待核实）</text>
+  <path d="M920 150 H840 V365 H780" class="wi2c" marker-end="url(#a-blue)"/>
+  <path d="M920 176 H830 V385 H780" class="wi2c" marker-end="url(#a-blue)"/>
+  <text x="846" y="144" class="wl" fill="#1d4ed8">SDA→GPIO4</text>
+  <text x="836" y="402" class="wl" fill="#1d4ed8">SCL→GPIO5</text>
+
+  <rect x="920" y="270" width="280" height="115" rx="10" class="box"/>
+  <text x="936" y="296" class="nt">TDS 模块 + 防水探头（已购）</text>
+  <text x="936" y="320" class="ns">VCC 3.3–5.5V · AO 0–2.3V</text>
+  <text x="936" y="344" class="ns">探头 2Pin XH-2.54 · 适配 702 三通</text>
+  <text x="936" y="368" class="ns">AO 直连 AIN1，不加 10k 分压</text>
+  <path d="M1000 270 V210" class="wadc" marker-end="url(#a-green)"/>
+  <text x="1012" y="246" class="wl" fill="#15803d">AO → AIN1（直连）</text>
+
+  <rect x="920" y="405" width="280" height="115" rx="10" class="pend"/>
+  <text x="936" y="431" class="nt">本期不接（后续阶段）</text>
+  <text x="936" y="455" class="ns">DS18B20 → GPIO6 · 浊度 → AIN2</text>
+  <text x="936" y="477" class="ns">1413µS/cm 标液 · JSN-SR04T → GPIO9/10</text>
+  <text x="936" y="499" class="ns">本期不做温补 / 标定 / 液位</text>
+
+  <!-- audio -->
+  <path d="M600 510 V640" class="wi2s" marker-end="url(#a-purple)"/>
+  <text x="610" y="580" class="wl" fill="#7c3aed">I2S：BCLK / LRCLK / DIN（脚位待核实）</text>
+  <rect x="430" y="640" width="250" height="85" rx="10" class="box"/>
+  <text x="446" y="666" class="nt">MAX98357A（已购）</text>
+  <text x="446" y="690" class="ns">I2S 输入 · VCC 5V · 已焊排针</text>
+  <text x="446" y="714" class="ns">仅做功放 part 验证</text>
+  <rect x="720" y="640" width="180" height="85" rx="10" class="box"/>
+  <text x="736" y="666" class="nt">腔体喇叭</text>
+  <text x="736" y="690" class="ns">选 4Ω3W / PH2.0</text>
+  <text x="736" y="714" class="ns">标题 8Ω2W 是另一变体</text>
+  <path d="M680 682 H720" class="wi2s" marker-end="url(#a-purple)"/>
+
+  <!-- legend -->
+  <line x1="60" y1="752" x2="1180" y2="752" stroke="#e5e7eb"/>
+  <line x1="60" y1="778" x2="100" y2="778" class="w5"/><text x="108" y="782" class="ns">5V</text>
+  <line x1="160" y1="778" x2="200" y2="778" class="wi2c"/><text x="208" y="782" class="ns">I2C</text>
+  <line x1="260" y1="778" x2="300" y2="778" class="wadc"/><text x="308" y="782" class="ns">ADC</text>
+  <line x1="360" y1="778" x2="400" y2="778" class="wi2s"/><text x="408" y="782" class="ns">I2S</text>
+  <line x1="460" y1="778" x2="500" y2="778" class="wdig"/><text x="508" y="782" class="ns">数字 GPIO</text>
+  <line x1="610" y1="778" x2="650" y2="778" class="wpend"/><text x="658" y="782" class="ns">待补件 / 待确认连接</text>
+  <text x="60" y="810" class="ns">供电路径：电脑 USB → ESP32 Type-C；板子 5V 脚 → 面包板 5V 轨。两路电源不要同时插。</text>
+  <text x="60" y="832" class="ns">共地：ESP32 GND + 面包板 GND + 所有模块 GND 必须相连；5V 不串到 3V3 或 GPIO。</text>
+</svg>
+</div>
+<p class="note">2.1 是接入关系图，不是 PCB 原理图；针号以到手板子的 pinout 和产品原理图为准，未确认项不得猜。</p>
+
+<h3>2.2 针脚级接线图（照这个接线）</h3>
+
+<div class="svgbox">
+<svg viewBox="0 0 1240 800" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="针脚级接线图">
+  <defs>
+    <marker id="a2-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#dc2626"/></marker>
+    <marker id="a2-black" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#111827"/></marker>
+    <marker id="a2-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1d4ed8"/></marker>
+    <marker id="a2-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#15803d"/></marker>
+    <marker id="a2-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0f766e"/></marker>
+    <marker id="a2-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#94a3b8"/></marker>
+  </defs>
+  <style>
+    .b2h { font:700 15px -apple-system, "PingFang SC", sans-serif; fill:#111827; }
+    .b2t { font:600 13px -apple-system, "PingFang SC", sans-serif; fill:#111827; }
+    .b2s { font:11px -apple-system, "PingFang SC", sans-serif; fill:#4b5563; }
+    .b2box { fill:#fff; stroke:#94a3b8; stroke-width:1.5; }
+    .b2core { fill:#f1f5f9; stroke:#0f766e; stroke-width:2; }
+    .b2w5 { fill:none; stroke:#dc2626; stroke-width:2; }
+    .b2wg { fill:none; stroke:#111827; stroke-width:2; }
+    .b2wi2c { fill:none; stroke:#1d4ed8; stroke-width:2; }
+    .b2wadc { fill:none; stroke:#15803d; stroke-width:2; }
+    .b2wdig { fill:none; stroke:#0f766e; stroke-width:2; }
+    .b2wtbd { fill:none; stroke:#94a3b8; stroke-width:1.6; stroke-dasharray:5 4; }
+  </style>
+
+  <text x="40" y="32" class="b2h">针脚级接线图 · 本期实际接线</text>
+  <text x="40" y="54" class="b2s">实线 = 本期要接；虚线 = 未启用 / 待核实。线色只用于区分网络，按手头线材就近取色。</text>
+
+  <!-- ESP32 pin map -->
+  <rect x="40" y="80" width="300" height="620" rx="10" class="b2core"/>
+  <text x="56" y="106" class="b2h">ESP32-S3-N16R8-CAM</text>
+  <text x="56" y="126" class="b2s">单板 · GPIO4/5 等针号到手先核实</text>
+  <text x="56" y="166" class="b2t">5V</text>
+  <text x="56" y="202" class="b2t">GND</text>
+  <text x="56" y="238" class="b2t">3V3</text>
+  <text x="56" y="288" class="b2t">GPIO4 · SDA</text>
+  <text x="56" y="324" class="b2t">GPIO5 · SCL</text>
+  <text x="56" y="374" class="b2t">GPIO7 · HX_DT</text>
+  <text x="56" y="410" class="b2t">GPIO8 · HX_SCK</text>
+  <text x="56" y="460" class="b2t">GPIO12 · BUZZ</text>
+  <text x="56" y="496" class="b2t">GPIO13 · BTN</text>
+  <text x="56" y="532" class="b2s">GPIO14 · 本期不用</text>
+  <text x="56" y="568" class="b2s">GPIO6 / 9 / 10 · 本期空置</text>
+  <text x="56" y="608" class="b2t">TX / RX</text>
+  <text x="56" y="672" class="b2t">Type-C ← 电脑 USB</text>
+  <text x="56" y="690" class="b2s">供电 + 串口日志，唯一主电源</text>
+
+  <!-- breadboard rail -->
+  <rect x="900" y="110" width="300" height="110" rx="10" class="b2box"/>
+  <text x="916" y="136" class="b2t">面包板 5V / GND 轨</text>
+  <text x="916" y="160" class="b2s">5V：板子 5V 脚引出 · 470µF 滤波</text>
+  <text x="916" y="182" class="b2s">GND：全系统共地</text>
+  <text x="916" y="204" class="b2s">各模块 VCC/GND 都接此轨（红/黑）</text>
+  <path d="M340 166 H900" class="b2w5" marker-end="url(#a2-red)"/>
+  <text x="520" y="156" fill="#dc2626" class="b2s">5V</text>
+  <path d="M340 202 H900" class="b2wg" marker-end="url(#a2-black)"/>
+  <text x="520" y="194" class="b2s">GND</text>
+
+  <!-- ADS1115 -->
+  <rect x="900" y="250" width="300" height="120" rx="10" class="b2box"/>
+  <text x="916" y="276" class="b2t">ADS1115 · 0x48</text>
+  <text x="916" y="300" class="b2s">VDD←3V3 · ADDR→GND · GND←共地</text>
+  <text x="916" y="322" class="b2s">SDA←GPIO4 · SCL←GPIO5</text>
+  <text x="916" y="344" class="b2s">AIN1←TDS AO · AIN2 本期空置</text>
+  <path d="M340 238 H870 V280 H900" class="b2w5" marker-end="url(#a2-red)"/>
+  <text x="760" y="230" fill="#dc2626" class="b2s">3V3</text>
+  <path d="M340 288 H900" class="b2wi2c" marker-end="url(#a2-blue)"/>
+  <text x="600" y="282" fill="#1d4ed8" class="b2s">GPIO4 → SDA</text>
+  <path d="M340 324 H900" class="b2wi2c" marker-end="url(#a2-blue)"/>
+  <text x="600" y="318" fill="#1d4ed8" class="b2s">GPIO5 → SCL</text>
+
+  <!-- TDS -->
+  <rect x="900" y="400" width="300" height="110" rx="10" class="b2box"/>
+  <text x="916" y="426" class="b2t">TDS 模块 + 防水探头</text>
+  <text x="916" y="450" class="b2s">VCC←面包板 5V · GND←共地</text>
+  <text x="916" y="474" class="b2s">AO 0–2.3V · 探头不碰杯壁</text>
+  <text x="916" y="496" class="b2s">AO 直连 AIN1，不加 10k 分压</text>
+  <path d="M1050 400 V370" class="b2wadc" marker-end="url(#a2-green)"/>
+  <text x="1060" y="392" fill="#15803d" class="b2s">AO → AIN1</text>
+
+  <!-- HX711 -->
+  <rect x="900" y="540" width="300" height="120" rx="10" class="b2box"/>
+  <text x="916" y="566" class="b2t">HX711（5KG 秤架内含）</text>
+  <text x="916" y="590" class="b2s">DT←GPIO7 · SCK←GPIO8</text>
+  <text x="916" y="612" class="b2s">VCC←5V · GND←共地</text>
+  <text x="916" y="634" class="b2s">应变片：红黑 E± / 绿白 A±</text>
+  <path d="M340 374 H875 V570 H900" class="b2wdig" marker-end="url(#a2-teal)"/>
+  <text x="690" y="366" fill="#0f766e" class="b2s">GPIO7 → DT</text>
+  <path d="M340 410 H860 V610 H900" class="b2wdig" marker-end="url(#a2-teal)"/>
+  <text x="690" y="402" fill="#0f766e" class="b2s">GPIO8 → SCK</text>
+
+  <!-- button + buzzer -->
+  <rect x="900" y="680" width="300" height="110" rx="10" class="b2box"/>
+  <text x="916" y="706" class="b2t">按键 + 蜂鸣器（均已有）</text>
+  <text x="916" y="730" class="b2s">按键：GPIO13 ↔ GND（内部上拉）</text>
+  <text x="916" y="752" class="b2s">蜂鸣器：GPIO12 → 1k → NPN 基极</text>
+  <text x="916" y="774" class="b2s">NPN 集电极→蜂鸣器−，发射极→GND；蜂鸣器+→5V</text>
+  <path d="M340 496 H850 V720 H900" class="b2wdig" marker-end="url(#a2-teal)"/>
+  <text x="700" y="490" fill="#0f766e" class="b2s">GPIO13 → BTN</text>
+  <path d="M340 460 H830 V752 H900" class="b2wdig" marker-end="url(#a2-teal)"/>
+  <text x="690" y="454" fill="#0f766e" class="b2s">GPIO12 → 1k → NPN</text>
+
+  <!-- audio note -->
+  <rect x="430" y="620" width="300" height="80" rx="10" class="b2box"/>
+  <text x="446" y="646" class="b2t">MAX98357A（part 验证）</text>
+  <text x="446" y="668" class="b2s">VCC←5V · GND←GND · 4Ω3W 喇叭</text>
+  <text x="446" y="690" class="b2s">I2S 脚位 TBD；固件当前无 I2S 输出</text>
+  <path d="M340 608 H400 V660 H430" class="b2wtbd" marker-end="url(#a2-gray)"/>
+
+  <!-- serial monitor -->
+  <rect x="430" y="716" width="300" height="64" rx="10" class="b2box"/>
+  <text x="446" y="740" class="b2t">串口监视器 · 115200</text>
+  <text x="446" y="762" class="b2s">TX→RX · RX←TX（供电线兼顾）</text>
+  <path d="M340 608 H400 V738 H430" class="b2wdig" marker-end="url(#a2-teal)"/>
+  <path d="M340 632 H390 V760 H430" class="b2wdig" marker-end="url(#a2-teal)"/>
+</svg>
+</div>
+<p class="note">注意：这张图是接线关系示意，不是按比例的原理图；ESP32 真实 pinout 未核实前，GPIO4/5/7/8/12/13 都要到手用万用表或 pinout 图复核。</p>
+
+<h3>2.3 逐针接线表（按此顺序接线）</h3>
+
+<p class="note">共 4 类 29 根线。表中「从 → 到」按信号流向写；实际插线时先断电，接完查一遍共地再上电。</p>
+
+<table>
+  <tr><th>#</th><th>从</th><th>到</th><th>线色</th><th>说明</th></tr>
+  <tr><td>1</td><td>电脑 USB 口</td><td>ESP32 Type-C</td><td>数据线</td><td>唯一主电源，同时出 115200 串口日志。</td></tr>
+  <tr><td>2</td><td>ESP32 5V 脚</td><td>面包板 5V 轨</td><td>红</td><td>470µF 并在轨上；不接 MB-102。</td></tr>
+  <tr><td>3</td><td>ESP32 GND</td><td>面包板 GND 轨</td><td>黑</td><td>所有模块 GND 最终都回到这里。</td></tr>
+  <tr><td>4</td><td>ESP32 3V3</td><td>ADS1115 VDD</td><td>红</td><td>3V3 只给逻辑侧；模块已带上拉则不另加 4.7k。</td></tr>
+</table>
+
+<table>
+  <tr><th>#</th><th>从</th><th>到</th><th>线色</th><th>说明</th></tr>
+  <tr><td>5</td><td>ESP32 GPIO4</td><td>ADS1115 SDA</td><td>蓝</td><td>I2C 地址 0x48；ADR 接 GND。</td></tr>
+  <tr><td>6</td><td>ESP32 GPIO5</td><td>ADS1115 SCL</td><td>蓝</td><td>上拉按需，4.7kΩ→3V3。</td></tr>
+  <tr><td>7</td><td>ADS1115 ADDR</td><td>GND</td><td>黑</td><td>地址固定 0x48。</td></tr>
+  <tr><td>8</td><td>TDS AO</td><td>ADS1115 AIN1</td><td>绿</td><td>0–2.3V 直连，<b>不加 10k 分压</b>。</td></tr>
+  <tr><td>9</td><td>TDS VCC</td><td>面包板 5V 轨</td><td>红</td><td>模块支持 3.3–5.5V。</td></tr>
+  <tr><td>10</td><td>TDS GND</td><td>面包板 GND 轨</td><td>黑</td><td>探头不碰杯壁/杯底，轻搅后静置读数。</td></tr>
+  <tr><td>11</td><td>ADS1115 AIN2</td><td>空置</td><td>—</td><td>浊度 SEN0189 本期不接。</td></tr>
+</table>
+
+<table>
+  <tr><th>#</th><th>从</th><th>到</th><th>线色</th><th>说明</th></tr>
+  <tr><td>12</td><td>ESP32 GPIO7</td><td>HX711 DT</td><td>青</td><td>可串 1kΩ 保护。</td></tr>
+  <tr><td>13</td><td>ESP32 GPIO8</td><td>HX711 SCK</td><td>青</td><td>HX711 已含在 5KG 秤架内。</td></tr>
+  <tr><td>14</td><td>HX711 VCC</td><td>面包板 5V 轨</td><td>红</td><td>推荐 5V。</td></tr>
+  <tr><td>15</td><td>HX711 GND</td><td>面包板 GND 轨</td><td>黑</td><td>共地。</td></tr>
+  <tr><td>16</td><td>应变片 红 / 黑</td><td>HX711 E+ / E−</td><td>—</td><td>颜色不符按模块丝印。</td></tr>
+  <tr><td>17</td><td>应变片 绿 / 白</td><td>HX711 A+ / A−</td><td>—</td><td>支架刚性固定，线缆远离大电流线。</td></tr>
+</table>
+
+<table>
+  <tr><th>#</th><th>从</th><th>到</th><th>线色</th><th>说明</th></tr>
+  <tr><td>18</td><td>ESP32 GPIO13</td><td>轻触开关一端</td><td>青</td><td>用内部上拉，另一端接 GND。</td></tr>
+  <tr><td>19</td><td>轻触开关另一端</td><td>面包板 GND 轨</td><td>黑</td><td>按下应触发事件。</td></tr>
+  <tr><td>20</td><td>ESP32 GPIO12</td><td>1kΩ → NPN 基极</td><td>青</td><td>器件已有；1k 限流。</td></tr>
+  <tr><td>21</td><td>NPN 集电极</td><td>蜂鸣器负端</td><td>青</td><td>低边驱动。</td></tr>
+  <tr><td>22</td><td>NPN 发射极</td><td>面包板 GND 轨</td><td>黑</td><td>共地。</td></tr>
+  <tr><td>23</td><td>蜂鸣器正端</td><td>面包板 5V 轨</td><td>红</td><td>有源蜂鸣器，通电即鸣。</td></tr>
+</table>
+
+<table>
+  <tr><th>#</th><th>从</th><th>到</th><th>线色</th><th>说明</th></tr>
+  <tr><td>24</td><td>MAX98357A VCC</td><td>面包板 5V 轨</td><td>红</td><td>只做 part 验证；喇叭选 4Ω3W / PH2.0。</td></tr>
+  <tr><td>25</td><td>MAX98357A GND</td><td>面包板 GND 轨</td><td>黑</td><td>共地。</td></tr>
+  <tr><td>26</td><td>MAX98357A I2S</td><td>ESP32 GPIO40/41/42</td><td>三根</td><td>BCLK=40 / LRC=41 / DIN=42；SD→3V3；camera-stream-s3 的 /tone 已实测出声。</td></tr>
+  <tr><td>27</td><td>OV2640 FPC</td><td>板上 FPC 座</td><td>—</td><td>方向与滑盖检测脚按产品原理图，不猜。</td></tr>
+  <tr><td>28</td><td>ESP32 TX</td><td>串口监视器 RX</td><td>青</td><td>115200。</td></tr>
+  <tr><td>29</td><td>ESP32 RX</td><td>串口监视器 TX</td><td>青</td><td>和供电共用 Type-C 线。</td></tr>
+</table>
+
+<p class="note">本期空置：GPIO6（DS18B20）、GPIO9/10（超声）、GPIO14（灯环）、OLED 0x3C、ADS1115 AIN2。上电前按第 3 节「断电查线」逐项核对。</p>
+
+<h3>2.4 TDS 接法新旧对比</h3>
+
+<div class="svgbox">
+<svg viewBox="0 0 900 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="TDS 信号链新旧接法对比">
+  <style>
+    .t { font: 600 14px -apple-system, "PingFang SC", sans-serif; fill: #111827; }
+    .s { font: 12px -apple-system, "PingFang SC", sans-serif; fill: #4b5563; }
+    .h { font: 700 16px -apple-system, "PingFang SC", sans-serif; fill: #111827; }
+    .b1 { fill: #fff; stroke: #94a3b8; stroke-width: 1.5; }
+    .b2 { fill: #f0fdf4; stroke: #15803d; stroke-width: 2; }
+    .bad { fill: none; stroke: #dc2626; stroke-width: 2.5; }
+    .good { fill: none; stroke: #15803d; stroke-width: 2.5; }
+  </style>
+  <text x="30" y="32" class="h">TDS 信号链：文档旧假设 vs 本购物车实物</text>
+
+  <text x="30" y="72" class="s">旧文档假设（按 0–5V 探头写）</text>
+  <rect x="30" y="84" width="220" height="56" rx="8" class="b1"/>
+  <text x="44" y="108" class="t">TDS OUT 0–5V</text>
+  <text x="44" y="128" class="s">通用探头假设</text>
+  <line x1="250" y1="112" x2="320" y2="112" class="bad" stroke-dasharray="4 4"/>
+  <rect x="320" y="84" width="230" height="56" rx="8" class="b1"/>
+  <text x="334" y="108" class="t">10k 串 + 10k 对地</text>
+  <text x="334" y="128" class="s">分压到 0–2.5V</text>
+  <line x1="550" y1="112" x2="620" y2="112" class="bad" stroke-dasharray="4 4"/>
+  <rect x="620" y="84" width="230" height="56" rx="8" class="b1"/>
+  <text x="634" y="108" class="t">ADS1115 AIN1</text>
+  <text x="634" y="128" class="s">信号被砍半，标定系数失真</text>
+  <line x1="30" y1="152" x2="850" y2="152" class="bad"/>
+
+  <text x="30" y="192" class="s">本购物车模块（已按商品页核实）</text>
+  <rect x="30" y="204" width="290" height="56" rx="8" class="b2"/>
+  <text x="44" y="228" class="t">TDS 模块 AO 0–2.3V</text>
+  <text x="44" y="248" class="s">3.3–5.5V 供电 · 2Pin XH-2.54</text>
+  <defs><marker id="a-green2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#15803d"/></marker></defs>
+  <line x1="320" y1="232" x2="620" y2="232" class="good" marker-end="url(#a-green2)"/>
+  <text x="410" y="222" class="s" fill="#15803d">直连，无需分压电阻</text>
+  <rect x="620" y="204" width="230" height="56" rx="8" class="b2"/>
+  <text x="634" y="228" class="t">ADS1115 AIN1</text>
+  <text x="634" y="248" class="s">量程内，直连即可；标定留后续</text>
+</svg>
+</div>
+<p class="note">若后续换成输出 0–5V 的 TDS 探头，才需要恢复 10k+10k 分压；以实测 AO 满量程电压为准。</p>
+
+<h2>3 · 接入流程（按此顺序上电）</h2>
+<table>
+  <tr><th>步骤</th><th>操作</th><th>通过判据</th><th>失败排查</th></tr>
+  <tr><td>0 · 断电查线</td><td>用万用表通断测 GND，核对 5V / 3V3 没有串到 GPIO。</td><td>所有模块共地，5V 与 3V3 不短路。</td><td>先断开 5V 支轨，逐模块回插定位。</td></tr>
+  <tr><td>1 · 电脑 USB 上电</td><td>Type-C 线插电脑 USB 口，先不接外设，测板载 3V3 与 5V 脚。</td><td>3V3 ≈3.3V、5V 脚 ≈5V，串口有输出；本期不接 OLED，不用扫 0x3C。</td><td>换数据线或 USB 口；供电不足先减外设，别急着上 5V3A 与电脑同时供电。</td></tr>
+  <tr><td>2 · 接 ADS1115 + TDS</td><td>AO 直连 AIN1，VCC 取 3V3 或 5V，清水/盐水各读一组；不接温补探头，也不做标液标定。</td><td>AIN1 原始值随浓度上升且稳定，重复读数不漂。</td><td>确认 AO 电压不超 3.3V；共地先查；本期只记原始值，不换 EC25/TDS。</td></tr>
+  <tr><td>3 · 接称重</td><td>HX711 DT/SCK 接 GPIO7/8，VCC 5V，去皮后加 200g / 500g。</td><td>去皮回零，重量线性，撤载回零。</td><td>应变片红黑 E±、绿白 A± 按模块丝印核对。</td></tr>
+  <tr><td>4 · 接按键（显示暂缓）</td><td>轻触开关接 GPIO13；I2C 只接 ADS1115 0x48，不接 OLED。</td><td>按键事件触发；I2C 只扫到 0x48。</td><td>按键无响应先查 GPIO13 与内部上拉。</td></tr>
+  <tr><td>5 · 接音频（part 验证）</td><td>MAX98357A 接 I2S 与 5V，输出接 4Ω3W 喇叭。</td><td>播放测试音有声、无破音。</td><td>camera-stream-s3 固件 /tone、/play、/playurl 已实测出声，提醒→bridge→/play→spoken 闭环已通；TTS/预置 WAV 经 /playurl 也已实测；注意 SD→3V3，悬空会静音。</td></tr>
+  <tr><td>6 · 接摄像头</td><td>OV2640 FPC 插好，先看取流，再跑笔记本 MediaPipe 坐姿。</td><td>MJPEG 取流正常；物理遮挡即停流。</td><td>FPC 方向与滑盖检测脚按产品原理图确认。</td></tr>
+  <tr><td>7 · 趋势记录与联网</td><td>记录清水/盐水的 AIN1 原始值与称重事件，Wi-Fi 上报 heartbeat / water / drink。</td><td>趋势可复现；后台能看到心跳与事件；不要求 EC25/TDS 绝对值。</td><td>单 device_id 上线；双设备链路本期不验；标液到位后再补单点标定。</td></tr>
+</table>
+<p class="note">本期不接 DS18B20 → <b>没有温度补偿</b>，也不把原始 ADC 换算成 EC25 / TDS；不接浊度与超声 → AIN2、GPIO9/10 空置。固件侧同样无需为「不接 OLED」改代码：<code>setupDisplay()</code> 扫不到 0x3C 会打印 <code># SSD1306 not found, continuing without display</code> 后继续跑，串口和 MQTT 不受影响。</p>
+
+<h2>4 · 待确认项（拿到板子/到货后闭掉）</h2>
+<ol class="questions">
+  <li><b>S3-CAM 真实 pinout</b>：商品页 GPIO 说明是通用模板（写 CH340/FT232、IO 12mA），不可信；确认 GPIO4/5 是否与 OV2640 FPC 复用。</li>
+  <li><b>板上是否自带 USB-串口</b>：若确实带 CH340/FT232，可省 USB-TTL 模块；否则烧录需要另买。</li>
+  <li><b>电脑 USB 电流余量</b>：摄像头 + Wi-Fi 峰值可能超过普通 USB 2.0 口的 500 mA；出现复位/掉线先减外设，再把 5V3A 充电头插到板子 Type-C（此时串口需另接 USB-TTL）。</li>
+  <li><b>后续阶段再闭的项</b>：DS18B20 上拉是否板载、SEN0189 满量程输出、JSN-SR04T Echo 分压、1413µS/cm 单点标定——本期都不接不买，启用前再测。</li>
+  <li><b>喇叭规格</b>：确认下单的是 4Ω3W / PH2.0 变体，不是标题里的 8Ω2W。</li>
+</ol>
+
+<footer>
+  <div>依据：<code>docs/obsidian/附件/面包板材料清单.csv</code> · <code>docs/obsidian/面包板验证方案.md</code> · <code>docs/hardware-simulation/hardware-connection-manifest.yaml</code> · <code>docs/hardware-simulation/real-hardware-guide.md</code></div>
+  <div>本页为单板验证接入视图；真实双板量产接线仍以 manifest 与产品原理图为准。</div>
+</footer>
+
+</div>
+</body>
+</html>

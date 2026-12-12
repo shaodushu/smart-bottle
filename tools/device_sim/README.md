@@ -88,6 +88,12 @@ uv run sb-sim bridge \
 - `hello/status/heartbeat/ota/progress/ota/result` → 标准 `smartbottle/v1/devices/{id}/...`。
 - `telemetry/sensor` → `.../lab/telemetry`；`posture-events` 的 `round_labeled/alert` → `.../lab/posture`。
 - 桥不实现 OTA；收到 `ota/command` 默认快速回报 `failed/ota_unsupported`（`--ota-policy ignore` 可关闭）。
+- `--audio-url http://<板子IP>`：收到 `reminder/command` 时先播报再回 `reminder action=spoken`；播放失败回 `skipped/audio_unavailable`。不配此参数则维持原来的模拟回执。
+  - 默认调真板 `GET /play?scene=&volume=`（内置提示音），音量取设备 settings。
+  - `--tts`：用 macOS `say` 合成中文语音（默认音色 `Tingting`，文本可用 `--tts-drink-text` / `--tts-posture-text` 改），`afconvert` 转 16 kHz 单声道 PCM，再由 bridge 起临时 HTTP 服务、调真板 `GET /playurl?url=&volume=` 流式播放。板子固件需支持 `/playurl`（`camera-stream-s3` 已实现）。
+  - `--audio-clip-dir <dir>`：优先播放预置的 `<dir>/drink.wav`、`<dir>/posture.wav`（16-bit PCM，推荐 16 kHz 单声道）；缺文件时回落到 `--tts`。可用 `./tools/hardware_lab/scripts/make_voice_clips.sh` 生成默认可选项。
+  - 播放走 LAN：bridge 自动探测本机对板子方向的内网 IP，也可 `--audio-serve-host` 指定；`--audio-timeout` 默认 15 s（覆盖整段语音）。
+  - `--slouch-remind`：`posture-events` 格式下收到 `kind=slouch` 的轮次立即播报 posture 语音（本地联动，不经后端定时器）；`--slouch-cooldown` 控制最小间隔（默认 15 s）。真板 HTTP 单客户端，需把 `--audio-url` 指到固件的**音频专用端口 81**（`http://<板子IP>:81`），否则 `/stream` 被 posture_lab 占用时 `/playurl` 会超时。
 - `--dry-run` 只打印 topic/payload；`--jsonl` 落盘；`--replay-delay-ms` 控制回放节奏；`--hold` 输入结束后保持在线。
 
 ## 故障与离线验证

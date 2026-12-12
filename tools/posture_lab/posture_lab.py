@@ -14,12 +14,16 @@ import hashlib
 import json
 import platform
 import sys
+import threading
 import time
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlsplit, urlunsplit
 
 import cv2
+import numpy as np
 
 from posture_features import (
     LEFT_EAR,
@@ -226,6 +230,15 @@ def parse_args(config: dict[str, Any]) -> argparse.Namespace:
     parser.add_argument("--subject", default="S01")
     parser.add_argument("--operator", default="OP1")
     parser.add_argument("--camera", type=int, default=camera_cfg.get("index", 0))
+    parser.add_argument(
+        "--stream-url",
+        default="",
+        help=(
+            "HTTP MJPEG/JPEG source instead of the local webcam, e.g. "
+            "http://192.168.1.50/stream (ESP32-S3-CAM). Falls back to /jpg "
+            "polling when OpenCV cannot demux the stream."
+        ),
+    )
     parser.add_argument("--width", type=int, default=camera_cfg.get("width", 1280))
     parser.add_argument("--height", type=int, default=camera_cfg.get("height", 720))
     parser.add_argument("--fps", type=int, default=camera_cfg.get("fps", 30))
@@ -269,10 +282,175 @@ def parse_args(config: dict[str, Any]) -> argparse.Namespace:
         type=float,
         default=round_cfg.get("interval_sec", 2.0),
     )
+    parser.add_argument(
+        "--auto-rounds",
+        type=float,
+        default=0.0,
+        help=(
+            "headless unattended mode: start a round every N seconds and save "
+            "it without a ground-truth label (0 = off, rounds start on 'r')"
+        ),
+    )
     return parser.parse_args()
 
 
-def open_camera(args: argparse.Namespace) -> cv2.VideoCapture:
+class FrameSource:
+    """Camera frame source: either the local webcam or an HTTP JPEG stream.
+
+    `posture_lab.py` only ever calls `read()`, `get()` for the two frame-size
+    properties, and `release()`, so swapping the local `cv2.VideoCapture` for
+    the ESP32-S3-CAM keeps the algorithm untouched.
+    """
+
+    def read(self) -> tuple[bool, Optional[np.ndarray]]:
+        raise NotImplementedError
+
+    def get(self, prop: int) -> float:
+        raise NotImplementedError
+
+    def release(self) -> None:
+        raise NotImplementedError
+
+    @property
+    def is_stream(self) -> bool:
+        return False
+
+
+class VideoCaptureSource(FrameSource):
+    def __init__(self, cap: cv2.VideoCapture) -> None:
+        self.cap = cap
+
+    def read(self) -> tuple[bool, Optional[np.ndarray]]:
+        return self.cap.read()
+
+    def get(self, prop: int) -> float:
+        return float(self.cap.get(prop))
+
+    def release(self) -> None:
+        self.cap.release()
+
+
+class JpegPollerSource(FrameSource):
+    """Poll a single-JPEG endpoint (the S3 firmware's `/jpg`) in a thread.
+
+    OpenCV's FFMPEG backend does not reliably demux
+    `multipart/x-mixed-replace`, so this is the fallback (and usually the
+    better choice): one HTTP GET per frame, decode with `cv2.imdecode`.
+    """
+
+    def __init__(self, jpg_url: str, fps: float) -> None:
+        self.url = jpg_url
+        self.period = 1.0 / max(1.0, fps)
+        self._latest: Optional[np.ndarray] = None
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._width = 0
+        self._height = 0
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
+
+    def _fetch(self) -> Optional[np.ndarray]:
+        request = urllib.request.Request(
+            self.url, headers={"User-Agent": "posture-lab/1.0"}
+        )
+        with urllib.request.urlopen(request, timeout=5.0) as response:
+            data = response.read()
+        if not data:
+            return None
+        return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            started = time.monotonic()
+            try:
+                frame = self._fetch()
+            except Exception as exc:  # network hiccup: keep the last frame
+                print(f"[stream] jpg fetch failed: {exc}", file=sys.stderr)
+                frame = None
+            if frame is not None:
+                with self._lock:
+                    self._latest = frame
+                    self._height, self._width = frame.shape[:2]
+            elapsed = time.monotonic() - started
+            self._stop.wait(max(0.0, self.period - elapsed))
+
+    def _wait_first_frame(self, timeout: float = 5.0) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with self._lock:
+                if self._latest is not None:
+                    return True
+            time.sleep(0.1)
+        return False
+
+    def read(self) -> tuple[bool, Optional[np.ndarray]]:
+        with self._lock:
+            if self._latest is None:
+                return False, None
+            return True, self._latest.copy()
+
+    def get(self, prop: int) -> float:
+        with self._lock:
+            if prop == cv2.CAP_PROP_FRAME_WIDTH:
+                return float(self._width)
+            if prop == cv2.CAP_PROP_FRAME_HEIGHT:
+                return float(self._height)
+        return 0.0
+
+    def release(self) -> None:
+        self._stop.set()
+        self._thread.join(timeout=2.0)
+
+    @property
+    def is_stream(self) -> bool:
+        return True
+
+
+def jpg_url_for(stream_url: str) -> str:
+    """Map `http://host:port/stream` to the single-frame endpoint."""
+    parts = urlsplit(stream_url)
+    path = parts.path.rstrip("/")
+    if path.endswith("/stream"):
+        path = path[: -len("/stream")] + "/jpg"
+    elif not path.endswith("/jpg"):
+        path = f"{path}/jpg"
+    return urlunsplit((parts.scheme, parts.netloc, path, parts.query, ""))
+
+
+def _open_video_capture(url: str) -> Optional[cv2.VideoCapture]:
+    cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+    if not cap.isOpened():
+        cap.release()
+        return None
+    ok, frame = cap.read()
+    if not ok or frame is None:
+        cap.release()
+        return None
+    return cap
+
+
+def open_camera(args: argparse.Namespace) -> FrameSource:
+    if args.stream_url:
+        cap = _open_video_capture(args.stream_url)
+        if cap is not None:
+            print(f"[stream] MJPEG via VideoCapture: {args.stream_url}", flush=True)
+            return VideoCaptureSource(cap)
+        print(
+            f"[stream] VideoCapture could not open {args.stream_url}; "
+            f"falling back to /jpg polling",
+            flush=True,
+        )
+        poller = JpegPollerSource(jpg_url_for(args.stream_url), args.fps)
+        if not poller._wait_first_frame():
+            poller.release()
+            print(
+                f"camera stream not reachable: {args.stream_url} "
+                f"(tried {jpg_url_for(args.stream_url)})",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
+        return poller
+
     cap = cv2.VideoCapture(args.camera, cv2.CAP_AVFOUNDATION)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
@@ -284,7 +462,7 @@ def open_camera(args: argparse.Namespace) -> cv2.VideoCapture:
             file=sys.stderr,
         )
         raise SystemExit(2)
-    return cap
+    return VideoCaptureSource(cap)
 
 
 def create_landmarker(model_path: Path):
@@ -573,7 +751,8 @@ def main() -> None:
             "subject_id": args.subject,
             "operator": args.operator,
             "camera": {
-                "index": args.camera,
+                "index": -1 if args.stream_url else args.camera,
+                "stream_url": args.stream_url or None,
                 "requested_width": args.width,
                 "requested_height": args.height,
                 "requested_fps": args.fps,
@@ -624,9 +803,12 @@ def main() -> None:
     session.meta["desk"] = args.desk
     session.meta["notes"] = args.notes
     session.write_meta()
+    source_desc = (
+        f"stream={args.stream_url}" if args.stream_url else f"index={args.camera}"
+    )
     session.log(
         f"camera {actual_width}x{actual_height}@{actual_fps:.1f} "
-        f"index={args.camera}; model={model_path.name}"
+        f"{source_desc}; model={model_path.name}"
     )
 
     landmarker, mp = create_landmarker(model_path)
@@ -670,6 +852,8 @@ def main() -> None:
     rounds_written = 0
     frames_written = 0
     alerts = 0
+    auto_rounds = max(0.0, args.auto_rounds)
+    auto_round_next = 0.0
 
     frame_idx = 0
     last_ts_ms = 0
@@ -937,6 +1121,17 @@ def main() -> None:
                         )
                     calibrating = False
                     calib_features = []
+                    if auto_rounds > 0:
+                        auto_round_next = now + auto_rounds
+
+            if (
+                auto_rounds > 0
+                and not calibrating
+                and not round_active
+                and pending_round is None
+                and now >= auto_round_next
+            ):
+                start_round()
 
             if (
                 round_active
@@ -980,6 +1175,8 @@ def main() -> None:
                         "items": [item["item"] for item in round_frames],
                     }
                     round_active = False
+                    round_rows = [item["row"] for item in round_frames]
+                    round_score = _round_score(round_rows, summary.state)
                     session.event(
                         "round_captured",
                         {
@@ -990,12 +1187,26 @@ def main() -> None:
                             "n_none": summary.n_none,
                             "pred": summary.state,
                             "confidence": summary.confidence_label,
+                            "score": round_score,
                         },
                     )
-                    session.log(
-                        f"round {round_idx} captured: pred={summary.state} "
-                        f"({summary.confidence_label}); press u/s/n to label GT"
-                    )
+                    if auto_rounds > 0:
+                        # Unattended mode: no operator to press u/s/n, so keep
+                        # the round rows without GT and immediately line up the
+                        # next one. `sb-sim bridge` forwards `round_captured`.
+                        save_pending_without_label()
+                        auto_round_next = now + auto_rounds
+                        session.log(
+                            f"round {round_idx} captured: pred={summary.state} "
+                            f"({summary.confidence_label}) score={round_score}; "
+                            f"auto next round in {auto_rounds:.0f}s"
+                        )
+                    else:
+                        session.log(
+                            f"round {round_idx} captured: pred={summary.state} "
+                            f"({summary.confidence_label}) score={round_score}; "
+                            f"press u/s/n to label GT"
+                        )
             elif log_frames and not round_active:
                 row = build_frame_row(
                     session_id=session_id,

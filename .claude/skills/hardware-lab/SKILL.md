@@ -38,7 +38,8 @@ App 真实模式：`USE_MOCK=false`，邮箱+密码登录（首次注册需要�
 ```bash
 # 1) 固件（本机无 pio）
 uvx --from platformio pio run -d tools/hardware_lab/firmware/camera-stream-s3 -e camera-stream-s3
-# 2) 手动 BOOT+RST → esptool flash-id 必须 16MB → 16MB read-flash 备份 → 单次 write-flash 四镜像
+# 2) 首次手动 BOOT+RST（之后 --before usb-reset 自动进 ROM）→ flash-id 必须 16MB →
+#    16MB read-flash 备份 → 单次 write-flash 四镜像，--after watchdog-reset 才会真正重启进 app
 #    （完整命令见 tools/hardware_lab/firmware/camera-stream-s3/README.md）
 # 3) 出图
 curl -s -o /tmp/s3cam.jpg "http://<ip>/jpg" && file /tmp/s3cam.jpg   # 640x480 JPEG
@@ -57,7 +58,10 @@ cd tools/posture_lab && .venv/bin/python posture_lab.py --stream-url "http://<ip
 - `secrets.h` 放**工程根目录**（`-I${PROJECT_DIR}` 才会被 `__has_include` 看见），从 `desk-dock-s3/secrets.h.example` 复制，换真实 **2.4 GHz** SSID/密码，**删掉 `WIFI_CHANNEL 6`**；gitignored，不提交不打印。已保存的 Mac Wi-Fi 密码可用 `security find-generic-password -s AirPort -a "<SSID>" -w` 取（可能弹钥匙串授权框），用完即删。
 - 没有 `secrets.h`/STA 失败时降级 SoftAP：SSID `s3cam-posture` / 密码 `posture1234` / IP `192.168.4.1`，串口同时打印板子扫到的 2.4 GHz 列表；Mac 连热点即可取图。
 - 判据（2026-12-11 真板实测）：`psram: found=1 size=8388608` → `# cam init rc=0` → `sensor: pid=0x26` → `# wifi sta ip=192.168.2.174 rssi=-53` → `# http ready`；`curl /jpg` 200 / 640×480；`/stream` OpenCV ≈14 fps。首帧可能偏黑（曝光未收敛），等 5 s。
+- **喇叭测试音（2026-12-12 实测出声）**：固件同时初始化 I2S0 TX，`GET /tone` 播 1 kHz / 1 s。接线 BCLK=GPIO40、LRC=GPIO41、DIN=GPIO42、SD→3V3（悬空=静音）、GAIN 悬空、Vin 5V、GND 共地；喇叭接模块蓝色端子 +/−（BTL，任一端不得接 GND/VCC）。`curl http://<ip>/tone` 返回 `{"tone":1000,"ms":1000,"ok":true}` 后靠人耳确认；`/jpg`、`/stream` 不受影响。
+- **提醒播放闭环（2026-12-12 实测）**：后端调度器 `reminder/command` → bridge（`--audio-url http://<ip>`）→ 真板播报 → 回 `reminder action=spoken`。实测同一 `request_id` 行由 `sent` 更新为 `spoken`，App `/reminders` 显示 `today_count=1 / last 13:19 / next 13:49`。`/play` 是内置提示音（drink 上行三音、posture 双短音+低音）；整句语音走 `/playurl`：`bridge --tts`（macOS `say -v Tingting` + `afconvert` 16 kHz mono PCM）或 `bridge --audio-clip-dir <dir>`（`<dir>/{drink,posture}.wav`，可用 `tools/hardware_lab/scripts/make_voice_clips.sh` 生成），bridge 起临时 HTTP 服务自动探测本机 LAN IP 供板子拉流，`--audio-timeout` 默认 15 s。2026-12-12 两种都实测 `audio posture wav -> {"ok":true}` → `spoken`（DB id 67/68），播完 `/jpg` 200。`say -v Flo/Eddy` 念中文只出 ~0.14 s，别用。`bridge --audio-url` 需同时带 `--presence --hold`，否则设备离线、调度器不会下发。
 - 板子 HTTP 服务**单客户端**：lab 占着 `/stream` 时外部 `curl /jpg` 会超时（http=000），不代表板子挂了。`/stream` 也可能静默卡死（帧时间戳长时间不更新 → 日志 `camera read failed; stopping`，lab 正常退出）；判断在跑看 `pgrep -f posture_lab.py` 与最新 events 文件，重起会话即可，无需重启板子。
+- **摄像头→喇叭实时联动（2026-12-12 实测）**：bridge 加 `--slouch-remind`（`posture-events` 收到 `kind=slouch` 立即播 posture 语音，`--slouch-cooldown` 默认 15 s，演示可 10 s）。固件把 `/tone`、`/play`、`/playurl` 同时注册到**音频专用 81 口**（第二个 httpd 实例）：`/stream` 被 posture_lab 占住时 80 口音频会超时，81 口独立可用（实测流保持时 `:81/play` 0.71 s、`:81/playurl` 2.2 s 播完 2.28 s WAV）。演示视频跑法：`posture_lab --stream-url ... --auto-rounds 3 --round-frames 3 --round-interval 1`（约 5 s 一轮；窗口 “Posture Lab”，按 `c` 重做 5 s 校准）+ `bridge ... --audio-url http://<ip>:81 --audio-clip-dir /tmp/sbclips --slouch-remind`；App 音量设 100。校验出声可用 Mac 麦克风 ffmpeg 录音 + volumedetect（语音段 RMS 明显高于静音）。**slouch 播报是本地钩子，不生成后端 `reminder_events`，App 提醒计数不增加**；后端提醒仍是定时器（非单轮触发）。
 
 ## Wokwi 网页
 
@@ -84,6 +88,8 @@ cd tools/posture_lab && .venv/bin/python posture_lab.py --stream-url "http://<ip
 
 - `--source` 支持 `stdin`、`file:`、`serial:/dev/cu.usbmodem...`。
 - 桥不实现 OTA：收到 `ota/command` 默认回报 `failed/ota_unsupported`；用 `sb-sim run` 验证真实 OTA。
+- `--audio-url http://<板子IP>`：提醒闭环用。收到 `reminder/command` 先播报（音量取 settings），成功才回 `spoken`；失败回 `skipped/audio_unavailable`。不配则维持模拟回执。
+- `--tts` / `--audio-clip-dir <dir>`：整句语音（`/playurl` 流式 WAV）。预置优先于 TTS，缺 `<scene>.wav` 才回落 `--tts`，再缺才回 `/play` 提示音。`--tts-voice` 默认 `Tingting`，可 `--tts-drink-text`/`--tts-posture-text` 改词；`--audio-serve-host` 覆盖自动探测的 LAN IP。
 - 同一 `device_id` 只能有一个进程（MQTT `client_id` 冲突会反复离线）。
 
 ## 水质状态与趋势
@@ -105,7 +111,7 @@ cd tools/posture_lab && .venv/bin/python posture_lab.py --stream-url "http://<ip
 ```bash
 cd server && uv run ruff check app tests && uv run pytest -q          # 48 tests
 cd admin && npm run lint && npm run build
-cd tools/device_sim && uv run python -m unittest discover -s tests -v # 10 tests
+cd tools/device_sim && uv run python -m unittest discover -s tests -v # 19 tests
 cd tools/posture_lab && .venv/bin/python -m pytest -q                 # 11 tests
 cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --email e2e-app@test.dev --password "$APP_PASSWORD" --email-code "$APP_EMAIL_CODE" --admin-password "$ADMIN_PASSWORD" --timeout 90
 cd .. && flutter analyze && flutter test                                  # 42 tests
@@ -124,6 +130,7 @@ cd .. && flutter analyze && flutter test                                  # 42 t
 - **真板 USB 没有串口输出**：少 `-DARDUINO_USB_CDC_ON_BOOT=1`；板上没有 CP210x/CH34x，Arduino 固件必须开 HWCDC。
 - **`psram: size=0`**：`board_build.memory_type` 不对。N16R8 用 `qio_opi`（板 json 默认拼出 `qio_qspi` 会丢 PSRAM），并加 `-DBOARD_HAS_PSRAM`。判据用 `esp_psram_get_size()`，`psramFound()` 在 `CONFIG_SPIRAM_BOOT_INIT` 下恒真。
 - **esptool 连不上（MicroPython 板）**：4001 端口不是 ROM 协议，`--before usb-reset`/1200bps touch/REPL 里拉 GPIO0 再 reset 全无效；必须**手动按住 BOOT → 点 RST → 松开**。烧过一次 Arduino 固件后 USB-Serial-JTAG 可用 `--before usb-reset` 自动进 ROM，不用再按 BOOT。`read-flash`/`write-flash` 用 `--before no-reset --after no-reset` 保持下载模式，四个镜像一次 `write-flash` 写完。
+- **USB-Serial-JTAG 烧完不重启**：esptool v5.4.0 `--after hard-reset` 只打印 `Hard resetting via RTS pin...`，芯片实际仍停在下载模式（下次连接报 `Stub flasher is already running`，app 不跑）；改用 `--after watchdog-reset` 实测启动成功。`--after usb-reset` 不是合法值（只有 `--before usb-reset`）。
 - **摄像头固件反复重启，`assert failed: xQueueSemaphoreTake queue.c:1709 (( pxQueue ))`**：`httpd_start()` 内部 `socket()` 时 lwIP 未初始化。只初始化了摄像头、没调任何 `WiFi.mode()/begin()` 时必崩（栈：`httpd_server_init` → `lwip_socket` → `sys_mutex_lock`）。修复：`httpd_start()` 之前先 `WiFi.mode(WIFI_STA)` 或 `WiFi.mode(WIFI_AP)`——`esp_netif_init()` 只在这些调用里发生。
 - **根目录 `secrets.h` 不生效**：`__has_include("secrets.h")` 从 `src/main.cpp` 出发只搜 `src/` 与 `-I` 路径；`platformio.ini` 要有 `-I${PROJECT_DIR}`。判据：clean build 后 `strings .pio/build/.../firmware.elf | grep <SSID>` 应为 1。改 `secrets.h` 后 PlatformIO 不会自动重编，要 `pio run -t clean` 或删 `.pio/build/.../src`。
 - **SCCB 扫不到摄像头**：XCLK 必须 ≥2 MHz 才应答（1 MHz 失败）。`I2C.scan()` 返回 48=0x30 是摄像头，不是 ADS1115。
@@ -133,6 +140,6 @@ cd .. && flutter analyze && flutter test                                  # 42 t
 
 ## 边界
 
-- 已验证：双型号云端模拟、Wokwi 串口桥、方案 B 固件直连（双模式编译 + device 凭证经 `ws://…:8080/mqtt` 发布 hello/status/heartbeat 并云端落库、`ota/command`+`command` SUBACK granted）、OTA 拒绝、双模型 OTA E2E、管理端水质展示/趋势、App 账号登录+绑定码绑定+每用户 app MQTT 联调（本机与云端）、提醒调度/命令回执、后端 48 tests、admin build、**真板 OV2640 出图**（STA `192.168.2.174`，`/jpg` 200 / 640×480，`/stream` OpenCV ≈14 fps，`posture_lab` 30 s 处理 349 帧）、SoftAP 降级（`s3cam-posture`/`192.168.4.1`）。
-- 未验证：Wokwi 模拟器内直连整链路（需 VS Code 手动 Start Simulator）、真板面包板、**真板坐姿准确率**（出图已验：`/jpg` 640×480、`/stream` ≈14 fps）、MAX98357A、BLE/无线充、真实 OTA flash。
+- 已验证：双型号云端模拟、Wokwi 串口桥、方案 B 固件直连（双模式编译 + device 凭证经 `ws://…:8080/mqtt` 发布 hello/status/heartbeat 并云端落库、`ota/command`+`command` SUBACK granted）、OTA 拒绝、双模型 OTA E2E、管理端水质展示/趋势、App 账号登录+绑定码绑定+每用户 app MQTT 联调（本机与云端）、提醒调度/命令回执、后端 48 tests、admin build、**真板 OV2640 出图**（STA `192.168.2.174`，`/jpg` 200 / 640×480，`/stream` OpenCV ≈14 fps，`posture_lab` 30 s 处理 349 帧）、SoftAP 降级（`s3cam-posture`/`192.168.4.1`）、**MAX98357A 测试音**（I2S GPIO40/41/42，SD→3V3，`/tone` 1 kHz/1 s 实测出声）、**提醒→真板出声→回执闭环**（`bridge --audio-url` + `/play`，2026-12-12 实测）、**TTS/预置语音→`/playurl`→回执**（Tingting 与 `--audio-clip-dir`，2026-12-12 实测）、**音频 81 口并发**（流保持时仍可播报）与 **slouch→即时播报**（合成事件实测）。
+- 未验证：Wokwi 模拟器内直连整链路（需 VS Code 手动 Start Simulator）、真板面包板、**真板坐姿准确率**（出图已验：`/jpg` 640×480、`/stream` ≈14 fps）、App 录音上传/后端音频文件下发、BLE/无线充、真实 OTA flash。
 - 详细材料：`docs/hardware-simulation/`；Obsidian 归档：`docs/obsidian/硬件模拟环境.md`。

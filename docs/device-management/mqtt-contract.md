@@ -257,6 +257,7 @@ LWT：
 ```
 
 - `settings` retain，设备重连后补发；`reminder/command` 不 retain。
+- 实验台真板路径（`sb-sim bridge --audio-url http://<板子IP>`）：收到提醒后先播报再回执，成功才回 `action=spoken`；HTTP 失败回 `action=skipped`、`reason=audio_unavailable`。默认调 `/play?scene=&volume=` 播内置提示音；加 `--tts` 或 `--audio-clip-dir` 时改由 bridge 起临时 HTTP 服务、调 `/playurl?url=&volume=` 流式播放整句 PCM WAV（16-bit，推荐 16 kHz 单声道）。未配 `--audio-url` 的模拟器仍直接回 `spoken`。
 
 ## App 实时 topic
 

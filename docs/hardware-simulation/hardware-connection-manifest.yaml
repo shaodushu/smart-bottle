@@ -1,6 +1,17 @@
 # 硬件连接单一事实源
 # - real-dock-s3 / real-base-s3: 真实两块 ESP32-S3 板
 # 真实针号未从原理图/网表确认的必须写 TBD，禁止猜测。
+# 2026-12-08 单板验证：一块 ESP32-S3-N16R8-CAM 接全部外设，dock/base 双 device_id 链路本轮不验；
+# 到手先核对该板 pinout，再决定是否沿用下表 GPIO4-14，不得照搬猜针号。
+# 2026-12-09 当前阶段不接 OLED：下表 OLED SDA/SCL 属产品级接口，后续显示阶段再启用；I2C 本期只留 ADS1115。
+# 2026-12-09 供电：一块板由电脑 USB 口（Type-C 线）供电并输出串口；830 孔面包板已有，MB-102 不买，
+# 5V 从板子 5V 脚引到面包板轨；5V3A 充电头仅备用且与电脑 USB 二选一，切换后串口需另接 USB-TTL。
+# 2026-12-09 本期范围：只接 TDS AO→AIN1、HX711、按键、音频与摄像头；不接 DS18B20 / 浊度 / 超声 / OLED，
+# 不买 1413µS/cm 标液；下表这些器件的针脚属产品级预留，本期不启用，也不做温补与 TDS 绝对值标定。
+# 2026-12-11 实测定案：本轮只做 OV2640 → Wi-Fi MJPEG → Mac 端 MediaPipe 坐姿识别；
+# 摄像头独占 GPIO4–18，与下列 dock 外设二选一，本轮 dock 侧一项都不接。
+# 2026-12-12 实测：MAX98357A I2S 接 GPIO40/41/42，SD→3V3、Vin→5V，camera-stream-s3 的 /tone
+# 测试音已出声；摄像头（GPIO4–18）与 I2S 可同时工作（同一块 N16R8-CAM 板）。
 version: 1
 target_chip: esp32s3
 
@@ -62,21 +73,57 @@ real_dock_s3:
       connector: 排针
       voltage: 3V3
       notes: 330R
-    - signal: OV2640 DVP
-      pin: TBD
-      connector: J5 (FPC6)
-      voltage: 3V3/5V
-      notes: 按产品原理图/J5 针号；相机产品链路未完成
+    # 2026-12-11 实测：ESP32-S3-N16R8-CAM 板载 OV2640（FPC 已压好），
+    # 引脚映射与 framework 的 CAMERA_MODEL_ESP32S3_EYE 一致；PWDN/RESET 均未引出(-1)。
+    # 摄像头独占 GPIO4–18：与此表其它外设（OLED SDA/SCL=4/5、HX711=7/8、DS18B20=6、
+    # HC-SR04=9/10、buzzer=12、button=13、LED=14）全部冲突，同一块板二选一。
+    - signal: OV2640 XCLK
+      pin: GPIO15
+      connector: J5 (FPC)
+      voltage: 3V3
+      notes: 固件输出 20 MHz；SCCB 只在 XCLK ≥2 MHz 时应答（1 MHz 实测失败）
+    - signal: OV2640 SIOD (SDA)
+      pin: GPIO4
+      connector: J5 (FPC)
+      voltage: 3V3
+      notes: SCCB 7-bit 地址 0x30；PID 0x26 / VER 0x42 / MIDH 0x7f / MIDL 0xa2
+    - signal: OV2640 SIOC (SCL)
+      pin: GPIO5
+      connector: J5 (FPC)
+      voltage: 3V3
+      notes: MicroPython 下 I2C.scan() 返回 48(=0x30)，别误认成 0x48 的 ADS1115
+    - signal: OV2640 VSYNC
+      pin: GPIO6
+      connector: J5 (FPC)
+      voltage: 3V3
+    - signal: OV2640 HREF
+      pin: GPIO7
+      connector: J5 (FPC)
+      voltage: 3V3
+    - signal: OV2640 PCLK
+      pin: GPIO13
+      connector: J5 (FPC)
+      voltage: 3V3
+    - signal: OV2640 D0-D7
+      pin: GPIO11/9/8/10/12/18/17/16
+      connector: J5 (FPC)
+      voltage: 3V3
+      notes: 顺序即 D0=11 D1=9 D2=8 D3=10 D4=12 D5=18 D6=17 D7=16
+    - signal: OV2640 PWDN/RESET
+      pin: -1 / -1
+      connector: J5 (FPC)
+      voltage: 3V3
+      notes: FPC 座未引出，camera_config_t 必须写 -1
     - signal: INMP441 I2S
       pin: TBD
       connector: J3
       voltage: 3V3
       notes: 按产品原理图/J3 针号
     - signal: MAX98357A I2S
-      pin: TBD
+      pin: GPIO40/41/42
       connector: LS1/J3
       voltage: 5V
-      notes: 4Ω 3W；按产品原理图/网表
+      notes: BCLK=40 / LRC=41 / DIN=42；SD→3V3（悬空=静音）、GAIN 悬空 9dB；2026-12-12 camera-stream-s3 /tone 测试音实测出声；喇叭接蓝色端子 +/−，BTL 输出任一端不得接 GND
 
 real_base_s3:
   device_id: real-base-01
@@ -101,7 +148,7 @@ real_base_s3:
       pin: ADS1115 AIN1
       connector: 探头/分压
       voltage: 0-3.3V
-      notes: 10k+10k 分压；TDS 探头
+      notes: 已购 TDS 模块 AO 0-2.3V，直连 AIN1 无需 10k+10k 分压；换 0-5V 探头时再分压。S3-CAM 真实 pinout 待核实
     - signal: turbidity OUT
       pin: ADS1115 AIN2
       connector: 探头/分压

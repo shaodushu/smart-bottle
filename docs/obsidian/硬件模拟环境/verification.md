@@ -72,7 +72,7 @@ cd tools/device_sim
 uv run python -m unittest discover -s tests -v
 ```
 
-- [x] ✅ 9 passed：双模型 profile、SBJSON 解析、telemetry 包装、posture 事件过滤。
+- [x] ✅ 10 passed：双模型 profile、SBJSON 解析、telemetry 包装、posture 事件过滤（含 `round_captured` 带 score）。
 
 ## 2. Wokwi 人工验收（P1）
 
@@ -97,28 +97,35 @@ uv run python -m unittest discover -s tests -v
 
 按 `docs/obsidian/面包板验证方案.md` 接线，逐项打勾：
 
+- [ ] ❌ 供电：Type-C 插电脑 USB；板子 5V 脚 → 面包板 5V 轨；MB-102 未接；5V3A 充电头未同时插入。
 - [ ] ❌ 断电通断：GND 全通；5 V 未串到 3V3/GPIO。
-- [ ] ❌ 上电 I2C 扫描：`0x48`（ADS1115）、`0x3C`（OLED）。
-- [ ] ❌ DS18B20 室温读数；手握升温。
-- [ ] ❌ TDS：1413 µS/cm 标准液单点标定；蒸馏水/盐水各读一组；记录 ADC/T/EC25/TDS。
-- [ ] ❌ 浊度：清水/标准浊度液各读一组。
-- [ ] ❌ 称重：HX711 去皮 + 100 g/500 g 线性与回零。
-- [ ] ❌ 超声：不同液位/距离读数稳定。
+- [ ] ❌ 上电 I2C 扫描：本期只应看到 `0x48`（ADS1115）；OLED `0x3C` 当前阶段不接，扫不到属正常。
+- [ ] ❌ 本期不接项：DS18B20（GPIO6）、浊度 SEN0189（AIN2）、超声 JSN-SR04T（GPIO9/10）均未接线；1413 µS/cm 标液未采购。
+- [ ] ❌ 蜂鸣器：GPIO12 经 1 kΩ + NPN 驱动，鸣叫可控（器件已有）。
+- [ ] ❌ TDS：清水/盐水各读一组，记录原始 ADC；**本期不做** 1413 µS/cm 标定、温补与 EC25/TDS 换算。
+- [ ] ❌ 称重：HX711 去皮 + 200 g 砝码或已知重物线性与回零。
 - [ ] ❌ Wi-Fi/MQTT：设备在管理后台上线；心跳/重量正确。
-- [ ] ❌ 摄像头：Mac `posture_lab` 先跑 10 人误报 ≤1 次/小时；ESP32-CAM MJPEG 到 App 留到真机。
+- [ ] ❌ 摄像头：Mac `posture_lab` 先跑 10 人误报 ≤1 次/小时；S3-CAM OV2640 MJPEG 到 App 留到真机。
+- [x] ✅ 2026-12-11 真板链路（无硬件复测）：`firmware/camera-stream-s3` 编译通过（RAM 12.5%/Flash 7.7%，16MB/DIO 镜像头）；假 MJPEG 服务器 → `posture_lab --stream-url --auto-rounds` 产出带 `score` 的 `round_captured`；合成事件经 `s3cam-posture-01` 入库 `posture_records`（upright 96 / slouch 58），设备 `online=1`，心跳线程在 `--follow` 下持续刷新 `last_seen_at`（停 100 s 仍在线）。
+- [x] ✅ 2026-12-11 真板烧录与出图（实测）：`usb-reset` 直接进 ROM，四镜像单次写入并校验；串口 `psram: found=1 size=8388608` → `# cam init rc=0` → `sensor: pid=0x26` → `# wifi sta ip=192.168.2.174 rssi=-53` → `# http ready`。`curl /jpg` 200 / 7890 B / 640×480；`/stream` OpenCV 5 s 读 69 帧（≈14 fps）；`posture_lab --stream-url` 跑 30 s 处理 349 帧（镜头对天花板，rounds=0）。**坐姿准确率仍未验**。
+- [x] ✅ 2026-12-12 MAX98357A 测试音：I2S BCLK=GPIO40 / LRC=GPIO41 / DIN=GPIO42，SD→3V3、Vin→5V；`curl /tone` 返回 `{"ok":true}` 且喇叭出声；`/jpg` 同时正常。
+- [x] ✅ 2026-12-12 提醒播放闭环：调度器 `reminder/command` → bridge `--audio-url` → 真板 `/play` 出声 → `reminder spoken`；DB 同一 `request_id` 由 `sent` 更新为 `spoken`，App 今日提醒计数 +1。
+- [x] ✅ 2026-12-12 TTS / 预置语音：bridge `--tts`（Tingting）或 `--audio-clip-dir` → 临时 HTTP 服务 → 真板 `/playurl` 流式播放 WAV（`{"ok":true}`）→ `reminder spoken`；DB id 67/68 均 `spoken`，播完 `/jpg` 仍 200。
+- [x] ✅ 2026-12-12 音频 81 口 + slouch 联动：`/stream` 保持连接时 `:81/play` 0.71 s、`:81/playurl` 2.2 s 播完 2.28 s WAV（80 口同时超时）；bridge `--slouch-remind` 对合成 slouch 与真实摄像头轮次（score 67）都触发 `slouch -> spoken`。Mac 麦克风校验：测试音频带高 31 dB、语音 RMS 高 25–30 dB。该播报不写后端 `reminder_events`。
 - [ ] ❌ 固件 OTA：真实 flash 写入/回滚（本期未实现，仅 sb-sim 验证后端状态机）。
 
 ## 4. 明确未验证项
 
 | 项 | 原因 |
 | --- | --- |
-| OV2640 成像 / FPC 接口 | Wokwi 不支持；无摄像头模组 |
+| OV2640 成像 / FPC 接口 | Wokwi 不支持；真板已出图（`/jpg` 640×480、`/stream` ~14 fps），坐姿准确率未验 |
 | ADS1115 时序/量程 | Wokwi 无官方件；等真板 |
-| TDS/浊度探头精度、长期漂移 | 需真实液体与标定液 |
+| TDS 原始值趋势、称重线性、长期漂移 | 本期只验趋势；绝对值标定需标液与温补（后续） |
 | HX711 机械结构/回零 | 需真实支架与砝码 |
 | BLE 瓶底→基座 | 仓库无 BLE 桥接固件 |
 | Wi-Fi RF/天线/功耗 | Wokwi/串口桥不覆盖 |
-| 无线充 TX/RX、IP5306、MAX98357A | 需硬件 |
+| 无线充 TX/RX、IP5306 | 需硬件 |
+| 自定义录音 / TTS / 音频下发 | TTS 与预置 WAV 已能经真板 `/playurl` 播放（2026-12-12）；App 录音上传 / 后端音频文件下发未做 |
 | 真实 OTA flash/回滚 | 本期固件未实现 OTA |
 | App ↔ 后端 ↔ 设备 | App 仍 Mock；服务端无 App 业务 API |
 | 立板摄像头几何/端侧 S3 推理 | 需产品机位与固件 |
