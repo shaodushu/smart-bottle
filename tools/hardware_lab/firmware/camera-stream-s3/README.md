@@ -125,6 +125,7 @@ curl 'http://<ip>/weight?tare=1'     # 当前载荷清零，offset 写入 NVS
 - **未标定时 `scale=1.0`，`weight_g` 等于原始计数，不是克。** 必须用已知重量标定一次。
 - 标定：空载 `?tare=1` 记下 `offset` → 放已知砝码（如 200 g）读 `raw` → `scale = (raw - offset) / 200` → `curl 'http://<ip>/weight?scale=<scale>'`。`scale` 与 `offset` 都存 NVS（namespace `hx711`），重启不丢。
 - HX711 转换率约 10 Hz；接口用 `wait_ready_timeout(300 ms)` + `read_average(3)`，同一秒内连发三次都返回 `ready:true`。模块未接/接线松时 DOUT 一直为高，固件**不会卡在 `begin()/read()`**，只返回 `ready:false`（启动日志 `# hx711 not ready`）。
+- **2026-12-13 唤醒坑修复**：PD_SCK 被高电平保持 >60 µs 会让 HX711 进入掉电态，回到低电平后首次转换约需 400 ms。旧逻辑在 SCK 悬空/被拉高时直接放弃，或每次 `/weight` 用上拉探针反复拉高 SCK，会让模块每秒重新掉电、永远等不到 DOUT 变低。现在 `initHx711()` 第一次把 SCK 拉低并保持，轮询 DOUT 最多 500 ms，之后再 `begin()`；实测启动日志 `# hx711 ready dt=1 sck=2 scale=401.3900 offset=416004`，空载 `/weight` 返回 `ready:true raw≈415.6k weight≈-1.0 g`，bridge/后端/App 恢复真实重量。
 - 2026-12-12 实测：空载 raw ≈ 417.8k、计数噪声约 ±50；`?tare=1` 后 `weight_g` 归零；`/stream` 被占用时 `:81/weight` 仍能返回样本；`/jpg` 仍为 640×480，`/play` 照常 `ok:true`。**200 g 砝码标定结果：`scale=401.3900 counts/g`、`offset=417841`，连续 5 次读数为 199.9–200.0 g**（已写入本板 NVS）。卸载 200 g 后出现约 **-3 g 零漂**，空载重新 `?tare=1` 后 `offset=416628`，读数为 -0.1~+0.1 g；即砝码取下后建议重新去皮。**50 g 砝码实测 51.0–51.2 g（偏高约 1.1 g）；单点 200 g 标定在低载段有约 2% 误差，需要 50 g+200 g 双点重算 `scale`。**
 
 ## 水质（ADS1115 + TDS Board V1.0）

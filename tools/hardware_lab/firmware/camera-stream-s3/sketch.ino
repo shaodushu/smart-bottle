@@ -367,10 +367,45 @@ static void initHx711() {
   // DOUT idles high until a conversion is ready. A missing/miswired HX711
   // leaves it high, and HX711::begin()/read() would block boot waiting for it,
   // so only initialise when the line is already low and retry lazily.
+  //
+  // PD_SCK must idle low: a high pulse longer than 60us puts the HX711 into
+  // power-down, and it then needs ~400ms after PD_SCK returns low before the
+  // first conversion. Drive SCK low once and leave it there. Do NOT probe SCK
+  // with INPUT_PULLUP on every request: that re-enters power-down and resets
+  // the 400ms window before DOUT can ever go low.
+  static bool sckWoken = false;
+  if (!sckWoken) {
+    pinMode(PIN_HX_SCK, OUTPUT);
+    digitalWrite(PIN_HX_SCK, LOW);
+    sckWoken = true;
+    unsigned long wakeStart = millis();
+    while (millis() - wakeStart < 500) {
+      pinMode(PIN_HX_DT, INPUT_PULLUP);
+      if (digitalRead(PIN_HX_DT) == LOW) {
+        break;
+      }
+      delay(10);
+    }
+  }
   pinMode(PIN_HX_DT, INPUT_PULLUP);
+  delay(2);
+  int dtUp = digitalRead(PIN_HX_DT);
+  pinMode(PIN_HX_DT, INPUT_PULLDOWN);
+  delay(2);
+  int dtDown = digitalRead(PIN_HX_DT);
+  pinMode(PIN_HX_DT, INPUT_PULLUP);
+  if (dtUp != dtDown) {
+    if (!warned) {
+      logLine("# hx711 dt floating (up=%d down=%d), check DT wire", dtUp,
+              dtDown);
+      warned = true;
+    }
+    return;
+  }
   if (digitalRead(PIN_HX_DT) == HIGH) {
     if (!warned) {
-      logLine("# hx711 not ready (dt=%d sck=%d)", PIN_HX_DT, PIN_HX_SCK);
+      logLine("# hx711 not ready (dt=%d sck=%d) sckDrive=%d", PIN_HX_DT,
+              PIN_HX_SCK, digitalRead(PIN_HX_SCK));
       warned = true;
     }
     return;
