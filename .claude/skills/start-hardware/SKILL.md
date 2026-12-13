@@ -24,6 +24,59 @@ curl -fsS http://127.0.0.1:8080/healthz  # {"status":"ok",...}
 - 后端没起：`./tools/hardware_lab/scripts/lab.sh up`。
 - 同一 `device_id` 只能有一条 bridge；先 `pgrep -fl 'sb-sim bridge'`，有旧进程先停。
 
+## 0.5 烧录固件（改了 `sketch.ino` 后）
+
+当前真机代码：`tools/hardware_lab/firmware/camera-stream-s3/sketch.ino`（唯一源码；`src/main.cpp` 由构建脚本复制生成，gitignored）。**烧录不会自动发生**，改完代码要手动编译 + 烧录。
+
+### 编译
+
+```bash
+cd /Users/baymax/Code/smart-bottle/tools/hardware_lab/firmware/camera-stream-s3
+mkdir -p src && cp sketch.ino src/main.cpp
+cd /Users/baymax/Code/smart-bottle
+uvx --from platformio pio run -d tools/hardware_lab/firmware/camera-stream-s3 -e camera-stream-s3
+```
+
+产物：`tools/hardware_lab/firmware/camera-stream-s3/.pio/build/camera-stream-s3/firmware.bin`。
+
+### 烧 app（日常改代码，只写 0x10000）
+
+板子当前跑着 Arduino 固件时，USB-Serial-JTAG 可用 `--before usb-reset` 自动进下载模式：
+
+```bash
+cd /Users/baymax/Code/smart-bottle
+PORT=$(ls /dev/cu.usbmodem* | head -1)   # 多口时手动选；如 /dev/cu.usbmodem1101
+uvx --from esptool esptool --chip esp32s3 -p "$PORT" -b 460800 \
+  --before usb-reset --after watchdog-reset \
+  write-flash -z --flash-mode dio --flash-freq 80m --flash-size 16MB \
+  0x10000 tools/hardware_lab/firmware/camera-stream-s3/.pio/build/camera-stream-s3/firmware.bin
+```
+
+### 首次/换 bootloader/分区表（四个镜像一次写）
+
+```bash
+B=tools/hardware_lab/firmware/camera-stream-s3/.pio/build/camera-stream-s3
+BOOT_APP0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
+uvx --from esptool esptool --chip esp32s3 -p "$PORT" -b 460800 \
+  --before usb-reset --after watchdog-reset \
+  write-flash -z --flash-mode dio --flash-freq 80m --flash-size 16MB \
+  0x0 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 $BOOT_APP0 0x10000 $B/firmware.bin
+```
+
+- **四个镜像必须在同一次 `write-flash` 里写完**；拆开调用会复位到还没生效的 app。
+- 板子已经在下载模式（刚备份过/手动 BOOT+RST）时，把 `--before usb-reset` 换成 `--before no-reset`，端口可能重新枚举，重新 `ls /dev/cu.usbmodem*`。
+- `--after watchdog-reset` 才会真正重启进 app；`--after hard-reset` 可能停在下载模式。
+- **首次烧录前先备份 16 MB**（`flash-id` 必须报 16MB，`read-flash 0 0x1000000` 文件正好 16777216 字节）；完整命令和 MicroPython 手动进下载模式见 `tools/hardware_lab/firmware/camera-stream-s3/README.md` §烧录。
+- `secrets.h` 放工程根目录（gitignored，不要提交/打印）。改 Wi-Fi 后 PlatformIO 不会自动重编，需 `pio run -t clean` 或删 `.pio/build/camera-stream-s3/src`。
+
+烧完验证（IP 没变时）：
+
+```bash
+curl -s http://192.168.2.174:81/weight
+curl -s http://192.168.2.174:81/tds
+curl -s -o /tmp/s3cam.jpg http://192.168.2.174/jpg && file /tmp/s3cam.jpg
+```
+
 ## 1. 起 bridge（称重/TDS/音频/喝水 → MQTT）
 
 ```bash

@@ -44,7 +44,7 @@ App 真实模式：`USE_MOCK=false`，邮箱+密码登录（首次注册需要�
 uvx --from platformio pio run -d tools/hardware_lab/firmware/camera-stream-s3 -e camera-stream-s3
 # 2) 首次手动 BOOT+RST（之后 --before usb-reset 自动进 ROM）→ flash-id 必须 16MB →
 #    16MB read-flash 备份 → 单次 write-flash 四镜像，--after watchdog-reset 才会真正重启进 app
-#    （完整命令见 tools/hardware_lab/firmware/camera-stream-s3/README.md）
+#    （完整命令见 start-hardware 技能 §0.5 和 tools/hardware_lab/firmware/camera-stream-s3/README.md）
 # 3) 出图
 curl -s -o /tmp/s3cam.jpg "http://<ip>/jpg" && file /tmp/s3cam.jpg   # 640x480 JPEG
 # 4) Mac 推理（无人值守）
