@@ -10,6 +10,8 @@ import '../../providers/device_provider.dart';
 import '../../router/route_paths.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/app_toast.dart';
+import 'auth_common.dart';
 import 'auth_widgets.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -19,39 +21,40 @@ class LoginScreen extends ConsumerStatefulWidget {
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends ConsumerState<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen>
+    with EmailCodeCountdown {
   late final TextEditingController _email;
-  late final TextEditingController _password;
+  late final TextEditingController _code;
   late final FocusNode _emailFocus;
-  late final FocusNode _passwordFocus;
-  bool _obscure = true;
+  late final FocusNode _codeFocus;
+  bool _sendingCode = false;
   String? _emailError;
-  String? _passwordError;
+  String? _codeError;
   String _lastEmailText = '';
-  String _lastPasswordText = '';
+  String _lastCodeText = '';
 
   @override
   void initState() {
     super.initState();
     _email = TextEditingController()..addListener(_syncTexts);
-    _password = TextEditingController()..addListener(_syncTexts);
+    _code = TextEditingController()..addListener(_syncTexts);
     _emailFocus = FocusNode()..addListener(_syncFocus);
-    _passwordFocus = FocusNode()..addListener(_syncFocus);
+    _codeFocus = FocusNode()..addListener(_syncFocus);
   }
 
   void _syncTexts() {
     final emailChanged = _email.text != _lastEmailText;
-    final passwordChanged = _password.text != _lastPasswordText;
-    if (!emailChanged && !passwordChanged) return;
+    final codeChanged = _code.text != _lastCodeText;
+    if (!emailChanged && !codeChanged) return;
     if (mounted) {
       setState(() {
         if (emailChanged) {
           _lastEmailText = _email.text;
           _emailError = null;
         }
-        if (passwordChanged) {
-          _lastPasswordText = _password.text;
-          _passwordError = null;
+        if (codeChanged) {
+          _lastCodeText = _code.text;
+          _codeError = null;
         }
       });
     }
@@ -64,13 +67,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void dispose() {
     _email.dispose();
-    _password.dispose();
+    _code.dispose();
     _emailFocus.dispose();
-    _passwordFocus.dispose();
+    _codeFocus.dispose();
     super.dispose();
   }
 
-  bool get _groupFocused => _emailFocus.hasFocus || _passwordFocus.hasFocus;
+  bool get _groupFocused => _emailFocus.hasFocus || _codeFocus.hasFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -79,6 +82,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     ref.listen<AuthState>(authProvider, (previous, next) async {
       if (previous?.isLoggedIn != true && next.isLoggedIn && mounted) {
+        final created = next.session?.isNewUser == true;
+        showAppToast(
+          context,
+          created ? '账号已创建，欢迎！' : '登录成功',
+          tone: AppToastTone.success,
+        );
         await ref.read(bootstrapProvider.notifier).refresh();
         if (!context.mounted) return;
         final paired = ref.read(deviceProvider).paired;
@@ -138,7 +147,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     ),
                                     const SizedBox(height: 8),
                                     Text(
-                                      '登录后只能看到你绑定的设备与数据。',
+                                      '输入邮箱验证码即可登录，无需密码。',
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         fontSize: 13,
@@ -169,46 +178,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                                 AutofillHints.email,
                                               ],
                                               onSubmitted: (_) =>
-                                                  _passwordFocus.requestFocus(),
+                                                  _codeFocus.requestFocus(),
                                             ),
                                             const AuthGroupDivider(),
                                             AuthFieldRow(
-                                              controller: _password,
-                                              focusNode: _passwordFocus,
-                                              icon: CupertinoIcons.lock,
-                                              hint: '密码',
-                                              errorText: _passwordError,
-                                              focused: _passwordFocus.hasFocus,
+                                              controller: _code,
+                                              focusNode: _codeFocus,
+                                              icon: CupertinoIcons.chat_bubble,
+                                              hint: '验证码',
+                                              errorText: _codeError,
+                                              focused: _codeFocus.hasFocus,
                                               enabled: !auth.busy,
-                                              obscure: _obscure,
+                                              keyboardType:
+                                                  TextInputType.number,
                                               textInputAction:
                                                   TextInputAction.done,
                                               autofillHints: const [
-                                                AutofillHints.password,
+                                                AutofillHints.oneTimeCode,
                                               ],
                                               onSubmitted: (_) => _submit(),
-                                              suffix: IconButton(
-                                                onPressed: () => setState(
-                                                  () => _obscure = !_obscure,
-                                                ),
-                                                icon: Icon(
-                                                  _obscure
-                                                      ? Icons
-                                                            .visibility_outlined
-                                                      : Icons
-                                                            .visibility_off_outlined,
-                                                  size: 19,
-                                                  color: tokens.sub,
-                                                ),
-                                                padding: EdgeInsets.zero,
-                                                constraints:
-                                                    const BoxConstraints.tightFor(
-                                                      width: 44,
-                                                      height: 44,
-                                                    ),
-                                                tooltip: _obscure
-                                                    ? '显示密码'
-                                                    : '隐藏密码',
+                                              trailing: AuthSendCodeAction(
+                                                enabled:
+                                                    !codeSending &&
+                                                    !_sendingCode &&
+                                                    !auth.busy,
+                                                label: codeSending
+                                                    ? '${codeSecondsLeft}s 后重发'
+                                                    : _sendingCode
+                                                    ? '发送中…'
+                                                    : '获取验证码',
+                                                onTap: _sendCode,
                                               ),
                                             ),
                                           ],
@@ -226,45 +225,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                         ),
                                       ),
                                     ],
-                                    const SizedBox(height: 2),
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: AuthLink(
-                                        label: '忘记密码？',
-                                        onTap: () => context.push(
-                                          RoutePaths.forgotPassword,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 16),
+                                    const SizedBox(height: 20),
                                     AppButton(
                                       label: auth.busy ? '正在登录…' : '登录',
                                       loading: auth.busy,
                                       expand: true,
                                       height: 52,
-                                      onPressed: auth.busy ? null : _submit,
+                                      onPressed: auth.busy || _sendingCode
+                                          ? null
+                                          : _submit,
                                     ),
                                     const SizedBox(height: 18),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          '还没有账号？',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w400,
-                                            color: tokens.sub,
-                                          ),
-                                        ),
-                                        AuthLink(
-                                          label: '注册新账号',
-                                          onTap: () =>
-                                              context.push(RoutePaths.register),
-                                        ),
-                                      ],
+                                    Text(
+                                      '未注册的邮箱会自动创建账号，昵称和头像由系统随机分配。',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w400,
+                                        height: 1.55,
+                                        color: tokens.sub,
+                                      ),
                                     ),
-                                    const SizedBox(height: 22),
+                                    const SizedBox(height: 14),
                                     Row(
                                       mainAxisAlignment:
                                           MainAxisAlignment.center,
@@ -303,25 +285,41 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
+  Future<void> _sendCode() async {
+    final emailError = validateEmail(_email.text);
+    if (emailError != null) {
+      setState(() => _emailError = emailError);
+      _emailFocus.requestFocus();
+      return;
+    }
+    setState(() => _sendingCode = true);
+    final error = await ref.read(authProvider.notifier).sendCode(_email.text);
+    if (!mounted) return;
+    setState(() => _sendingCode = false);
+    if (error != null) {
+      showAppToast(context, error);
+      return;
+    }
+    startCodeCountdown(60);
+    showAppToast(context, '验证码已发送，10 分钟内有效', tone: AppToastTone.success);
+  }
+
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
-    final email = _email.text.trim();
-    final emailError = email.isEmpty
-        ? '请填写邮箱'
-        : (!email.contains('@') ? '邮箱格式不正确' : null);
-    final passwordError = _password.text.isEmpty ? '请填写密码' : null;
-    if (emailError != null || passwordError != null) {
+    final emailError = validateEmail(_email.text);
+    final codeError = _code.text.trim().isEmpty ? '请填写邮箱验证码' : null;
+    if (emailError != null || codeError != null) {
       setState(() {
         _emailError = emailError;
-        _passwordError = passwordError;
+        _codeError = codeError;
       });
       if (emailError != null) {
         _emailFocus.requestFocus();
       } else {
-        _passwordFocus.requestFocus();
+        _codeFocus.requestFocus();
       }
       return;
     }
-    await ref.read(authProvider.notifier).login(email, _password.text);
+    await ref.read(authProvider.notifier).login(_email.text, _code.text);
   }
 }

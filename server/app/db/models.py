@@ -370,8 +370,11 @@ class AppUser(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
+    # Code-only accounts keep this empty; the column stays for旧库兼容.
+    password_hash: Mapped[str] = mapped_column(String(255), default="")
     display_name: Mapped[str] = mapped_column(String(64), default="")
+    # 随机分配的头像（emoji），App 直接渲染。
+    avatar: Mapped[str] = mapped_column(String(16), default="")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_login_count: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)

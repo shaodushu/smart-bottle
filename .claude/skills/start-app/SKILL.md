@@ -48,14 +48,14 @@ flutter run -d "$UDID" --debug \
 
 ## 3. 登录与绑定
 
-正常流程：App 内邮箱+密码登录 → 添加设备 → 输入设备 ID + 绑定码。绑定码在管理端 <http://127.0.0.1:3000>（或网关 <http://127.0.0.1:8080>）的「设备详情」。
+正常流程：App 内邮箱+验证码登录（未注册会自动建号）→ 添加设备 → 输入设备 ID + 绑定码 → 「连接设备 WiFi」通过 BLE 写入家庭 WiFi。绑定码在管理端 <http://127.0.0.1:3000>（或网关 <http://127.0.0.1:8080>）的「设备详情」。iOS 模拟器没有真实 BLE 设备，配网页会搜不到设备，点「跳过，稍后设置」即可；真机验收见 `docs/device-management/provisioning.md`。
 
 自动化/无法手输时（登录页没法脚本点键盘），用注入 session 的方式：
 
-1. 注册测试账号：
-   - `POST /api/v1/app/auth/email-code` `{email,purpose:"register"}`
+1. 取测试账号的验证码并登录（未注册会自动建号）：
+   - `POST /api/v1/app/auth/email-code` `{"email":"..."}`
    - 未配 SMTP 时验证码写日志：`docker logs sb-backend --since 60s 2>&1 | grep 验证码`
-   - `POST /api/v1/app/auth/register` `{email,code,password,display_name}` → 返回即 App 的 `AuthSession` JSON（token / expires_at / user / mqtt）。
+   - `POST /api/v1/app/auth/login` `{"email":"...","code":"..."}` → 返回即 App 的 `AuthSession` JSON（token / expires_at / user / mqtt）。
 2. 把该 JSON 写进 App 沙盒 plist 的 `flutter.sb.auth.v1`（App 必须先 terminate）：
    ```bash
    container=$(xcrun simctl get_app_container booted com.shaodushu.smartBottle data)

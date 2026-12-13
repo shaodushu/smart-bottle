@@ -28,7 +28,7 @@ broker 不再使用静态 `passwd`/`acl` 文件，改为 Mosquitto dynamic-secur
 - **后端启动**（`server/app/services/mqtt_admin.py`）用 `MQTT_DYNSEC_ADMIN_USERNAME/PASSWORD` 通过 `$CONTROL/dynamic-security/v1` 幂等创建：
   - `backend` 角色 + 客户端（`MQTT_USERNAME`/`MQTT_PASSWORD`）：读写设备 topics、清理旧 app retained、订阅 `$SYS/broker/version`；
   - `device` 角色 + 客户端（`MQTT_DEVICE_USERNAME/PASSWORD`）：`smartbottle/v1/devices/%c/#`，即 client_id 必须等于 device_id；
-  - `app-user` 角色：只读 `smartbottle/v1/app/u/%u/#`。每个 App 账号在注册/登录时创建同名客户端，密码由 `MQTT_CREDENTIAL_SECRET`（空则 `SECRET_KEY`）HMAC 派生，不落库。
+  - `app-user` 角色：只读 `smartbottle/v1/app/u/%u/#`。每个 App 账号在登录时创建同名客户端，密码由 `MQTT_CREDENTIAL_SECRET`（空则 `SECRET_KEY`）HMAC 派生，不落库。
 - 遗留共享 `app` 客户端会在后端启动时被 `deleteClient`；旧 `smartbottle/v1/app/{device_id}/state` retained 消息也会被清空。
 - healthcheck 用 dynsec `admin` 账号订阅 `$SYS/broker/version`，因此首启即可通过。
 

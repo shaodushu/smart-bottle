@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+from datetime import timedelta
+from uuid import uuid4
+
 import pytest
+from sqlalchemy import select, update
 
+from app.core.time import utcnow
+from app.db.models import AppUser, EmailCode
+from app.services import auth_service
 from tests.conftest import FakeDispatcher, app_headers, device_online, message_handler
-
-EMAIL = "newbie@test.dev"
-PASSWORD = "first-password-1"
-NEW_PASSWORD = "second-password-2"
 
 
 @pytest.fixture
@@ -22,191 +25,130 @@ def captured_codes(monkeypatch) -> list[dict]:
     return sent
 
 
-async def request_code(client, email: str, purpose: str = "register"):
+async def request_code(client, email: str):
     return await client.post(
-        "/api/v1/app/auth/email-code", json={"email": email, "purpose": purpose}
+        "/api/v1/app/auth/email-code", json={"email": email}
     )
 
 
-@pytest.mark.asyncio
-async def test_register_login_and_me(client, captured_codes) -> None:
-    code_response = await request_code(client, EMAIL)
-    assert code_response.status_code == 200, code_response.text
-    assert captured_codes and captured_codes[0]["email"] == EMAIL
-
-    bad = await client.post(
-        "/api/v1/app/auth/register",
-        json={"email": EMAIL, "code": "000000", "password": PASSWORD},
+async def login_with_code(client, email: str, code: str, status: int = 200):
+    response = await client.post(
+        "/api/v1/app/auth/login", json={"email": email, "code": code}
     )
-    assert bad.status_code == 422
-
-    registered = await client.post(
-        "/api/v1/app/auth/register",
-        json={
-            "email": EMAIL.upper(),
-            "code": captured_codes[0]["code"],
-            "password": PASSWORD,
-            "display_name": "小鱼",
-        },
-    )
-    assert registered.status_code == 201, registered.text
-    body = registered.json()
-    assert body["user"]["email"] == EMAIL
-    assert body["user"]["display_name"] == "小鱼"
-    assert body["token"]
-    assert body["mqtt"] is None  # mqtt disabled in tests
-
-    headers = app_headers(body["token"])
-    me = await client.get("/api/v1/app/auth/me", headers=headers)
-    assert me.status_code == 200
-    assert me.json()["user"]["email"] == EMAIL
-
-    patched = await client.patch(
-        "/api/v1/app/auth/me", json={"display_name": "新名字"}, headers=headers
-    )
-    assert patched.status_code == 200
-    assert patched.json()["user"]["display_name"] == "新名字"
-
-    logged_in = await client.post(
-        "/api/v1/app/auth/login", json={"email": EMAIL, "password": PASSWORD}
-    )
-    assert logged_in.status_code == 200, logged_in.text
-    assert logged_in.json()["user"]["display_name"] == "新名字"
-
-    wrong = await client.post(
-        "/api/v1/app/auth/login", json={"email": EMAIL, "password": "nope-nope-nope"}
-    )
-    assert wrong.status_code == 401
-    assert "邮箱或密码错误" in wrong.json()["detail"]
-
-    logged_out = await client.post("/api/v1/app/auth/logout", headers=headers)
-    assert logged_out.status_code == 204
-    after = await client.get("/api/v1/app/auth/me", headers=headers)
-    assert after.status_code == 401
+    assert response.status_code == status, response.text
+    return response
 
 
-@pytest.mark.asyncio
-async def test_email_code_is_single_use_and_rate_limited(client, captured_codes) -> None:
-    first = await request_code(client, "rate@test.dev")
-    assert first.status_code == 200
-    again = await request_code(client, "rate@test.dev")
-    assert again.status_code == 429
-
-    registered = await client.post(
-        "/api/v1/app/auth/register",
-        json={
-            "email": "rate@test.dev",
-            "code": captured_codes[0]["code"],
-            "password": PASSWORD,
-        },
-    )
-    assert registered.status_code == 201
-
-    duplicate = await request_code(client, "rate@test.dev")
-    assert duplicate.status_code == 409
-
-
-@pytest.mark.asyncio
-async def test_reset_password_hides_unknown_accounts(client, captured_codes) -> None:
-    unknown = await request_code(client, "ghost@test.dev", "reset")
-    assert unknown.status_code == 200
-    # No mail for unknown accounts, but the response looks identical.
-    assert captured_codes == []
-
-    registered = await client.post(
-        "/api/v1/app/auth/register",
-        json={
-            "email": "reset@test.dev",
-            "code": (
-                await _code_for(client, captured_codes, "reset@test.dev", "register")
-            ),
-            "password": PASSWORD,
-        },
-    )
-    assert registered.status_code == 201
-    old_token = registered.json()["token"]
-
-    assert (await request_code(client, "reset@test.dev", "reset")).status_code == 200
-    reset_code = next(c["code"] for c in captured_codes if c["purpose"] == "reset")
-    reset = await client.post(
-        "/api/v1/app/auth/password/reset",
-        json={"email": "reset@test.dev", "code": reset_code, "new_password": NEW_PASSWORD},
-    )
-    assert reset.status_code == 200, reset.text
-
-    # Every earlier session is revoked.
-    stale = await client.get("/api/v1/app/auth/me", headers=app_headers(old_token))
-    assert stale.status_code == 401
-
-    relogin = await client.post(
-        "/api/v1/app/auth/login",
-        json={"email": "reset@test.dev", "password": NEW_PASSWORD},
-    )
-    assert relogin.status_code == 200
-
-
-async def _code_for(client, captured_codes, email: str, purpose: str) -> str:
-    response = await request_code(client, email, purpose)
+async def code_for(client, captured_codes, email: str) -> str:
+    response = await request_code(client, email)
     assert response.status_code == 200, response.text
     return captured_codes[-1]["code"]
 
 
-@pytest.mark.asyncio
-async def test_change_password_keeps_current_session(client, captured_codes) -> None:
-    registered = await client.post(
-        "/api/v1/app/auth/register",
-        json={
-            "email": "change@test.dev",
-            "code": await _code_for(client, captured_codes, "change@test.dev", "register"),
-            "password": PASSWORD,
-        },
-    )
-    assert registered.status_code == 201, registered.text
-    headers = app_headers(registered.json()["token"])
-
-    second = await client.post(
-        "/api/v1/app/auth/login", json={"email": "change@test.dev", "password": PASSWORD}
-    )
-    other_headers = app_headers(second.json()["token"])
-
-    wrong = await client.post(
-        "/api/v1/app/auth/password",
-        json={"old_password": "bad-bad-bad", "new_password": NEW_PASSWORD},
-        headers=headers,
-    )
-    assert wrong.status_code == 422
-
-    changed = await client.post(
-        "/api/v1/app/auth/password",
-        json={"old_password": PASSWORD, "new_password": NEW_PASSWORD},
-        headers=headers,
-    )
-    assert changed.status_code == 200, changed.text
-    assert (await client.get("/api/v1/app/auth/me", headers=headers)).status_code == 200
-    assert (
-        await client.get("/api/v1/app/auth/me", headers=other_headers)
-    ).status_code == 401
-
-
-@pytest.mark.asyncio
-async def test_login_lockout_after_repeated_failures(client, captured_codes) -> None:
-    await client.post(
-        "/api/v1/app/auth/register",
-        json={
-            "email": "lock@test.dev",
-            "code": await _code_for(client, captured_codes, "lock@test.dev", "register"),
-            "password": PASSWORD,
-        },
-    )
-    for _ in range(5):
-        response = await client.post(
-            "/api/v1/app/auth/login", json={"email": "lock@test.dev", "password": "wrong-pass"}
+async def _backdate_codes(app, email: str) -> None:
+    """Skip the 60s cooldown when a test needs a second code."""
+    async with app.state.session_factory() as session:
+        await session.execute(
+            update(EmailCode)
+            .where(EmailCode.email == email)
+            .values(created_at=utcnow() - timedelta(minutes=5))
         )
-        assert response.status_code == 401
-    locked = await client.post(
-        "/api/v1/app/auth/login", json={"email": "lock@test.dev", "password": PASSWORD}
-    )
-    assert locked.status_code == 429
+        await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_code_login_auto_registers_and_reuses_account(
+    client, app, captured_codes
+) -> None:
+    email = "newbie@test.dev"
+    code = await code_for(client, captured_codes, email)
+    assert captured_codes[0] == {
+        "email": email,
+        "code": code,
+        "purpose": "login",
+    }
+
+    await login_with_code(client, email.upper(), "000000", status=422)
+
+    created = await login_with_code(client, email.upper(), code)
+    body = created.json()
+    assert body["is_new_user"] is True
+    assert body["user"]["email"] == email
+    assert body["user"]["display_name"]
+    assert body["user"]["avatar"]
+    assert body["token"]
+    assert body["mqtt"] is None  # mqtt disabled in tests
+    user_id = body["user"]["id"]
+
+    headers = app_headers(body["token"])
+    me = await client.get("/api/v1/app/auth/me", headers=headers)
+    assert me.status_code == 200
+    assert me.json()["user"]["email"] == email
+
+    # A later code login logs into the same account instead of creating another.
+    await _backdate_codes(app, email)
+    again = await login_with_code(client, email, await code_for(client, captured_codes, email))
+    assert again.json()["is_new_user"] is False
+    assert again.json()["user"]["id"] == user_id
+
+    logged_out = await client.post("/api/v1/app/auth/logout", headers=headers)
+    assert logged_out.status_code == 204
+    assert (await client.get("/api/v1/app/auth/me", headers=headers)).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_code_is_single_use_and_rate_limited(client, captured_codes) -> None:
+    email = "rate@test.dev"
+    code = await code_for(client, captured_codes, email)
+
+    again = await request_code(client, email)
+    assert again.status_code == 429
+
+    await login_with_code(client, email, code)
+    reused = await login_with_code(client, email, code, status=422)
+    assert "验证码无效或已过期" in reused.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_codes_are_bound_to_the_requested_email(client, captured_codes) -> None:
+    code = await code_for(client, captured_codes, "owner-code@test.dev")
+    await login_with_code(client, "someone-else@test.dev", code, status=422)
+
+
+@pytest.mark.asyncio
+async def test_disabled_account_cannot_login(client, app, captured_codes) -> None:
+    email = "disabled@test.dev"
+    await login_with_code(client, email, await code_for(client, captured_codes, email))
+
+    async with app.state.session_factory() as session:
+        user = await session.scalar(select(AppUser).where(AppUser.email == email))
+        assert user is not None
+        user.is_active = False
+        await session.commit()
+
+    await _backdate_codes(app, email)
+    code = await code_for(client, captured_codes, email)
+    blocked = await login_with_code(client, email, code, status=403)
+    assert "已被禁用" in blocked.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_backfill_profiles_fills_legacy_accounts(app) -> None:
+    async with app.state.session_factory() as session:
+        legacy = AppUser(
+            id=str(uuid4()),
+            email="legacy@test.dev",
+            password_hash="",
+            display_name="",
+            avatar="",
+        )
+        session.add(legacy)
+        await session.commit()
+
+        assert await auth_service.backfill_profiles(session) >= 1
+        await session.refresh(legacy)
+        assert legacy.display_name
+        assert legacy.avatar
 
 
 @pytest.mark.asyncio
@@ -215,23 +157,16 @@ async def test_bind_flow_requires_owner_and_bind_code(client, app, captured_code
     await device_online(handler, "sim-dock-01")
 
     async with app.state.session_factory() as session:
-        from sqlalchemy import select
-
         from app.db.models import Device
 
         device = await session.scalar(select(Device).where(Device.id == "sim-dock-01"))
         assert device is not None and device.bind_code
         bind_code = device.bind_code
 
-    registered = await client.post(
-        "/api/v1/app/auth/register",
-        json={
-            "email": "binder@test.dev",
-            "code": await _code_for(client, captured_codes, "binder@test.dev", "register"),
-            "password": PASSWORD,
-        },
+    created = await login_with_code(
+        client, "binder@test.dev", await code_for(client, captured_codes, "binder@test.dev")
     )
-    headers = app_headers(registered.json()["token"])
+    headers = app_headers(created.json()["token"])
 
     assert (await client.get("/api/v1/app/devices", headers=headers)).json() == []
 
@@ -255,13 +190,8 @@ async def test_bind_flow_requires_owner_and_bind_code(client, app, captured_code
     assert [item["id"] for item in listed.json()] == ["sim-dock-01"]
 
     # A different account cannot claim the same device.
-    other = await client.post(
-        "/api/v1/app/auth/register",
-        json={
-            "email": "thief@test.dev",
-            "code": await _code_for(client, captured_codes, "thief@test.dev", "register"),
-            "password": PASSWORD,
-        },
+    other = await login_with_code(
+        client, "thief@test.dev", await code_for(client, captured_codes, "thief@test.dev")
     )
     other_headers = app_headers(other.json()["token"])
     stolen = await client.post(

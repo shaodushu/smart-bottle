@@ -22,8 +22,14 @@ const _mqtt = {
 Map<String, dynamic> _authJson({String token = 'tok-1'}) => {
   'token': token,
   'expires_at': '2099-01-01T00:00:00Z',
-  'user': {'id': 'user-1', 'email': 'a@b.com', 'display_name': '小鱼'},
+  'user': {
+    'id': 'user-1',
+    'email': 'a@b.com',
+    'display_name': '小鱼',
+    'avatar': '🐳',
+  },
   'mqtt': _mqtt,
+  'is_new_user': false,
 };
 
 Future<LocalStore> _emptyStore() async {
@@ -63,6 +69,7 @@ void main() {
 
       final again = AuthSession.fromJson(session.toJson());
       expect(again.user.displayName, '小鱼');
+      expect(again.user.avatar, '🐳');
       expect(again.mqtt?.username, 'user-1');
       expect(again.expiresAt, isNotNull);
     });
@@ -93,7 +100,7 @@ void main() {
   });
 
   group('AuthNotifier', () {
-    test('login stores session, sets token, reports success', () async {
+    test('code login stores session, sets token, reports success', () async {
       final store = await _emptyStore();
       final tokens = <String>[];
       late http.Request seen;
@@ -102,12 +109,17 @@ void main() {
         return _json(_authJson(), 200);
       }, onTokenChanged: tokens.add);
 
-      final error = await notifier.login('a@b.com', 'password123');
+      final error = await notifier.login('a@b.com', '123456');
 
       expect(error, isNull);
       expect(seen.url.path, '/api/v1/app/auth/login');
+      final body = jsonDecode(seen.body) as Map<String, dynamic>;
+      expect(body['email'], 'a@b.com');
+      expect(body['code'], '123456');
+      expect(body.containsKey('password'), isFalse);
       expect(notifier.state.isLoggedIn, isTrue);
       expect(notifier.state.user?.email, 'a@b.com');
+      expect(notifier.state.user?.avatar, '🐳');
       expect(notifier.state.mqtt?.password, 'pass-1');
       expect(tokens, ['tok-1']);
       expect(store.loadAuth()?.token, 'tok-1');
@@ -117,55 +129,29 @@ void main() {
       final store = await _emptyStore();
       final notifier = _notifier(
         store,
-        (_) async => _json({'detail': '邮箱或密码错误'}, 401),
+        (_) async => _json({'detail': '验证码无效或已过期'}, 422),
       );
 
-      final error = await notifier.login('a@b.com', 'bad');
+      final error = await notifier.login('a@b.com', '000000');
 
-      expect(error, '邮箱或密码错误');
+      expect(error, '验证码无效或已过期');
       expect(notifier.state.isLoggedIn, isFalse);
       expect(notifier.state.busy, isFalse);
       expect(store.loadAuth(), isNull);
     });
 
-    test('register sends code and display name', () async {
+    test('sendCode posts only the email', () async {
       final store = await _emptyStore();
       late Map<String, dynamic> body;
       final notifier = _notifier(store, (request) async {
         body = jsonDecode(request.body) as Map<String, dynamic>;
-        return _json(_authJson(), 201);
+        return _json({'expires_in_seconds': 600}, 200);
       });
 
-      final error = await notifier.register(
-        email: 'a@b.com',
-        code: '123456',
-        password: 'password123',
-        displayName: '小鱼',
-      );
+      final error = await notifier.sendCode('a@b.com');
 
       expect(error, isNull);
-      expect(body['code'], '123456');
-      expect(body['display_name'], '小鱼');
-      expect(notifier.state.isLoggedIn, isTrue);
-    });
-
-    test('changePassword accepts rotated mqtt credentials', () async {
-      final store = await _emptyStore();
-      final notifier = _notifier(store, (request) async {
-        if (request.url.path.endsWith('/password')) {
-          return _json({
-            'mqtt': {..._mqtt, 'password': 'pass-2'},
-          }, 200);
-        }
-        return _json(_authJson(), 200);
-      });
-      await notifier.login('a@b.com', 'password123');
-
-      final error = await notifier.changePassword('password123', 'password456');
-
-      expect(error, isNull);
-      expect(notifier.state.mqtt?.password, 'pass-2');
-      expect(notifier.state.session?.token, 'tok-1');
+      expect(body, {'email': 'a@b.com'});
     });
 
     test('logout clears local data even when the server call fails', () async {
@@ -177,7 +163,9 @@ void main() {
         return _json(_authJson(), 200);
       });
       await notifier.login('a@b.com', 'password123');
-      await store.saveDevice(Device.unpaired.copyWith(id: 'sim-dock-01', paired: true));
+      await store.saveDevice(
+        Device.unpaired.copyWith(id: 'sim-dock-01', paired: true),
+      );
       expect(store.loadDevice(), isNotNull);
 
       await notifier.logout();
@@ -227,21 +215,15 @@ void main() {
         ),
         RoutePaths.login,
       );
-      // 登录/注册/找回密码页放行。
-      for (final path in [
-        RoutePaths.login,
-        RoutePaths.register,
-        RoutePaths.forgotPassword,
-      ]) {
-        expect(
-          authRedirect(
-              loggedIn: false,
-            path: path,
-            onboardingCompleted: true,
-          ),
-          isNull,
-        );
-      }
+      // 登录页放行。
+      expect(
+        authRedirect(
+          loggedIn: false,
+          path: RoutePaths.login,
+          onboardingCompleted: true,
+        ),
+        isNull,
+      );
     });
 
     test('logged-in users on /login go home or add device', () {
@@ -256,7 +238,7 @@ void main() {
       expect(
         authRedirect(
           loggedIn: true,
-          path: RoutePaths.register,
+          path: RoutePaths.login,
           onboardingCompleted: false,
         ),
         RoutePaths.addDevice,
@@ -270,6 +252,5 @@ void main() {
         isNull,
       );
     });
-
   });
 }

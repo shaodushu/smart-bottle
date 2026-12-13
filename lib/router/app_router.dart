@@ -5,17 +5,14 @@ import 'package:go_router/go_router.dart';
 import '../models/voice.dart';
 import '../providers/auth_provider.dart';
 import '../providers/settings_provider.dart';
-import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/login_screen.dart';
-import '../screens/auth/register_screen.dart';
 import '../screens/device/device_screen.dart';
 import '../screens/drink/drink_screen.dart';
 import '../screens/home/home_screen.dart';
 import '../screens/onboarding/add_device_screen.dart';
+import '../screens/onboarding/wifi_setup_screen.dart';
 import '../screens/posture/posture_screen.dart';
-import '../screens/profile/nickname_edit_screen.dart';
 import '../screens/profile/profile_screen.dart';
-import '../screens/profile/reset_password_screen.dart';
 import '../screens/settings/data_settings_screen.dart';
 import '../screens/settings/goal_settings_screen.dart';
 import '../screens/settings/reminder_settings_screen.dart';
@@ -26,11 +23,7 @@ import '../screens/water/water_screen.dart';
 import 'route_paths.dart';
 
 /// 未登录时只允许访问这些路由。
-const _authRoutes = {
-  RoutePaths.login,
-  RoutePaths.register,
-  RoutePaths.forgotPassword,
-};
+const _authRoutes = {RoutePaths.login};
 
 /// go_router 的 refreshListenable 适配：登录态翻转时通知路由重算重定向。
 class AuthGateListenable extends ChangeNotifier {
@@ -92,34 +85,25 @@ GoRouter createAppRouter({
             cupertinoPage(state, const LoginScreen()),
       ),
       GoRoute(
-        path: RoutePaths.register,
-        pageBuilder: (context, state) =>
-            cupertinoPage(state, const RegisterScreen()),
-      ),
-      GoRoute(
-        path: RoutePaths.forgotPassword,
-        pageBuilder: (context, state) =>
-            cupertinoPage(state, const ForgotPasswordScreen()),
-      ),
-      GoRoute(
         path: RoutePaths.profile,
         pageBuilder: (context, state) =>
             cupertinoPage(state, const ProfileScreen()),
       ),
       GoRoute(
-        path: RoutePaths.nickname,
-        pageBuilder: (context, state) =>
-            cupertinoPage(state, const NicknameEditScreen()),
-      ),
-      GoRoute(
-        path: RoutePaths.resetPassword,
-        pageBuilder: (context, state) =>
-            cupertinoPage(state, const ResetPasswordScreen()),
-      ),
-      GoRoute(
         path: RoutePaths.addDevice,
         pageBuilder: (context, state) =>
             cupertinoPage(state, const AddDeviceScreen()),
+        routes: [
+          GoRoute(
+            path: 'wifi',
+            pageBuilder: (context, state) => cupertinoPage(
+              state,
+              WifiSetupScreen(
+                deviceId: state.uri.queryParameters['device'] ?? '',
+              ),
+            ),
+          ),
+        ],
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {

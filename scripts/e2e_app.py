@@ -93,53 +93,30 @@ class AppClient:
 
 
 def app_login_or_register(args: argparse.Namespace, http: httpx.Client) -> dict:
+    """验证码登录；邮箱未注册时后端会自动创建账号。"""
+    code = args.email_code or os.environ.get("APP_EMAIL_CODE", "")
+    if not code:
+        code_response = http.post(
+            "/api/v1/app/auth/email-code", json={"email": args.email}
+        )
+        if code_response.status_code == 429:
+            raise SystemExit("验证码请求过于频繁，稍后再试或用 --email-code 传入验证码")
+        code_response.raise_for_status()
+        raise SystemExit(
+            "已发送登录验证码；用 --email-code 传入验证码"
+            "（未配置 SMTP 时见后端日志 `验证码仅写日志`）"
+        )
     login = http.post(
         "/api/v1/app/auth/login",
-        json={"email": args.email, "password": args.password},
+        json={"email": args.email, "code": code},
     )
-    if login.status_code == 200:
-        log(f"logged in as {args.email}")
-        return login.json()
     if login.status_code == 403:
         raise SystemExit("账号已被禁用，请先在管理端启用")
-    if login.status_code != 401:
-        raise SystemExit(f"登录失败: {login.status_code} {login.text}")
-
-    code_response = http.post(
-        "/api/v1/app/auth/email-code",
-        json={"email": args.email, "purpose": "register"},
-    )
-    if code_response.status_code == 409:
-        raise SystemExit("邮箱已注册但密码不正确，请修正 --password")
-    code = args.email_code or os.environ.get("APP_EMAIL_CODE", "")
-    if code_response.status_code == 429:
-        # A code was requested moments ago (60s cooldown); if one was supplied
-        # on the command line it is still the valid one.
-        if code:
-            log("验证码请求被频控，使用 --email-code 提供的验证码继续")
-        else:
-            raise SystemExit("验证码请求过于频繁，稍后再试")
-    else:
-        code_response.raise_for_status()
-        if not code:
-            raise SystemExit(
-                "账号不存在，已请求注册验证码；用 --email-code 传入验证码"
-                "（未配置 SMTP 时见后端日志 `验证码仅写日志`）"
-            )
-    registered = http.post(
-        "/api/v1/app/auth/register",
-        json={
-            "email": args.email,
-            "code": code,
-            "password": args.password,
-            "display_name": args.display_name,
-        },
-    )
-    if registered.status_code == 422:
+    if login.status_code == 422:
         raise SystemExit("验证码无效或已过期")
-    registered.raise_for_status()
-    log(f"registered {args.email}")
-    return registered.json()
+    login.raise_for_status()
+    log(f"logged in as {args.email}")
+    return login.json()
 
 
 def ensure_binding(
@@ -277,8 +254,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="App data E2E (account based)")
     parser.add_argument("--api-base", default="http://127.0.0.1:8080")
     parser.add_argument("--email", default=os.environ.get("APP_EMAIL", "e2e-app@test.dev"))
-    parser.add_argument("--password", default=os.environ.get("APP_PASSWORD", ""))
-    parser.add_argument("--display-name", default=os.environ.get("APP_DISPLAY_NAME", "E2E"))
     parser.add_argument("--email-code", default=os.environ.get("APP_EMAIL_CODE", ""))
     parser.add_argument("--admin-username", default=os.environ.get("ADMIN_USERNAME", "admin"))
     parser.add_argument("--admin-password", default=os.environ.get("ADMIN_PASSWORD", ""))
@@ -294,9 +269,6 @@ def main() -> int:
     parser.add_argument("--keep-binding", action="store_true")
     parser.add_argument("--timeout", type=float, default=120.0)
     args = parser.parse_args()
-
-    if not args.password:
-        raise SystemExit("缺少 --password（或 APP_PASSWORD 环境变量）")
 
     http = httpx.Client(base_url=args.api_base, timeout=30.0)
     auth = app_login_or_register(args, http)

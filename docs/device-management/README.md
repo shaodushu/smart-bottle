@@ -7,6 +7,7 @@
 - 设备链路：Mosquitto MQTT；固件通过签名 URL 下载
 - 设备模拟器：`tools/device_sim/`
 - App 数据：`/api/v1/app`（Bearer 用户 token）+ 每用户 MQTT topic `smartbottle/v1/app/u/{user_id}/{device_id}/state`，见 [app-api.md](app-api.md) 与 [accounts.md](accounts.md)
+- 真机 WiFi 配网：绑定设备时 App 通过 BLE 把 SSID/密码写入设备 NVS，见 [provisioning.md](provisioning.md)
 - 部署：`deploy/compose.yaml`
 
 > 本目录文档使用 `<PUBLIC_HOST>` 等占位符，不包含真实公网 IP、密码或飞书内部信息。

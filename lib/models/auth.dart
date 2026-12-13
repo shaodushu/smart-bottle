@@ -7,11 +7,17 @@ class AuthUser {
     required this.id,
     required this.email,
     required this.displayName,
+    this.avatar = '',
   });
 
   final String id;
   final String email;
+
+  /// 后端随机分配的昵称，App 不提供编辑入口。
   final String displayName;
+
+  /// 后端随机分配的 emoji 头像。
+  final String avatar;
 
   String get label => displayName.isEmpty ? email : displayName;
 
@@ -20,6 +26,7 @@ class AuthUser {
       id: json['id'] as String? ?? '',
       email: json['email'] as String? ?? '',
       displayName: json['display_name'] as String? ?? '',
+      avatar: json['avatar'] as String? ?? '',
     );
   }
 
@@ -27,15 +34,8 @@ class AuthUser {
     'id': id,
     'email': email,
     'display_name': displayName,
+    'avatar': avatar,
   };
-
-  AuthUser copyWith({String? displayName}) {
-    return AuthUser(
-      id: id,
-      email: email,
-      displayName: displayName ?? this.displayName,
-    );
-  }
 }
 
 /// 后端为每个账号签发的 MQTT 凭证；只能订阅 `topicPrefix/<deviceId>/state`。
@@ -81,12 +81,16 @@ class AuthSession {
     this.expiresAt,
     required this.user,
     this.mqtt,
+    this.isNewUser = false,
   });
 
   final String token;
   final DateTime? expiresAt;
   final AuthUser user;
   final MqttCredentials? mqtt;
+
+  /// 本次验证码登录是否刚创建了账号（后端 `is_new_user`）。
+  final bool isNewUser;
 
   factory AuthSession.fromJson(Map<String, dynamic> json) {
     final rawUser = json['user'];
@@ -100,6 +104,7 @@ class AuthSession {
       mqtt: rawMqtt is Map<String, dynamic>
           ? MqttCredentials.fromJson(rawMqtt)
           : null,
+      isNewUser: json['is_new_user'] as bool? ?? false,
     );
   }
 
@@ -108,6 +113,7 @@ class AuthSession {
     'expires_at': expiresAt?.toIso8601String(),
     'user': user.toJson(),
     'mqtt': mqtt?.toJson(),
+    'is_new_user': isNewUser,
   };
 
   AuthSession copyWith({AuthUser? user, MqttCredentials? mqtt}) {
@@ -116,6 +122,7 @@ class AuthSession {
       expiresAt: expiresAt,
       user: user ?? this.user,
       mqtt: mqtt ?? this.mqtt,
+      isNewUser: isNewUser,
     );
   }
 }

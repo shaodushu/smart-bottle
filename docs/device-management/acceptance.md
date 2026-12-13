@@ -6,9 +6,9 @@
 
 | 项 | 结果 |
 | --- | --- |
-| 后端 pytest | 48 passed |
-| Flutter `analyze` / `test` | 无 issue / 42 项通过 |
-| 注册 + 邮箱验证码 | 未配 SMTP 时验证码写 `docker logs sb-backend`（WARNING），注册成功 |
+| 后端 pytest | 47 passed |
+| Flutter `analyze` / `test` | 无 issue / 49 项通过 |
+| 验证码登录 + 自动注册 | 未配 SMTP 时验证码写 `docker logs sb-backend`（WARNING）；新邮箱首次登录自动建号并分配随机昵称/头像 |
 | 登录 + 绑定 | 登录拿到每用户 MQTT 凭证；管理端设备详情取绑定码，绑定成功；重复绑定自己的设备幂等无需码 |
 | 首页实时数据 | `/api/v1/app/bootstrap` 渲染；MQTT 订阅 `smartbottle/v1/app/u/{user_id}/sim-dock-01/state` 收到 retained 并随心跳更新 |
 | 登出后重登 | 登出清空 `sb.auth.v1/sb.device.v1/sb.settings.v1/sb.voices.v1`，路由强制回登录页；重登**不恢复**绑定，需重新绑（自己的设备不再要绑定码） |
@@ -54,7 +54,7 @@
 - [x] 事件与审计
 - [x] Docker Compose 一键部署、持久化卷、健康检查
 - [x] 设备模拟器与自动 E2E 脚本
-- [x] App 账号：邮箱+密码注册/登录/找回/改密、验证码限频限次、登录失败锁定
+- [x] App 账号：邮箱验证码免密登录、未注册自动建号（随机昵称/头像）、验证码限频限次、禁用账号拦截
 - [x] 设备绑定码绑定、解绑、一机一主（第二账号 409）、换主后历史按 `bound_at` 隔离
 - [x] 每用户 MQTT 凭证（dynsec `%u`），跨账号订阅被拒（SUBACK 128）
 - [x] App API（bootstrap/喝水/水质/坐姿/提醒/设置/语音），Bearer 用户 token
@@ -92,10 +92,10 @@ docker compose -f deploy/compose.yaml ps
 set -a; source deploy/.env; set +a
 cd server && uv run python ../scripts/e2e_ota.py --api-base http://127.0.0.1:8080 --full
 
-# App 数据 E2E（本机 lab；需 --password，可自动注册 + 管理端轮换绑定码；
+# App 数据 E2E（本机 lab；验证码登录，首次自动建号 + 管理端轮换绑定码；
 # 云端把 host/port 换成 <PUBLIC_HOST>:8080 并加 --mqtt-transport websockets）
 cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 \
-  --email e2e-app@test.dev --password "$APP_PASSWORD" --email-code "$APP_EMAIL_CODE" \
+  --email e2e-app@test.dev --email-code "$APP_EMAIL_CODE" \
   --admin-password "$ADMIN_PASSWORD" --timeout 90
 
 # Flutter

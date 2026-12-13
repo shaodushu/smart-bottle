@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 import re
+import secrets
 from datetime import timedelta
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -16,9 +16,7 @@ from app.core.security import (
     generate_email_code,
     generate_session_token,
     hash_email_code,
-    hash_password,
     hash_session_token,
-    verify_password,
 )
 from app.core.time import utcnow
 from app.db.models import AppSession, AppUser, EmailCode
@@ -127,19 +125,49 @@ async def verify_email_code(
 
 # ------------------------------------------------------------------- accounts
 
+_ADJECTIVES = (
+    "爱喝水的",
+    "安静的",
+    "元气满满的",
+    "慢悠悠的",
+    "好奇的",
+    "晒太阳的",
+    "清爽的",
+    "小小的",
+    "咕嘟咕嘟的",
+)
+_NOUNS = (
+    "小水獭",
+    "柠檬",
+    "水母",
+    "企鹅",
+    "蓝鲸",
+    "海豹",
+    "河马",
+    "青蛙",
+    "小鹿",
+    "海豚",
+)
+_AVATARS = ("🐳", "🐧", "🦦", "🐰", "🐼", "🦊", "🐨", "🐸", "🐯", "🦁", "🐬", "🐻")
 
-async def create_user(
-    session: AsyncSession,
-    email: str,
-    password: str,
-    display_name: str = "",
-) -> AppUser:
+
+def random_display_name() -> str:
+    return f"{secrets.choice(_ADJECTIVES)}{secrets.choice(_NOUNS)}"
+
+
+def random_avatar() -> str:
+    return secrets.choice(_AVATARS)
+
+
+async def create_user(session: AsyncSession, email: str) -> AppUser:
+    """Code-only account: a random nickname and avatar are assigned here."""
     now = utcnow()
     user = AppUser(
         id=str(uuid4()),
         email=email,
-        password_hash=await asyncio.to_thread(hash_password, password),
-        display_name=display_name.strip()[:64],
+        password_hash="",
+        display_name=random_display_name(),
+        avatar=random_avatar(),
         created_at=now,
         updated_at=now,
     )
@@ -148,38 +176,30 @@ async def create_user(
     return user
 
 
-async def set_password(session: AsyncSession, user: AppUser, new_password: str) -> None:
-    user.password_hash = await asyncio.to_thread(hash_password, new_password)
-    user.updated_at = utcnow()
-    await session.flush()
-
-
-async def authenticate(
-    session: AsyncSession,
-    settings: Settings,
-    email: str,
-    password: str,
-) -> AppUser:
-    user = await find_user_by_email(session, email)
-    now = utcnow()
-    if user is not None and user.locked_until is not None and user.locked_until > now:
-        raise HTTPException(status_code=429, detail="登录失败次数过多，请稍后再试")
-    if user is None or not await asyncio.to_thread(
-        verify_password, password, user.password_hash
-    ):
-        if user is not None:
-            user.failed_login_count += 1
-            if user.failed_login_count >= settings.login_max_failures:
-                user.locked_until = now + timedelta(minutes=settings.login_lock_minutes)
-                user.failed_login_count = 0
-            await session.commit()
-        raise HTTPException(status_code=401, detail="邮箱或密码错误")
-    if not user.is_active:
-        raise HTTPException(status_code=403, detail="账号已被禁用，请联系管理员")
-    user.failed_login_count = 0
-    user.locked_until = None
-    user.last_login_at = now
-    return user
+async def backfill_profiles(session: AsyncSession) -> int:
+    """给免密登录改造前的历史账号补随机昵称/头像。"""
+    rows = (
+        await session.execute(
+            select(AppUser).where(
+                or_(
+                    AppUser.display_name == "",
+                    AppUser.avatar.is_(None),
+                    AppUser.avatar == "",
+                )
+            )
+        )
+    ).scalars()
+    changed = 0
+    for user in rows:
+        if not (user.display_name or "").strip():
+            user.display_name = random_display_name()
+        if not user.avatar:
+            user.avatar = random_avatar()
+        user.updated_at = utcnow()
+        changed += 1
+    if changed:
+        await session.commit()
+    return changed
 
 
 async def create_session(

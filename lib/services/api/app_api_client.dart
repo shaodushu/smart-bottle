@@ -113,40 +113,22 @@ class AppApiClient {
     await _send('DELETE', '/app/devices/$deviceId');
   }
 
-  Future<AuthSession> login(String email, String password) async {
+  /// 验证码登录；邮箱未注册时后端会自动创建账号。
+  Future<AuthSession> login(String email, String code) async {
     final decoded = await _send(
       'POST',
       '/app/auth/login',
-      body: {'email': email, 'password': password},
+      body: {'email': email, 'code': code},
     );
     return AuthSession.fromJson(decoded as Map<String, dynamic>);
   }
 
-  Future<AuthSession> register({
-    required String email,
-    required String code,
-    required String password,
-    String displayName = '',
-  }) async {
-    final decoded = await _send(
-      'POST',
-      '/app/auth/register',
-      body: {
-        'email': email,
-        'code': code,
-        'password': password,
-        if (displayName.isNotEmpty) 'display_name': displayName,
-      },
-    );
-    return AuthSession.fromJson(decoded as Map<String, dynamic>);
-  }
-
-  /// 请求邮箱验证码；返回有效期秒数。
-  Future<int> requestEmailCode(String email, String purpose) async {
+  /// 请求登录验证码；返回有效期秒数。
+  Future<int> requestEmailCode(String email) async {
     final decoded = await _send(
       'POST',
       '/app/auth/email-code',
-      body: {'email': email, 'purpose': purpose},
+      body: {'email': email},
     );
     final map = decoded as Map<String, dynamic>? ?? const {};
     return (map['expires_in_seconds'] as num?)?.toInt() ?? 600;
@@ -159,48 +141,6 @@ class AppApiClient {
   Future<AuthSession> me() async {
     final decoded = await _send('GET', '/app/auth/me');
     return AuthSession.fromJson(decoded as Map<String, dynamic>);
-  }
-
-  Future<AuthSession> updateProfile(String displayName) async {
-    final decoded = await _send(
-      'PATCH',
-      '/app/auth/me',
-      body: {'display_name': displayName},
-    );
-    return AuthSession.fromJson(decoded as Map<String, dynamic>);
-  }
-
-  Future<MqttCredentials?> changePassword(
-    String oldPassword,
-    String newPassword,
-  ) async {
-    final decoded = await _send(
-      'POST',
-      '/app/auth/password',
-      body: {'old_password': oldPassword, 'new_password': newPassword},
-    );
-    return _mqttFrom(decoded);
-  }
-
-  Future<MqttCredentials?> resetPassword({
-    required String email,
-    required String code,
-    required String newPassword,
-  }) async {
-    final decoded = await _send(
-      'POST',
-      '/app/auth/password/reset',
-      body: {'email': email, 'code': code, 'new_password': newPassword},
-    );
-    return _mqttFrom(decoded);
-  }
-
-  MqttCredentials? _mqttFrom(dynamic decoded) {
-    if (decoded is! Map<String, dynamic>) return null;
-    final raw = decoded['mqtt'];
-    if (raw is! Map<String, dynamic>) return null;
-    final creds = MqttCredentials.fromJson(raw);
-    return creds.isUsable ? creds : null;
   }
 
   Future<Device> getDevice(String deviceId) async {

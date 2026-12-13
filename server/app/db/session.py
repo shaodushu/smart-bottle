@@ -72,6 +72,9 @@ def _ensure_sqlite_columns(sync_connection) -> None:  # noqa: ANN001
             "bind_code": "VARCHAR(32)",
             "bind_code_set_at": "DATETIME",
         },
+        "app_users": {
+            "avatar": "VARCHAR(16) NOT NULL DEFAULT ''",
+        },
         "device_heartbeats": {
             "calibration_error_g": "FLOAT",
             "water_temp_c": "FLOAT",

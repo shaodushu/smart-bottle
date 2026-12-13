@@ -25,6 +25,7 @@ from app.mqtt.client import MqttService
 from app.mqtt.dispatcher import OtaDispatcher
 from app.mqtt.handlers import MessageHandler
 from app.mqtt.topics import app_state_topic
+from app.services import auth_service
 from app.services.app_state_service import AppStatePublisher
 from app.services.binding_service import all_device_ids, ensure_device_bind_codes
 from app.services.command_service import CommandBroker
@@ -95,6 +96,9 @@ async def lifespan(app: FastAPI):
         changed = await mark_all_offline_on_startup(session)
         if changed:
             await session.commit()
+        filled = await auth_service.backfill_profiles(session)
+        if filled:
+            logger.info("已为 %s 个历史 App 账号补齐随机昵称/头像", filled)
     await ensure_device_bind_codes(session_factory)
 
     tasks: list[asyncio.Task] = []

@@ -12,21 +12,19 @@ from tests.conftest import (
     message_handler,
 )
 
-PASSWORD = "binding-password-1"
-
 
 async def register(client, captured_codes, email: str) -> dict[str, str]:
+    """验证码登录会自动创建账号，绑定测试只需要一个有效会话。"""
     response = await client.post(
-        "/api/v1/app/auth/email-code", json={"email": email, "purpose": "register"}
+        "/api/v1/app/auth/email-code", json={"email": email}
     )
     assert response.status_code == 200, response.text
     code = captured_codes[-1]["code"]
-    registered = await client.post(
-        "/api/v1/app/auth/register",
-        json={"email": email, "code": code, "password": PASSWORD},
+    logged_in = await client.post(
+        "/api/v1/app/auth/login", json={"email": email, "code": code}
     )
-    assert registered.status_code == 201, registered.text
-    return app_headers(registered.json()["token"])
+    assert logged_in.status_code == 200, logged_in.text
+    return app_headers(logged_in.json()["token"])
 
 
 @pytest.fixture
