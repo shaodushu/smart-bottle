@@ -45,7 +45,8 @@ class PostureRecord {
   factory PostureRecord.fromApiJson(Map<String, dynamic> json) {
     final rawResult = json['result'] as String? ?? 'upright';
     return PostureRecord(
-      time: DateTime.tryParse(json['time'] as String? ?? '')?.toLocal() ??
+      time:
+          DateTime.tryParse(json['time'] as String? ?? '')?.toLocal() ??
           DateTime.now(),
       result: rawResult == 'slouch'
           ? PostureResult.slouch

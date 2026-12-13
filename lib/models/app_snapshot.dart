@@ -47,7 +47,9 @@ class AppSnapshot {
     );
     return AppSnapshot(
       settings: settings,
-      user: UserProfile(name: rawUser['name'] as String? ?? UserProfile.demo.name),
+      user: UserProfile(
+        name: rawUser['name'] as String? ?? '',
+      ),
       device: Device.fromApiJson(rawDevice),
       drinkDays: rawDays
           .whereType<Map<String, dynamic>>()
@@ -62,7 +64,9 @@ class AppSnapshot {
           .toList(),
       voices: VoiceLibrary.fromApiJson(rawVoices),
       reminder: ReminderSummary.fromApiJson(rawReminder),
-      serverTime: DateTime.tryParse(json['server_time'] as String? ?? '')?.toUtc(),
+      serverTime: DateTime.tryParse(
+        json['server_time'] as String? ?? '',
+      )?.toUtc(),
     );
   }
 }

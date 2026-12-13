@@ -13,12 +13,6 @@ class AuthUser {
   final String email;
   final String displayName;
 
-  static const demo = AuthUser(
-    id: 'demo-user',
-    email: 'demo@smartbottle.local',
-    displayName: '演示账号',
-  );
-
   String get label => displayName.isEmpty ? email : displayName;
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
@@ -102,7 +96,7 @@ class AuthSession {
       expiresAt: DateTime.tryParse(json['expires_at'] as String? ?? ''),
       user: rawUser is Map<String, dynamic>
           ? AuthUser.fromJson(rawUser)
-          : AuthUser.demo,
+          : const AuthUser(id: '', email: '', displayName: ''),
       mqtt: rawMqtt is Map<String, dynamic>
           ? MqttCredentials.fromJson(rawMqtt)
           : null,

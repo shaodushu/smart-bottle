@@ -85,7 +85,7 @@ void main() {
       final expired = AuthSession(
         token: 'tok-1',
         expiresAt: DateTime.now().subtract(const Duration(minutes: 1)),
-        user: AuthUser.demo,
+        user: const AuthUser(id: 'user-1', email: 'a@b.com', displayName: '小鱼'),
       );
       await store.saveAuth(expired);
       expect(store.loadAuth(), isNull);
@@ -177,7 +177,7 @@ void main() {
         return _json(_authJson(), 200);
       });
       await notifier.login('a@b.com', 'password123');
-      await store.saveDevice(Device.demo.copyWith(id: 'sim-dock-01'));
+      await store.saveDevice(Device.unpaired.copyWith(id: 'sim-dock-01', paired: true));
       expect(store.loadDevice(), isNotNull);
 
       await notifier.logout();
@@ -207,10 +207,7 @@ void main() {
 
     test('handleUnauthorized drops a stale session', () async {
       final store = await _emptyStore();
-      final notifier = _notifier(
-        store,
-        (_) async => _json(_authJson(), 200),
-      );
+      final notifier = _notifier(store, (_) async => _json(_authJson(), 200));
       await notifier.login('a@b.com', 'password123');
 
       await notifier.handleUnauthorized();
@@ -224,7 +221,6 @@ void main() {
     test('anonymous users are redirected to login', () {
       expect(
         authRedirect(
-          requireLogin: true,
           loggedIn: false,
           path: RoutePaths.home,
           onboardingCompleted: true,
@@ -239,8 +235,7 @@ void main() {
       ]) {
         expect(
           authRedirect(
-            requireLogin: true,
-            loggedIn: false,
+              loggedIn: false,
             path: path,
             onboardingCompleted: true,
           ),
@@ -252,7 +247,6 @@ void main() {
     test('logged-in users on /login go home or add device', () {
       expect(
         authRedirect(
-          requireLogin: true,
           loggedIn: true,
           path: RoutePaths.login,
           onboardingCompleted: true,
@@ -261,7 +255,6 @@ void main() {
       );
       expect(
         authRedirect(
-          requireLogin: true,
           loggedIn: true,
           path: RoutePaths.register,
           onboardingCompleted: false,
@@ -270,7 +263,6 @@ void main() {
       );
       expect(
         authRedirect(
-          requireLogin: true,
           loggedIn: true,
           path: RoutePaths.profile,
           onboardingCompleted: true,
@@ -279,16 +271,5 @@ void main() {
       );
     });
 
-    test('guard is inert in mock mode', () {
-      expect(
-        authRedirect(
-          requireLogin: false,
-          loggedIn: false,
-          path: RoutePaths.home,
-          onboardingCompleted: true,
-        ),
-        isNull,
-      );
-    });
   });
 }

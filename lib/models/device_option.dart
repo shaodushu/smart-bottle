@@ -40,7 +40,8 @@ class DeviceOption {
       name: json['name'] as String? ?? '',
       model: json['model'] as String? ?? '',
       online: json['online'] as bool? ?? false,
-      lastSeenLabel: json['last_seen_label'] as String? ??
+      lastSeenLabel:
+          json['last_seen_label'] as String? ??
           (json['last_seen_at'] == null ? '还没上线' : ''),
       weightG: (json['weight_g'] as num?)?.toInt(),
       tdsPpm: (json['tds_ppm'] as num?)?.toInt(),

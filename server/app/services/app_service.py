@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.time import utcnow
@@ -57,20 +57,6 @@ BUILTIN_VOICES: dict[str, list[dict[str, Any]]] = {
             "duration_seconds": 7.1,
             "subtitle": "内置",
             "builtin": True,
-        },
-        {
-            "name": "录音 12-03 14:20",
-            "source": "recording",
-            "duration_seconds": 12.0,
-            "subtitle": "录音",
-            "builtin": False,
-        },
-        {
-            "name": "你昨天让我温柔点",
-            "source": "text",
-            "duration_seconds": 9.4,
-            "subtitle": "文字",
-            "builtin": False,
         },
     ],
     "posture": [
@@ -281,7 +267,34 @@ async def update_settings(
     return row
 
 
+LEGACY_DEMO_VOICES = ("录音 12-03 14:20", "你昨天让我温柔点")
+
+
 async def ensure_voice_seed(session: AsyncSession, device_id: str) -> None:
+    # 清理早期版本预置在产品库里的示例录音/示例文字语音。
+    legacy_ids = list(
+        (
+            await session.execute(
+                select(VoiceClip.id).where(
+                    VoiceClip.device_id == device_id,
+                    VoiceClip.builtin.is_(False),
+                    VoiceClip.name.in_(LEGACY_DEMO_VOICES),
+                )
+            )
+        ).scalars()
+    )
+    if legacy_ids:
+        await session.execute(
+            delete(VoiceSelection).where(
+                VoiceSelection.device_id == device_id,
+                VoiceSelection.clip_id.in_(legacy_ids),
+            )
+        )
+        await session.execute(
+            delete(VoiceClip).where(VoiceClip.id.in_(legacy_ids))
+        )
+        await session.flush()
+
     count = await session.scalar(
         select(func.count(VoiceClip.id)).where(VoiceClip.device_id == device_id)
     )
@@ -939,8 +952,8 @@ async def reminder_summary(
     ):
         next_label = "已暂停"
     else:
-        drink_interval = 2 if settings.demo_mode else settings.drink_reminder_minutes
-        posture_interval = 1 if settings.demo_mode else posture_interval_minutes
+        drink_interval = settings.drink_reminder_minutes
+        posture_interval = posture_interval_minutes
         candidates: list[datetime] = []
         if settings.drink_reminder_enabled and counts["drink"] < drink_cap:
             base = settings_row.last_drink_at or current

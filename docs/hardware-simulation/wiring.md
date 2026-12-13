@@ -176,7 +176,7 @@ flowchart LR
 | OTA flash | `sb-sim` | 后端状态机/重试/补发 | 真实 flash 写入/回滚 |
 | OV2640 摄像头 | Mac 摄像头 `posture_lab` | MediaPipe 算法/特征/统计 | 画质/机位/端侧推理 |
 | BLE→基座 | S3 串口/MQTT 直连 | 设备管理/遥测 | BLE 协议/连接 |
-| App | Flutter Mock | UI | App-后端-设备全链路 |
+| App | Flutter App | UI | App-后端-设备全链路 |
 
 ## 6. 速查
 

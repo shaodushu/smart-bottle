@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 
 import '../models/voice.dart';
+import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
 
 class VoiceSourceSelector extends StatelessWidget {
@@ -14,16 +15,17 @@ class VoiceSourceSelector extends StatelessWidget {
   final ValueChanged<VoiceSource> onChanged;
 
   static const _icons = {
-    VoiceSource.builtin: Icons.library_music_outlined,
-    VoiceSource.text: Icons.text_fields,
-    VoiceSource.recording: Icons.mic_none,
-    VoiceSource.upload: Icons.upload_file,
+    VoiceSource.builtin: CupertinoIcons.music_note,
+    VoiceSource.text: CupertinoIcons.textformat,
   };
+
+  /// 录音/上传还没有真实链路，先不在产品界面提供示例入口。
+  static const _sources = [VoiceSource.builtin, VoiceSource.text];
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final values = VoiceSource.values;
+    final values = _sources;
     return Row(
       children: List.generate(values.length, (index) {
         final source = values[index];
@@ -31,43 +33,38 @@ class VoiceSourceSelector extends StatelessWidget {
         return Expanded(
           child: Padding(
             padding: EdgeInsets.only(right: index == values.length - 1 ? 0 : 8),
-            child: GestureDetector(
-              onTap: () => onChanged(source),
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                height: 64,
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? (tokens.isMinimal ? tokens.fg : tokens.accent)
-                      : tokens.card,
-                  borderRadius: tokens.isMinimal
-                      ? BorderRadius.zero
-                      : BorderRadius.circular(14),
-                  border: Border.all(
-                    color: isSelected
-                        ? (tokens.isMinimal ? tokens.fg : tokens.accent)
-                        : tokens.line,
+            child: Semantics(
+              button: true,
+              selected: isSelected,
+              label: source.label,
+              child: GestureDetector(
+                onTap: () => onChanged(source),
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: isSelected ? tokens.accent : tokens.card,
+                    borderRadius: BorderRadius.circular(AppRadius.button),
                   ),
-                  boxShadow: isSelected ? tokens.buttonShadow : null,
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      _icons[source],
-                      size: 18,
-                      color: isSelected ? tokens.accentInk : tokens.sub,
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      source.label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: isSelected ? tokens.accentInk : tokens.fg,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        _icons[source],
+                        size: 18,
+                        color: isSelected ? tokens.accentInk : tokens.sub,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 5),
+                      Text(
+                        source.label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: isSelected ? tokens.accentInk : tokens.fg,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

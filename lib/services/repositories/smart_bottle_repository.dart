@@ -8,7 +8,7 @@ import '../../models/reminder.dart';
 import '../../models/voice.dart';
 import '../../models/water.dart';
 
-/// App 只依赖这个接口；Mock 与真实 API 实现可互换。
+/// App 只依赖这个接口，运行时由真实 API 实现提供数据。
 abstract interface class SmartBottleRepository {
   Future<AppSnapshot> loadSnapshot();
 
@@ -16,7 +16,11 @@ abstract interface class SmartBottleRepository {
 
   Future<AppSettings> saveSettings(AppSettings settings);
 
-  Future<Device> bindDevice(Device device, {String ssid = '', String? bindCode});
+  Future<Device> bindDevice(
+    Device device, {
+    String ssid = '',
+    String? bindCode,
+  });
 
   Future<Device> unbindDevice();
 

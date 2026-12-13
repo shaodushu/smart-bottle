@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../config/api_config.dart';
 import '../models/device.dart';
 import '../services/repositories/smart_bottle_repository.dart';
 import '../services/storage/local_store.dart';
@@ -8,12 +7,7 @@ import 'dependency_providers.dart';
 import 'settings_provider.dart';
 
 class DeviceNotifier extends StateNotifier<Device> {
-  DeviceNotifier(
-    this._ref,
-    this._store,
-    this._repository,
-    super.initialState,
-  );
+  DeviceNotifier(this._ref, this._store, this._repository, super.initialState);
 
   final Ref _ref;
   final LocalStore _store;
@@ -79,9 +73,7 @@ final deviceProvider = StateNotifierProvider<DeviceNotifier, Device>((ref) {
   final repository = ref.watch(repositoryProvider);
   final cached = store.loadDevice();
   final Device initial;
-  if (ApiConfig.useMock) {
-    initial = cached ?? Device.demo;
-  } else if (cached != null) {
+  if (cached != null) {
     initial = cached.copyWith(online: false);
   } else {
     initial = Device.unpaired;

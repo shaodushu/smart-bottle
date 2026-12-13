@@ -81,7 +81,7 @@ async def lifespan(app: FastAPI):
     settings: Settings = app.state.settings
     configure_logging(settings.log_level)
     if settings.secret_key == "change-me-in-env":
-        logger.warning("SECRET_KEY 仍是默认值，Demo 环境也请设置随机密钥")
+        logger.warning("SECRET_KEY 仍是默认值，生产环境也请设置随机密钥")
 
     engine = create_engine(settings)
     session_factory = create_session_factory(engine)

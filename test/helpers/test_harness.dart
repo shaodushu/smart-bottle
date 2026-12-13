@@ -6,12 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_bottle/app.dart';
 import 'package:smart_bottle/models/app_settings.dart';
+import 'package:smart_bottle/models/auth.dart';
 import 'package:smart_bottle/providers/dependency_providers.dart';
 import 'package:smart_bottle/services/clock.dart';
-import 'package:smart_bottle/services/provisioning/mock_provisioning_client.dart';
-import 'package:smart_bottle/services/repositories/mock_smart_bottle_repository.dart';
 import 'package:smart_bottle/services/storage/local_store.dart';
-import 'package:smart_bottle/services/voice/voice_processor.dart';
+
+import 'fake_repository.dart';
+import 'fake_seed.dart';
 
 class TestHarness {
   TestHarness({required this.container, required this.prefs});
@@ -29,11 +30,21 @@ Future<TestHarness> createHarness({
   AppSettings? settings,
   DateTime? now,
   Duration measureDelay = Duration.zero,
-  Duration provisioningDelay = Duration.zero,
+  bool paired = true,
+  bool loggedIn = true,
 }) async {
-  final initial = settings ?? const AppSettings(onboardingCompleted: true);
+  final initial =
+      settings ??
+      AppSettings(onboardingCompleted: paired);
+  final auth = AuthSession(
+    token: 'test-token',
+    expiresAt: DateTime(2099),
+    user: FakeSeed.authUser,
+  );
   SharedPreferences.setMockInitialValues({
     LocalStore.settingsKey: jsonEncode(initial.toJson()),
+    if (paired) LocalStore.deviceKey: jsonEncode(FakeSeed.device.toJson()),
+    if (loggedIn) LocalStore.authKey: jsonEncode(auth.toJson()),
   });
   final prefs = await SharedPreferences.getInstance();
   final clock = FixedClock(now ?? DateTime(2026, 12, 5, 15, 0));
@@ -42,19 +53,10 @@ Future<TestHarness> createHarness({
       sharedPreferencesProvider.overrideWithValue(prefs),
       clockProvider.overrideWithValue(clock),
       repositoryProvider.overrideWithValue(
-        MockSmartBottleRepository(
+        FakeSmartBottleRepository(
           clock: clock,
           measureDelay: measureDelay,
           random: Random(7),
-        ),
-      ),
-      provisioningClientProvider.overrideWithValue(
-        MockProvisioningClient(delay: provisioningDelay),
-      ),
-      voiceProcessorProvider.overrideWithValue(
-        const MockVoiceProcessor(
-          previewDelay: Duration.zero,
-          reviewDelay: Duration.zero,
         ),
       ),
     ],

@@ -30,7 +30,6 @@ open /Applications/Xcode.app/Contents/Applications/DeviceHub.app
 cd /Users/baymax/Code/smart-bottle
 UDID=$(xcrun simctl list devices booted | grep -Eo '[0-9A-F-]{36}' | head -1)
 flutter run -d "$UDID" --debug \
-  --dart-define=USE_MOCK=false \
   --dart-define=API_HOST=127.0.0.1 \
   --dart-define=API_PORT=8080 \
   --dart-define=API_DEVICE_ID=s3cam-posture-01
@@ -41,7 +40,7 @@ flutter run -d "$UDID" --debug \
 要点与坑（均已实测）：
 
 - `flutter build ios --simulator` 在 Xcode 27 会报 `Failed to copy Flutter framework`（arch 检查 bug）；**直接用 `flutter run -d <udid>`** 正常。
-- **不带 `--dart-define=USE_MOCK=false` 的 `flutter run` 会静默启动 Mock 模式**：用户显示「王鱼」、今日喝水 470 ml、水质 138 ppm，即使沙盒里还有 `posture-demo` 的真实 session。核对真实模式首屏应是「坐姿演示」、当前真实喝水数、水质显示 TDS 读数（当前 TDS 已接入；若显示「未测」查 bridge 是否带 `--tds-url`）。看到王鱼/470/138 ppm 就是 mock，重跑并带全 USE_MOCK/API_HOST/API_PORT/API_DEVICE_ID。
+- App 只连真实服务，没有 Mock 模式：启动后未登录会停在登录页。若首屏出现空数据，检查登录会话、设备绑定与 `/api/v1/app/bootstrap`，而不是找 Mock 开关。
 - `flutter emulators --launch apple_ios_simulator` 会报 `Could not find Simulator app`：Xcode 27 已移除 Simulator.app，DeviceHub 是新的设备窗口。
 - DeviceHub 左侧默认选中的可能是 iPhone 17 Pro（未启动，右侧只有 Start 按钮）；**要点正在运行的那台（如 iPhone 18 Pro）**，右侧才是实时画面。右上角有缩放。
 - App 装在 headless 模拟器里也能跑；随时截图：`xcrun simctl io booted screenshot /tmp/app.png && open /tmp/app.png`。
@@ -64,9 +63,9 @@ flutter run -d "$UDID" --debug \
    # 用 plistlib（Python）或 plutil 写入；值就是上面的 JSON 字符串
    ```
    **`xcrun simctl spawn booted defaults write com.shaodushu.smartBottle ...` 写不到 App 沙盒（实测无效）**，必须写容器的 plist。
-3. 冷启动：`xcrun simctl launch booted com.shaodushu.smartBottle`。带有 `API_DEVICE_ID`/`API_BIND_CODE` 时 bootstrap 会自动绑定并进首页。
+3. 冷启动：优先用 `flutter run -d <UDID>` 重新安装并启动（会带上当前代码和 prefs）；直接 `simctl launch` 旧安装包实测可能仍停在登录页。带有 `API_DEVICE_ID`/`API_BIND_CODE` 时 bootstrap 会自动绑定并进首页。
 
-绑定语义：成功后**绑定码立即轮换**，旧码失效；一台设备只能属于一个账号，换账号先 `DELETE /api/v1/app/devices/{id}` 解绑（或用当前账号重绑，自己的设备幂等 200、不校验绑定码）。注意 `API_DEVICE_ID` 会在本地未绑定时触发自动绑定；解绑后重启若仍带这个参数，会再次尝试绑定（没有有效 `API_BIND_CODE` 会失败并打 bootstrap 日志）。解绑/换账号演示时去掉 `API_DEVICE_ID`，或传管理端当前的绑定码。
+绑定语义：成功后**绑定码立即轮换**，旧码失效；一台设备只能属于一个账号，换账号先 `DELETE /api/v1/app/devices/{id}` 解绑（或用当前账号重绑，自己的设备幂等 200、不校验绑定码）。注意 `API_DEVICE_ID` 会在本地未绑定时触发自动绑定；解绑后重启若仍带这个参数，会再次尝试绑定（没有有效 `API_BIND_CODE` 会失败并打 bootstrap 日志）。解绑/换账号测试时去掉 `API_DEVICE_ID`，或传管理端当前的绑定码。
 
 ## 4. 验收
 

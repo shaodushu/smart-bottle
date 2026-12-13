@@ -18,11 +18,7 @@ import 'water_provider.dart';
 
 @immutable
 class BootstrapState {
-  const BootstrapState({
-    this.loading = false,
-    this.error,
-    this.serverTime,
-  });
+  const BootstrapState({this.loading = false, this.error, this.serverTime});
 
   final bool loading;
   final String? error;
@@ -47,7 +43,6 @@ class BootstrapNotifier extends StateNotifier<BootstrapState> {
   final Ref _ref;
 
   Future<bool> refresh() async {
-    if (ApiConfig.useMock) return false;
     // 未登录时不发请求：缓存的 token 过期后，启动阶段会拿空 token 反复打
     // `/app/bootstrap` 并刷出 “未登录或登录已过期”，路由本身也会拦到登录页。
     if (!_ref.read(authProvider).isLoggedIn) return false;
@@ -55,12 +50,16 @@ class BootstrapNotifier extends StateNotifier<BootstrapState> {
     var device = _ref.read(deviceProvider);
     if (!device.paired && ApiConfig.presetDeviceId.isNotEmpty) {
       try {
-        final stub = Device.demo.copyWith(
+        final stub = Device(
           id: ApiConfig.presetDeviceId,
           name: ApiConfig.presetDeviceId,
+          online: false,
+          weightG: 0,
+          lastHeartbeatLabel: '—',
+          signal: '—',
+          calibrationErrorG: 0,
           ssid: '',
           paired: false,
-          online: false,
         );
         final bound = await repository.bindDevice(
           stub,
@@ -125,8 +124,8 @@ final bootstrapProvider =
     StateNotifierProvider<BootstrapNotifier, BootstrapState>((ref) {
       final notifier = BootstrapNotifier(ref);
       ref.listen<Device>(deviceProvider, (previous, next) {
-        if (ApiConfig.useMock) return;
-        final becameBound = next.paired &&
+        final becameBound =
+            next.paired &&
             next.id.isNotEmpty &&
             (previous == null || previous.id != next.id || !previous.paired);
         if (becameBound) {
@@ -134,9 +133,8 @@ final bootstrapProvider =
         }
       });
       final initial = ref.read(deviceProvider);
-      if (!ApiConfig.useMock &&
-          ((initial.paired && initial.id.isNotEmpty) ||
-              ApiConfig.presetDeviceId.isNotEmpty)) {
+      if ((initial.paired && initial.id.isNotEmpty) ||
+          ApiConfig.presetDeviceId.isNotEmpty) {
         Future.microtask(() {
           notifier.refresh();
         });

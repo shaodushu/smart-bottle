@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
@@ -14,9 +15,8 @@ Future<int?> showNumberStepperSheet(
   String suffix = '',
   String? caption,
 }) {
-  return showModalBottomSheet<int>(
+  return showCupertinoModalPopup<int>(
     context: context,
-    backgroundColor: Colors.transparent,
     builder: (context) => _NumberStepperSheet(
       title: title,
       initialValue: value,
@@ -59,6 +59,7 @@ class _NumberStepperSheetState extends State<_NumberStepperSheet> {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     return Container(
+      width: double.infinity,
       padding: EdgeInsets.fromLTRB(
         18,
         18,
@@ -67,12 +68,7 @@ class _NumberStepperSheetState extends State<_NumberStepperSheet> {
       ),
       decoration: BoxDecoration(
         color: tokens.card,
-        borderRadius: tokens.isMinimal
-            ? BorderRadius.zero
-            : const BorderRadius.vertical(top: Radius.circular(22)),
-        border: tokens.isMinimal
-            ? Border(top: BorderSide(color: tokens.line))
-            : null,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

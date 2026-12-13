@@ -99,8 +99,6 @@ async def _counts_today(
 
 
 def _cooldown(settings: Any, base_minutes: int) -> timedelta:
-    if settings.demo_mode:
-        return timedelta(seconds=15)
     return timedelta(minutes=base_minutes)
 
 
@@ -191,11 +189,9 @@ class ReminderScheduler:
             default=None,
         )
 
-        drink_interval = timedelta(
-            minutes=2 if settings.demo_mode else settings.drink_reminder_minutes
-        )
+        drink_interval = timedelta(minutes=settings.drink_reminder_minutes)
         posture_interval = timedelta(
-            minutes=1 if settings.demo_mode else self.settings.posture_interval_minutes
+            minutes=self.settings.posture_interval_minutes
         )
 
         drink_gate = evaluate_reminder_gate(

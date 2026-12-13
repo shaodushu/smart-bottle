@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_tokens.dart';
 import 'mascot_view.dart';
 
 class EmptyState extends StatelessWidget {
@@ -17,13 +16,9 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
     return Column(
       children: [
-        if (tokens.showMascot)
-          const MascotView(size: 54, gray: true)
-        else
-          Icon(Icons.local_drink_outlined, size: 44, color: tokens.sub),
+        const MascotView(size: 54, gray: true),
         const SizedBox(height: 16),
         Text(
           title,

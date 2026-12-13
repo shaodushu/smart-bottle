@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../config/api_config.dart';
 import '../models/device.dart';
 import '../models/posture.dart';
 import '../models/remote_state.dart';
@@ -33,8 +32,7 @@ class RealtimeService {
   void sync(Device device, BootstrapState bootstrap) {
     if (_disposed) return;
     final credentials = _ref.read(authProvider).mqtt;
-    if (ApiConfig.useMock ||
-        !device.paired ||
+    if (!device.paired ||
         device.id.isEmpty ||
         credentials == null ||
         !credentials.isUsable ||
@@ -88,12 +86,11 @@ class RealtimeService {
     _connected = true;
     _ref.read(deviceProvider.notifier).applyRemote(state.device);
     _ref.read(waterProvider.notifier).replaceReadings(state.waterReadings);
-    final date =
-        DateTime.tryParse(state.todayDate) ?? DateTime.now();
+    final date = DateTime.tryParse(state.todayDate) ?? DateTime.now();
     _ref.read(drinkProvider.notifier).replaceToday(date, state.drinkEvents);
-    _ref.read(postureProvider.notifier).replaceDay(
-      PostureDay(date: date, records: state.postureRecords),
-    );
+    _ref
+        .read(postureProvider.notifier)
+        .replaceDay(PostureDay(date: date, records: state.postureRecords));
     _ref.read(reminderProvider.notifier).refresh(state.reminder);
   }
 

@@ -218,8 +218,7 @@ class AppApiClient {
       '/app/bootstrap',
       query: {
         'device_id': deviceId,
-        if (tzOffsetMinutes != null)
-          'tz_offset_minutes': '$tzOffsetMinutes',
+        if (tzOffsetMinutes != null) 'tz_offset_minutes': '$tzOffsetMinutes',
       },
     );
     return AppSnapshot.fromBootstrapJson(
@@ -243,10 +242,7 @@ class AppApiClient {
     );
   }
 
-  Future<List<DrinkDay>> loadDrinkDays(
-    String deviceId, {
-    int count = 7,
-  }) async {
+  Future<List<DrinkDay>> loadDrinkDays(String deviceId, {int count = 7}) async {
     final decoded = await _send(
       'GET',
       '/app/drink/days',
@@ -296,10 +292,7 @@ class AppApiClient {
     final decoded = await _send(
       'GET',
       '/app/posture',
-      query: {
-        'device_id': deviceId,
-        'tz_offset_minutes': '$_tzOffset',
-      },
+      query: {'device_id': deviceId, 'tz_offset_minutes': '$_tzOffset'},
     );
     return PostureDay.fromApiJson(decoded as Map<String, dynamic>);
   }
@@ -319,10 +312,7 @@ class AppApiClient {
     final decoded = await _send(
       'GET',
       '/app/reminders',
-      query: {
-        'device_id': deviceId,
-        'tz_offset_minutes': '$_tzOffset',
-      },
+      query: {'device_id': deviceId, 'tz_offset_minutes': '$_tzOffset'},
     );
     return ReminderSummary.fromApiJson(decoded as Map<String, dynamic>);
   }

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,7 +8,6 @@ import '../../router/route_paths.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_toast.dart';
-import '../../widgets/status_banner.dart';
 import 'auth_common.dart';
 import 'auth_widgets.dart';
 
@@ -31,6 +31,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
   late final FocusNode _confirmFocus;
   bool _obscure = true;
   bool _sendingCode = false;
+  String? _emailError;
+  String? _codeError;
+  String? _passwordError;
+  String? _confirmError;
+  String _lastEmail = '';
+  String _lastCode = '';
+  String _lastPassword = '';
+  String _lastConfirm = '';
 
   List<FocusNode> get _focusNodes => [
     _emailFocus,
@@ -44,10 +52,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
   @override
   void initState() {
     super.initState();
-    _email = TextEditingController();
-    _code = TextEditingController();
-    _password = TextEditingController();
-    _confirm = TextEditingController();
+    _email = TextEditingController()..addListener(_syncTexts);
+    _code = TextEditingController()..addListener(_syncTexts);
+    _password = TextEditingController()..addListener(_syncTexts);
+    _confirm = TextEditingController()..addListener(_syncTexts);
     _emailFocus = FocusNode()..addListener(_syncFocus);
     _codeFocus = FocusNode()..addListener(_syncFocus);
     _passwordFocus = FocusNode()..addListener(_syncFocus);
@@ -56,6 +64,36 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
 
   void _syncFocus() {
     if (mounted) setState(() {});
+  }
+
+  void _syncTexts() {
+    final emailChanged = _email.text != _lastEmail;
+    final codeChanged = _code.text != _lastCode;
+    final passwordChanged = _password.text != _lastPassword;
+    final confirmChanged = _confirm.text != _lastConfirm;
+    if (!emailChanged && !codeChanged && !passwordChanged && !confirmChanged) {
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        if (emailChanged) {
+          _lastEmail = _email.text;
+          _emailError = null;
+        }
+        if (codeChanged) {
+          _lastCode = _code.text;
+          _codeError = null;
+        }
+        if (passwordChanged) {
+          _lastPassword = _password.text;
+          _passwordError = null;
+        }
+        if (confirmChanged) {
+          _lastConfirm = _confirm.text;
+          _confirmError = null;
+        }
+      });
+    }
   }
 
   @override
@@ -80,11 +118,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
       backgroundColor: tokens.screenBg,
       body: Stack(
         children: [
-          if (!tokens.isMinimal) const Positioned.fill(child: AuthAmbientGlow()),
+          const Positioned.fill(child: AuthAmbientGlow()),
           SafeArea(
             child: Column(
               children: [
-                const StatusBannerHost(),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Padding(
@@ -121,7 +158,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                                           .textTheme
                                           .displaySmall
                                           ?.copyWith(
-                                            fontSize: 31,
+                                            fontSize: 28,
                                             fontWeight: FontWeight.w700,
                                             letterSpacing: -0.6,
                                             height: 1.15,
@@ -131,7 +168,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                                     Text(
                                       '输入注册邮箱，验证后即可设置新密码。',
                                       style: TextStyle(
-                                        fontSize: 13.5,
+                                        fontSize: 13,
                                         fontWeight: FontWeight.w400,
                                         height: 1.55,
                                         color: tokens.sub,
@@ -146,8 +183,9 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                                             AuthFieldRow(
                                               controller: _email,
                                               focusNode: _emailFocus,
-                                              icon: Icons.mail_outline_rounded,
+                                              icon: CupertinoIcons.mail,
                                               hint: '注册邮箱',
+                                              errorText: _emailError,
                                               focused: _emailFocus.hasFocus,
                                               enabled: !auth.busy,
                                               keyboardType:
@@ -164,18 +202,20 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                                             AuthFieldRow(
                                               controller: _code,
                                               focusNode: _codeFocus,
-                                              icon: Icons.sms_outlined,
+                                              icon: CupertinoIcons.chat_bubble,
                                               hint: '验证码',
+                                              errorText: _codeError,
                                               focused: _codeFocus.hasFocus,
                                               enabled: !auth.busy,
-                                              keyboardType: TextInputType.number,
+                                              keyboardType:
+                                                  TextInputType.number,
                                               textInputAction:
                                                   TextInputAction.next,
                                               autofillHints: const [
                                                 AutofillHints.oneTimeCode,
                                               ],
-                                              onSubmitted: (_) => _passwordFocus
-                                                  .requestFocus(),
+                                              onSubmitted: (_) =>
+                                                  _passwordFocus.requestFocus(),
                                               trailing: AuthSendCodeAction(
                                                 enabled:
                                                     !codeSending &&
@@ -193,8 +233,9 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                                             AuthFieldRow(
                                               controller: _password,
                                               focusNode: _passwordFocus,
-                                              icon: Icons.lock_outline_rounded,
+                                              icon: CupertinoIcons.lock,
                                               hint: '新密码（至少 8 位）',
+                                              errorText: _passwordError,
                                               focused: _passwordFocus.hasFocus,
                                               enabled: !auth.busy,
                                               obscure: _obscure,
@@ -203,15 +244,16 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                                               autofillHints: const [
                                                 AutofillHints.newPassword,
                                               ],
-                                              onSubmitted: (_) => _confirmFocus
-                                                  .requestFocus(),
+                                              onSubmitted: (_) =>
+                                                  _confirmFocus.requestFocus(),
                                               suffix: IconButton(
                                                 onPressed: () => setState(
                                                   () => _obscure = !_obscure,
                                                 ),
                                                 icon: Icon(
                                                   _obscure
-                                                      ? Icons.visibility_outlined
+                                                      ? Icons
+                                                            .visibility_outlined
                                                       : Icons
                                                             .visibility_off_outlined,
                                                   size: 19,
@@ -232,8 +274,9 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                                             AuthFieldRow(
                                               controller: _confirm,
                                               focusNode: _confirmFocus,
-                                              icon: Icons.lock_outline_rounded,
+                                              icon: CupertinoIcons.lock,
                                               hint: '确认新密码',
+                                              errorText: _confirmError,
                                               focused: _confirmFocus.hasFocus,
                                               enabled: !auth.busy,
                                               obscure: _obscure,
@@ -273,7 +316,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                                           MainAxisAlignment.center,
                                       children: [
                                         Icon(
-                                          Icons.info_outline_rounded,
+                                          CupertinoIcons.info,
                                           size: 12,
                                           color: tokens.sub,
                                         ),
@@ -281,7 +324,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                                         Text(
                                           '重置成功后，其他设备需要重新登录',
                                           style: TextStyle(
-                                            fontSize: 10.5,
+                                            fontSize: 11,
                                             letterSpacing: 0.2,
                                             color: tokens.sub,
                                           ),
@@ -329,7 +372,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
   Future<void> _sendCode() async {
     final emailError = validateEmail(_email.text);
     if (emailError != null) {
-      showAppToast(context, emailError);
+      setState(() => _emailError = emailError);
+      _emailFocus.requestFocus();
       return;
     }
     setState(() => _sendingCode = true);
@@ -343,27 +387,34 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
       return;
     }
     startCodeCountdown(60);
-    showAppToast(context, '如果邮箱已注册，验证码已发送');
+    showAppToast(context, '如果邮箱已注册，验证码已发送', tone: AppToastTone.success);
   }
 
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     final emailError = validateEmail(_email.text);
-    if (emailError != null) {
-      showAppToast(context, emailError);
-      return;
-    }
-    if (_code.text.trim().isEmpty) {
-      showAppToast(context, '请填写邮箱验证码');
-      return;
-    }
+    final codeError = _code.text.trim().isEmpty ? '请填写邮箱验证码' : null;
     final passwordError = validatePassword(_password.text);
-    if (passwordError != null) {
-      showAppToast(context, passwordError);
-      return;
-    }
-    if (_password.text != _confirm.text) {
-      showAppToast(context, '两次输入的密码不一致');
+    final confirmError = _confirmErrorFor(passwordError);
+    if (emailError != null ||
+        codeError != null ||
+        passwordError != null ||
+        confirmError != null) {
+      setState(() {
+        _emailError = emailError;
+        _codeError = codeError;
+        _passwordError = passwordError;
+        _confirmError = confirmError;
+      });
+      if (emailError != null) {
+        _emailFocus.requestFocus();
+      } else if (codeError != null) {
+        _codeFocus.requestFocus();
+      } else if (passwordError != null) {
+        _passwordFocus.requestFocus();
+      } else {
+        _confirmFocus.requestFocus();
+      }
       return;
     }
     final error = await ref
@@ -378,7 +429,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
       showAppToast(context, error);
       return;
     }
-    showAppToast(context, '密码已重置，请用新密码登录');
+    showAppToast(context, '密码已重置，请用新密码登录', tone: AppToastTone.success);
     context.go(RoutePaths.login);
+  }
+
+  String? _confirmErrorFor(String? passwordError) {
+    if (passwordError != null) return null;
+    if (_confirm.text.isEmpty) return '请再次输入密码';
+    if (_password.text != _confirm.text) return '两次输入的密码不一致';
+    return null;
   }
 }

@@ -6,9 +6,7 @@ import '../models/async_status.dart';
 import '../models/voice.dart';
 import '../services/repositories/smart_bottle_repository.dart';
 import '../services/storage/local_store.dart';
-import '../services/voice/voice_processor.dart';
 import '../utils/copywriting.dart';
-import 'debug_provider.dart';
 import 'dependency_providers.dart';
 
 class VoiceLibraryNotifier extends StateNotifier<VoiceLibrary> {
@@ -71,31 +69,21 @@ final voiceLibraryProvider =
 
 @immutable
 class VoiceEditState {
-  const VoiceEditState({
-    required this.draft,
-    required this.saveState,
-    required this.previewing,
-  });
+  const VoiceEditState({required this.draft, required this.saveState});
 
   final VoiceDraft draft;
   final VoiceSaveState saveState;
-  final bool previewing;
 
-  VoiceEditState copyWith({
-    VoiceDraft? draft,
-    VoiceSaveState? saveState,
-    bool? previewing,
-  }) {
+  VoiceEditState copyWith({VoiceDraft? draft, VoiceSaveState? saveState}) {
     return VoiceEditState(
       draft: draft ?? this.draft,
       saveState: saveState ?? this.saveState,
-      previewing: previewing ?? this.previewing,
     );
   }
 }
 
 class VoiceDraftNotifier extends StateNotifier<VoiceEditState> {
-  VoiceDraftNotifier(this._ref, this._scene, this._processor, this._repository)
+  VoiceDraftNotifier(this._ref, this._scene, this._repository)
     : super(
         VoiceEditState(
           draft: VoiceDraft(
@@ -104,13 +92,11 @@ class VoiceDraftNotifier extends StateNotifier<VoiceEditState> {
             durationSeconds: 8.2,
           ),
           saveState: const VoiceSaveIdle(),
-          previewing: false,
         ),
       );
 
   final Ref _ref;
   final VoiceScene _scene;
-  final VoiceProcessor _processor;
   final SmartBottleRepository _repository;
 
   VoiceDraft _draftWith({
@@ -118,7 +104,6 @@ class VoiceDraftNotifier extends StateNotifier<VoiceEditState> {
     String? text,
     String? clipName,
     double? durationSeconds,
-    bool? previewed,
     String? selectedBuiltinId,
   }) {
     return state.draft.copyWith(
@@ -126,7 +111,6 @@ class VoiceDraftNotifier extends StateNotifier<VoiceEditState> {
       text: text,
       clipName: clipName,
       durationSeconds: durationSeconds,
-      previewed: previewed ?? false,
       selectedBuiltinId: selectedBuiltinId,
     );
   }
@@ -153,47 +137,6 @@ class VoiceDraftNotifier extends StateNotifier<VoiceEditState> {
     );
   }
 
-  void useRecordingSample() {
-    state = state.copyWith(
-      draft: _draftWith(
-        source: VoiceSource.recording,
-        clipName: '示例录音',
-        durationSeconds: 8.2,
-      ),
-      saveState: const VoiceSaveIdle(),
-    );
-  }
-
-  void useUploadSample() {
-    state = state.copyWith(
-      draft: _draftWith(
-        source: VoiceSource.upload,
-        clipName: '示例音频',
-        durationSeconds: 6.5,
-      ),
-      saveState: const VoiceSaveIdle(),
-    );
-  }
-
-  Future<void> preview() async {
-    if (state.previewing || state.saveState.isBusy) return;
-    state = state.copyWith(previewing: true);
-    try {
-      await _processor.preview(state.draft);
-      if (!mounted) return;
-      state = state.copyWith(
-        previewing: false,
-        draft: state.draft.copyWith(previewed: true),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      state = state.copyWith(
-        previewing: false,
-        saveState: const VoiceSaveFailed('试听失败，再试一次'),
-      );
-    }
-  }
-
   Future<void> chooseBuiltin(String id) async {
     await _ref.read(voiceLibraryProvider.notifier).select(_scene, id);
     final clip = _ref.read(voiceLibraryProvider).currentFor(_scene);
@@ -212,10 +155,6 @@ class VoiceDraftNotifier extends StateNotifier<VoiceEditState> {
       await chooseBuiltin(id);
       return;
     }
-    if (!state.draft.previewed) {
-      state = state.copyWith(saveState: const VoiceSaveFailed('先试听，再保存'));
-      return;
-    }
     final library = _ref.read(voiceLibraryProvider);
     if (!library.canAdd(_scene)) {
       state = state.copyWith(
@@ -226,13 +165,6 @@ class VoiceDraftNotifier extends StateNotifier<VoiceEditState> {
 
     state = state.copyWith(saveState: const VoiceSaveChecking());
     try {
-      await _processor.review(state.draft);
-      if (_ref.read(debugProvider).forceVoiceReviewFailure) {
-        state = state.copyWith(
-          saveState: const VoiceSaveFailed(Copywriting.voiceReviewFailed),
-        );
-        return;
-      }
       final clip = await _repository.addVoice(state.draft);
       final added = await _ref
           .read(voiceLibraryProvider.notifier)
@@ -261,7 +193,6 @@ class VoiceDraftNotifier extends StateNotifier<VoiceEditState> {
 
 final voiceDraftProvider = StateNotifierProvider.autoDispose
     .family<VoiceDraftNotifier, VoiceEditState, VoiceScene>((ref, scene) {
-      final processor = ref.watch(voiceProcessorProvider);
       final repository = ref.watch(repositoryProvider);
-      return VoiceDraftNotifier(ref, scene, processor, repository);
+      return VoiceDraftNotifier(ref, scene, repository);
     });

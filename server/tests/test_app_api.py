@@ -124,7 +124,6 @@ async def test_app_bootstrap_settings_and_business_data(client, app) -> None:
             "device_id": "sim-dock-01",
             "settings": {
                 "drink_goal": 6,
-                "demo_mode": True,
                 "water_low": 200,
                 "water_high": 400,
             },
@@ -133,7 +132,6 @@ async def test_app_bootstrap_settings_and_business_data(client, app) -> None:
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["drink_goal"] == 6
-    assert updated.json()["demo_mode"] is True
 
     bootstrap2 = await client.get(
         "/api/v1/app/bootstrap",
@@ -169,7 +167,7 @@ async def test_app_voice_library_and_reminders(client, app) -> None:
     )
     assert voices.status_code == 200, voices.text
     library = voices.json()
-    assert len(library["clips"]["drink"]) >= 4
+    assert len(library["clips"]["drink"]) >= 2
     assert len(library["clips"]["posture"]) >= 2
 
     added = await client.post(

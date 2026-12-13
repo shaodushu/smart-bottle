@@ -6,7 +6,6 @@ import 'config/app_config.dart';
 import 'providers/auth_provider.dart';
 import 'providers/bootstrap_provider.dart';
 import 'providers/realtime_provider.dart';
-import 'providers/settings_provider.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
@@ -20,12 +19,11 @@ class SmartBottleApp extends ConsumerWidget {
     ref.watch(authProvider);
     ref.watch(bootstrapProvider);
     ref.watch(realtimeProvider);
-    final settings = ref.watch(settingsProvider);
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(
       title: AppConfig.appName,
-      theme: AppTheme.forMode(settings.designMode),
+      theme: AppTheme.ios(),
       themeMode: ThemeMode.light,
       routerConfig: router,
       locale: const Locale('zh', 'CN'),

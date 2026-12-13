@@ -53,7 +53,8 @@ class WaterReading {
     final ppm = (json['ppm'] as num?)?.toInt() ?? 0;
     final rawGrade = json['grade'] as String?;
     return WaterReading(
-      time: DateTime.tryParse(json['time'] as String? ?? '')?.toLocal() ??
+      time:
+          DateTime.tryParse(json['time'] as String? ?? '')?.toLocal() ??
           DateTime.now(),
       ppm: ppm,
       grade: WaterGrade.values.firstWhere(

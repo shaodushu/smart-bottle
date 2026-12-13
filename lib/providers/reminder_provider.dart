@@ -1,11 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../config/api_config.dart';
 import '../models/reminder.dart';
 import '../models/voice.dart';
-import '../services/mock/mock_seed.dart';
-import 'dependency_providers.dart';
 
 @immutable
 class ReminderState {
@@ -37,15 +34,13 @@ class ReminderNotifier extends StateNotifier<ReminderState> {
 
 final reminderProvider = StateNotifierProvider<ReminderNotifier, ReminderState>(
   (ref) {
-    final clock = ref.watch(clockProvider);
-    final initial = ApiConfig.useMock
-        ? MockSeed.reminderSummary(clock.now())
-        : const ReminderSummary(
-            todayCount: 0,
-            lastAtLabel: '—',
-            lastSceneLabel: '—',
-            nextAtLabel: '—',
-          );
-    return ReminderNotifier(initial);
+    return ReminderNotifier(
+      const ReminderSummary(
+        todayCount: 0,
+        lastAtLabel: '—',
+        lastSceneLabel: '—',
+        nextAtLabel: '—',
+      ),
+    );
   },
 );

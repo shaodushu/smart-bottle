@@ -1,4 +1,4 @@
-# 动效改进计划索引
+# 设计与动效计划索引
 
 - **审计基线 commit**: `27b6c5e`
 - **审计日期**: 2026-12-08
@@ -12,6 +12,13 @@
 | 001 | 为高频可点元素补按压反馈 | HIGH | DONE | `001-press-feedback.md` |
 | 002 | 建立动效 token 并统一现有 4 处缓动 | HIGH | DONE | `002-easing-token.md` |
 | 003 | 为环形进度与关键数字补变化过渡 | MEDIUM | DONE | `003-progress-transition.md` |
+| 004 | 单一 iOS 设计系统与全站交互整改 | HIGH | DONE | `004-ios-design-system.md` |
+
+## 执行记录（2026-12-13，004）
+
+- 删除双主题与 96 处 `isMinimal` 分支，只保留 iOS 皮肤；新增字号/间距/圆角/触控令牌。
+- 控件全面 Cupertino 化，新增 `AppPageScaffold`、overlay toast、行内表单错误、二次确认与首屏加载/失败态。
+- 验证：`flutter analyze` 0 issues；`flutter test` 49 项通过。偏差见 `004-ios-design-system.md`。
 
 ## 执行记录（2026-12-09）
 

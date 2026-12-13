@@ -1,13 +1,15 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../providers/auth_provider.dart';
+import '../../providers/bootstrap_provider.dart';
+import '../../providers/device_provider.dart';
 import '../../router/route_paths.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_toast.dart';
-import '../../widgets/status_banner.dart';
 import 'auth_common.dart';
 import 'auth_widgets.dart';
 
@@ -32,6 +34,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
   late final FocusNode _displayNameFocus;
   bool _obscure = true;
   bool _sendingCode = false;
+  String? _emailError;
+  String? _codeError;
+  String? _passwordError;
+  String? _confirmError;
+  String _lastEmail = '';
+  String _lastCode = '';
+  String _lastPassword = '';
+  String _lastConfirm = '';
 
   List<FocusNode> get _focusNodes => [
     _emailFocus,
@@ -46,10 +56,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
   @override
   void initState() {
     super.initState();
-    _email = TextEditingController();
-    _code = TextEditingController();
-    _password = TextEditingController();
-    _confirm = TextEditingController();
+    _email = TextEditingController()..addListener(_syncTexts);
+    _code = TextEditingController()..addListener(_syncTexts);
+    _password = TextEditingController()..addListener(_syncTexts);
+    _confirm = TextEditingController()..addListener(_syncTexts);
     _displayName = TextEditingController();
     _emailFocus = FocusNode()..addListener(_syncFocus);
     _codeFocus = FocusNode()..addListener(_syncFocus);
@@ -60,6 +70,36 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
 
   void _syncFocus() {
     if (mounted) setState(() {});
+  }
+
+  void _syncTexts() {
+    final emailChanged = _email.text != _lastEmail;
+    final codeChanged = _code.text != _lastCode;
+    final passwordChanged = _password.text != _lastPassword;
+    final confirmChanged = _confirm.text != _lastConfirm;
+    if (!emailChanged && !codeChanged && !passwordChanged && !confirmChanged) {
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        if (emailChanged) {
+          _lastEmail = _email.text;
+          _emailError = null;
+        }
+        if (codeChanged) {
+          _lastCode = _code.text;
+          _codeError = null;
+        }
+        if (passwordChanged) {
+          _lastPassword = _password.text;
+          _passwordError = null;
+        }
+        if (confirmChanged) {
+          _lastConfirm = _confirm.text;
+          _confirmError = null;
+        }
+      });
+    }
   }
 
   @override
@@ -82,10 +122,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     final tokens = context.tokens;
     final auth = ref.watch(authProvider);
 
-    ref.listen<AuthState>(authProvider, (previous, next) {
+    ref.listen<AuthState>(authProvider, (previous, next) async {
       if (previous?.isLoggedIn != true && next.isLoggedIn && mounted) {
-        showAppToast(context, '注册成功，已登录');
-        context.go(RoutePaths.home);
+        showAppToast(context, '注册成功，已登录', tone: AppToastTone.success);
+        await ref.read(bootstrapProvider.notifier).refresh();
+        if (!context.mounted) return;
+        final paired = ref.read(deviceProvider).paired;
+        context.go(paired ? RoutePaths.home : RoutePaths.addDevice);
       }
     });
 
@@ -93,11 +136,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       backgroundColor: tokens.screenBg,
       body: Stack(
         children: [
-          if (!tokens.isMinimal) const Positioned.fill(child: AuthAmbientGlow()),
+          const Positioned.fill(child: AuthAmbientGlow()),
           SafeArea(
             child: Column(
               children: [
-                const StatusBannerHost(),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Padding(
@@ -134,7 +176,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                           .textTheme
                                           .displaySmall
                                           ?.copyWith(
-                                            fontSize: 31,
+                                            fontSize: 28,
                                             fontWeight: FontWeight.w700,
                                             letterSpacing: -0.6,
                                             height: 1.15,
@@ -144,7 +186,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                     Text(
                                       '用邮箱注册，验证码 10 分钟内有效。',
                                       style: TextStyle(
-                                        fontSize: 13.5,
+                                        fontSize: 13,
                                         fontWeight: FontWeight.w400,
                                         height: 1.55,
                                         color: tokens.sub,
@@ -159,8 +201,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                             AuthFieldRow(
                                               controller: _email,
                                               focusNode: _emailFocus,
-                                              icon: Icons.mail_outline_rounded,
+                                              icon: CupertinoIcons.mail,
                                               hint: '邮箱',
+                                              errorText: _emailError,
                                               focused: _emailFocus.hasFocus,
                                               enabled: !auth.busy,
                                               keyboardType:
@@ -177,18 +220,20 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                             AuthFieldRow(
                                               controller: _code,
                                               focusNode: _codeFocus,
-                                              icon: Icons.sms_outlined,
+                                              icon: CupertinoIcons.chat_bubble,
                                               hint: '验证码',
+                                              errorText: _codeError,
                                               focused: _codeFocus.hasFocus,
                                               enabled: !auth.busy,
-                                              keyboardType: TextInputType.number,
+                                              keyboardType:
+                                                  TextInputType.number,
                                               textInputAction:
                                                   TextInputAction.next,
                                               autofillHints: const [
                                                 AutofillHints.oneTimeCode,
                                               ],
-                                              onSubmitted: (_) => _passwordFocus
-                                                  .requestFocus(),
+                                              onSubmitted: (_) =>
+                                                  _passwordFocus.requestFocus(),
                                               trailing: AuthSendCodeAction(
                                                 enabled:
                                                     !codeSending &&
@@ -206,8 +251,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                             AuthFieldRow(
                                               controller: _password,
                                               focusNode: _passwordFocus,
-                                              icon: Icons.lock_outline_rounded,
+                                              icon: CupertinoIcons.lock,
                                               hint: '密码（至少 8 位）',
+                                              errorText: _passwordError,
                                               focused: _passwordFocus.hasFocus,
                                               enabled: !auth.busy,
                                               obscure: _obscure,
@@ -216,15 +262,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                               autofillHints: const [
                                                 AutofillHints.newPassword,
                                               ],
-                                              onSubmitted: (_) => _confirmFocus
-                                                  .requestFocus(),
+                                              onSubmitted: (_) =>
+                                                  _confirmFocus.requestFocus(),
                                               suffix: IconButton(
                                                 onPressed: () => setState(
                                                   () => _obscure = !_obscure,
                                                 ),
                                                 icon: Icon(
                                                   _obscure
-                                                      ? Icons.visibility_outlined
+                                                      ? Icons
+                                                            .visibility_outlined
                                                       : Icons
                                                             .visibility_off_outlined,
                                                   size: 19,
@@ -245,8 +292,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                             AuthFieldRow(
                                               controller: _confirm,
                                               focusNode: _confirmFocus,
-                                              icon: Icons.lock_outline_rounded,
+                                              icon: CupertinoIcons.lock,
                                               hint: '确认密码',
+                                              errorText: _confirmError,
                                               focused: _confirmFocus.hasFocus,
                                               enabled: !auth.busy,
                                               obscure: _obscure,
@@ -263,9 +311,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                             AuthFieldRow(
                                               controller: _displayName,
                                               focusNode: _displayNameFocus,
-                                              icon: Icons.person_outline_rounded,
+                                              icon: CupertinoIcons.person,
                                               hint: '昵称（可选）',
-                                              focused: _displayNameFocus.hasFocus,
+                                              focused:
+                                                  _displayNameFocus.hasFocus,
                                               enabled: !auth.busy,
                                               textInputAction:
                                                   TextInputAction.done,
@@ -338,7 +387,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
   Future<void> _sendCode() async {
     final emailError = validateEmail(_email.text);
     if (emailError != null) {
-      showAppToast(context, emailError);
+      setState(() => _emailError = emailError);
+      _emailFocus.requestFocus();
       return;
     }
     setState(() => _sendingCode = true);
@@ -352,27 +402,34 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       return;
     }
     startCodeCountdown(60);
-    showAppToast(context, '验证码已发送，10 分钟内有效');
+    showAppToast(context, '验证码已发送，10 分钟内有效', tone: AppToastTone.success);
   }
 
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     final emailError = validateEmail(_email.text);
-    if (emailError != null) {
-      showAppToast(context, emailError);
-      return;
-    }
-    if (_code.text.trim().isEmpty) {
-      showAppToast(context, '请填写邮箱验证码');
-      return;
-    }
+    final codeError = _code.text.trim().isEmpty ? '请填写邮箱验证码' : null;
     final passwordError = validatePassword(_password.text);
-    if (passwordError != null) {
-      showAppToast(context, passwordError);
-      return;
-    }
-    if (_password.text != _confirm.text) {
-      showAppToast(context, '两次输入的密码不一致');
+    final confirmError = _confirmErrorFor(passwordError);
+    if (emailError != null ||
+        codeError != null ||
+        passwordError != null ||
+        confirmError != null) {
+      setState(() {
+        _emailError = emailError;
+        _codeError = codeError;
+        _passwordError = passwordError;
+        _confirmError = confirmError;
+      });
+      if (emailError != null) {
+        _emailFocus.requestFocus();
+      } else if (codeError != null) {
+        _codeFocus.requestFocus();
+      } else if (passwordError != null) {
+        _passwordFocus.requestFocus();
+      } else {
+        _confirmFocus.requestFocus();
+      }
       return;
     }
     await ref
@@ -384,5 +441,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
           displayName: _displayName.text,
         );
   }
-}
 
+  String? _confirmErrorFor(String? passwordError) {
+    if (passwordError != null) return null;
+    if (_confirm.text.isEmpty) return '请再次输入密码';
+    if (_password.text != _confirm.text) return '两次输入的密码不一致';
+    return null;
+  }
+}

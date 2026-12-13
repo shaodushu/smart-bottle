@@ -36,18 +36,18 @@ class LocalStore {
 
   VoiceLibrary loadVoices() {
     final raw = _prefs.getString(voicesKey);
-    if (raw == null || raw.isEmpty) return VoiceLibrary.defaults();
+    if (raw == null || raw.isEmpty) return VoiceLibrary.empty;
     try {
       final decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic>) {
         final library = VoiceLibrary.fromJson(decoded);
-        if (library.clips.isEmpty) return VoiceLibrary.defaults();
+        if (library.clips.isEmpty) return VoiceLibrary.empty;
         return library;
       }
     } catch (_) {
       // 损坏的 JSON 回退默认值。
     }
-    return VoiceLibrary.defaults();
+    return VoiceLibrary.empty;
   }
 
   Future<bool> saveVoices(VoiceLibrary library) =>

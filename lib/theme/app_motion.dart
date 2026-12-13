@@ -18,4 +18,7 @@ abstract final class AppMotion {
 
   /// 数据驱动的进度/数字补间：300ms（AUDIT UI 动画上限）。
   static const Duration progress = Duration(milliseconds: 300);
+
+  /// 页面/表单入场：400ms，尊重系统“减弱动态效果”。
+  static const Duration entrance = Duration(milliseconds: 400);
 }

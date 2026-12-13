@@ -55,7 +55,7 @@ async def init_db(engine: AsyncEngine) -> None:
 def _ensure_sqlite_columns(sync_connection) -> None:  # noqa: ANN001
     """Add newly introduced optional columns to an existing SQLite DB.
 
-    This demo has no Alembic. `create_all` only creates missing tables, so a
+    This project has no Alembic. `create_all` only creates missing tables, so a
     deployed volume from an earlier version needs explicit ALTER TABLE calls.
     Fresh databases already have the columns and this function is a no-op.
     """

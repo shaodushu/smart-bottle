@@ -59,7 +59,7 @@ class StatRing extends StatelessWidget {
                       Text(
                         unit,
                         style: TextStyle(
-                          fontSize: 9.5,
+                          fontSize: 11,
                           color: tokens.sub,
                           height: 1,
                         ),

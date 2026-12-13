@@ -2,55 +2,70 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'app_design_mode.dart';
 import 'app_tokens.dart';
+import 'app_type.dart';
 
 class AppTheme {
   const AppTheme._();
 
-  static ThemeData forMode(AppDesignMode mode) {
-    final tokens = mode == AppDesignMode.vibe
-        ? AppTokens.vibe
-        : AppTokens.minimal;
+  /// 全站唯一主题：Apple/iOS 风格。
+  static ThemeData ios() {
+    const tokens = AppTokens.ios;
 
     final base = ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
       splashFactory: NoSplash.splashFactory,
+      fontFamily: null,
     );
 
     return base.copyWith(
       scaffoldBackgroundColor: tokens.screenBg,
       canvasColor: tokens.screenBg,
       dividerColor: tokens.line,
-      extensions: [tokens],
-      colorScheme: ColorScheme.light(
-        primary: tokens.accent,
-        onPrimary: tokens.accentInk,
-        secondary: tokens.orange,
-        onSecondary: Colors.white,
-        surface: tokens.screenBg,
-        onSurface: tokens.fg,
-        error: tokens.bad,
-        onError: Colors.white,
-        outline: tokens.line,
-        outlineVariant: tokens.line,
-        surfaceContainerHighest: tokens.grayBg,
+      extensions: const [tokens],
+      colorScheme: const ColorScheme.light(
+        primary: Color(0xFF007AFF),
+        onPrimary: Color(0xFFFFFFFF),
+        secondary: Color(0xFFFF9500),
+        onSecondary: Color(0xFFFFFFFF),
+        surface: Color(0xFFF2F2F7),
+        onSurface: Color(0xFF000000),
+        error: Color(0xFFFF3B30),
+        onError: Color(0xFFFFFFFF),
+        outline: Color(0xFFE3E3E8),
+        outlineVariant: Color(0xFFE3E3E8),
+        surfaceContainerHighest: Color(0xFFF2F2F7),
       ),
       textTheme: _textTheme(tokens),
-      iconTheme: IconThemeData(color: tokens.fg),
-      appBarTheme: AppBarTheme(
-        backgroundColor: Colors.transparent,
+      iconTheme: const IconThemeData(color: Color(0xFF000000)),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Color(0xFFF2F2F7),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
-        foregroundColor: tokens.fg,
+        foregroundColor: Color(0xFF000000),
         systemOverlayStyle: SystemUiOverlayStyle.dark,
       ),
-      dividerTheme: DividerThemeData(
-        color: tokens.line,
+      dividerTheme: const DividerThemeData(
+        color: Color(0xFFE3E3E8),
         thickness: 1,
         space: 1,
+      ),
+      textSelectionTheme: const TextSelectionThemeData(
+        cursorColor: Color(0xFF007AFF),
+        selectionColor: Color(0x33007AFF),
+        selectionHandleColor: Color(0xFF007AFF),
+      ),
+      cupertinoOverrideTheme: const CupertinoThemeData(
+        primaryColor: Color(0xFF007AFF),
+        textTheme: CupertinoTextThemeData(
+          textStyle: TextStyle(
+            fontSize: 16,
+            color: Color(0xFF000000),
+            decoration: TextDecoration.none,
+          ),
+        ),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
@@ -60,112 +75,104 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: const Color(0xFF1F2733),
-        contentTextStyle: const TextStyle(
+        contentTextStyle: AppType.navTitle.copyWith(
+          fontSize: 14,
           color: Colors.white,
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
         ),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.isMinimal ? 0 : 999),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       ),
     );
   }
 
   static TextTheme _textTheme(AppTokens tokens) {
     return TextTheme(
-      displayLarge: TextStyle(
-        color: tokens.fg,
-        fontSize: 74,
+      displayLarge: AppType.largeTitle.copyWith(color: tokens.fg),
+      displayMedium: const TextStyle(
+        fontSize: 28,
         fontWeight: FontWeight.w700,
-        letterSpacing: -2,
-        height: 1,
-      ),
-      displayMedium: TextStyle(
-        color: tokens.fg,
-        fontSize: 44,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -1,
-        height: 1.05,
-      ),
-      displaySmall: TextStyle(
-        color: tokens.fg,
-        fontSize: 32,
-        fontWeight: FontWeight.w700,
-        height: 1.1,
-      ),
-      headlineLarge: TextStyle(
-        color: tokens.fg,
-        fontSize: 26,
-        fontWeight: FontWeight.w700,
-        height: 1.2,
-      ),
-      headlineMedium: TextStyle(
-        color: tokens.fg,
+        letterSpacing: -0.5,
+        height: 1.15,
+        color: Colors.black,
+      ).copyWith(color: tokens.fg),
+      displaySmall: const TextStyle(
         fontSize: 22,
         fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
+        height: 1.2,
+        color: Colors.black,
+      ).copyWith(color: tokens.fg),
+      headlineLarge: TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w600,
         height: 1.25,
+        color: tokens.fg,
+      ),
+      headlineMedium: TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+        height: 1.25,
+        color: tokens.fg,
       ),
       headlineSmall: TextStyle(
-        color: tokens.fg,
-        fontSize: 19,
-        fontWeight: FontWeight.w700,
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
         height: 1.3,
+        color: tokens.fg,
       ),
       titleLarge: TextStyle(
-        color: tokens.fg,
-        fontSize: 18,
-        fontWeight: FontWeight.w700,
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
         height: 1.3,
+        color: tokens.fg,
       ),
       titleMedium: TextStyle(
-        color: tokens.fg,
-        fontSize: 15.5,
+        fontSize: 15,
         fontWeight: FontWeight.w600,
         height: 1.3,
+        color: tokens.fg,
       ),
       titleSmall: TextStyle(
-        color: tokens.fg,
-        fontSize: 13.5,
+        fontSize: 13,
         fontWeight: FontWeight.w600,
         height: 1.35,
+        color: tokens.fg,
       ),
       bodyLarge: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w400,
+        height: 1.5,
         color: tokens.fg,
-        fontSize: 15,
-        fontWeight: FontWeight.w500,
-        height: 1.45,
       ),
       bodyMedium: TextStyle(
-        color: tokens.fg,
-        fontSize: 13.5,
-        fontWeight: FontWeight.w500,
+        fontSize: 15,
+        fontWeight: FontWeight.w400,
         height: 1.5,
+        color: tokens.fg,
       ),
       bodySmall: TextStyle(
-        color: tokens.sub,
-        fontSize: 11.5,
+        fontSize: 13,
         fontWeight: FontWeight.w400,
-        height: 1.6,
+        height: 1.45,
+        color: tokens.sub,
       ),
       labelLarge: TextStyle(
-        color: tokens.fg,
-        fontSize: 15,
+        fontSize: 16,
         fontWeight: FontWeight.w600,
         height: 1.2,
+        color: tokens.fg,
       ),
       labelMedium: TextStyle(
-        color: tokens.sub,
         fontSize: 12,
-        fontWeight: FontWeight.w600,
-        height: 1.2,
-      ),
-      labelSmall: TextStyle(
-        color: tokens.sub,
-        fontSize: 10.5,
         fontWeight: FontWeight.w500,
         height: 1.2,
+        color: tokens.sub,
+      ),
+      labelSmall: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w500,
+        height: 1.2,
+        color: tokens.sub,
       ),
     );
   }

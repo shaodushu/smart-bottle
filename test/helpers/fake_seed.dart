@@ -1,17 +1,70 @@
-import '../../models/app_settings.dart';
-import '../../models/app_snapshot.dart';
-import '../../models/device.dart';
-import '../../models/drink.dart';
-import '../../models/posture.dart';
-import '../../models/reminder.dart';
-import '../../models/user_profile.dart';
-import '../../models/voice.dart';
-import '../../models/water.dart';
-import '../clock.dart';
-import '../../utils/date_formats.dart';
+import 'package:smart_bottle/models/app_settings.dart';
+import 'package:smart_bottle/models/auth.dart';
+import 'package:smart_bottle/models/app_snapshot.dart';
+import 'package:smart_bottle/models/device.dart';
+import 'package:smart_bottle/models/drink.dart';
+import 'package:smart_bottle/models/posture.dart';
+import 'package:smart_bottle/models/reminder.dart';
+import 'package:smart_bottle/models/user_profile.dart';
+import 'package:smart_bottle/models/voice.dart';
+import 'package:smart_bottle/models/water.dart';
+import 'package:smart_bottle/services/clock.dart';
+import 'package:smart_bottle/utils/date_formats.dart';
 
-class MockSeed {
-  const MockSeed._();
+/// 测试夹具：只在 `test/` 下使用，产品运行时不包含任何演示数据。
+class FakeSeed {
+  const FakeSeed._();
+
+  static const device = Device(
+    id: 'test-01',
+    name: '托盘 test-01',
+    online: true,
+    weightG: 412,
+    lastHeartbeatLabel: '3 秒前',
+    signal: '强',
+    calibrationErrorG: 1.2,
+    ssid: 'TestWiFi',
+    paired: true,
+  );
+
+  static const user = UserProfile(name: '测试用户');
+
+  static const authUser = AuthUser(
+    id: 'test-user',
+    email: 'test@example.com',
+    displayName: '测试用户',
+  );
+
+  static const voices = VoiceLibrary(
+    clips: {
+      VoiceScene.drink: [
+        VoiceClip(
+          id: 'drink_builtin_1',
+          name: '喝水提醒',
+          source: VoiceSource.builtin,
+          durationSeconds: 8.2,
+        ),
+        VoiceClip(
+          id: 'drink_builtin_2',
+          name: '温水提醒',
+          source: VoiceSource.builtin,
+          durationSeconds: 7.1,
+        ),
+      ],
+      VoiceScene.posture: [
+        VoiceClip(
+          id: 'posture_builtin_1',
+          name: '坐直啦',
+          source: VoiceSource.builtin,
+          durationSeconds: 6.8,
+        ),
+      ],
+    },
+    currentIds: {
+      VoiceScene.drink: 'drink_builtin_1',
+      VoiceScene.posture: 'posture_builtin_1',
+    },
+  );
 
   static AppSnapshot snapshot({
     AppSettings settings = const AppSettings(),
@@ -20,12 +73,12 @@ class MockSeed {
     final now = clock.now();
     return AppSnapshot(
       settings: settings,
-      user: UserProfile.demo,
-      device: Device.demo,
+      user: user,
+      device: device,
       drinkDays: drinkDays(now),
       postureToday: postureToday(now),
       waterReadings: waterReadings(now),
-      voices: VoiceLibrary.defaults(),
+      voices: voices,
       reminder: reminderSummary(now),
     );
   }
@@ -41,10 +94,7 @@ class MockSeed {
           events: _todayDrinkEvents(now),
         );
       }
-      if (index == 5) {
-        // 昨天为空：喝水页左箭头一次即可看到 S7 空态。
-        return DrinkDay.empty(date, goal: 8);
-      }
+      if (index == 5) return DrinkDay.empty(date, goal: 8);
       final count = [2, 3, 2, 4, 3][index % 5];
       return DrinkDay(
         date: date,

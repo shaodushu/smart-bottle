@@ -19,29 +19,29 @@ class Waveform extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final color = active
-        ? (tokens.isMinimal ? tokens.fg : tokens.accent)
-        : tokens.line;
+    final color = active ? tokens.accent : tokens.line;
 
-    return SizedBox(
-      height: height,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: List.generate(bars, (index) {
-          final scale = _pattern[index % _pattern.length];
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 1.5),
-            child: Container(
-              width: 3,
-              height: height * scale,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(2),
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: height,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: List.generate(bars, (index) {
+            final scale = _pattern[index % _pattern.length];
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 1.5),
+              child: Container(
+                width: 3,
+                height: height * scale,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-          );
-        }),
+            );
+          }),
+        ),
       ),
     );
   }

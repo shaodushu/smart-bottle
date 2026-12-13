@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +16,6 @@ import 'package:smart_bottle/services/api/app_api_client.dart';
 import 'package:smart_bottle/services/storage/local_store.dart';
 import 'package:smart_bottle/theme/app_theme.dart';
 import 'package:smart_bottle/widgets/app_button.dart';
-import 'package:smart_bottle/theme/app_design_mode.dart';
 
 Future<void> _pumpAuthScreen(
   WidgetTester tester,
@@ -29,11 +29,7 @@ Future<void> _pumpAuthScreen(
     baseUrl: 'http://test/api/v1',
     client: MockClient(handler),
   );
-  final notifier = AuthNotifier(
-    store,
-    client,
-    initialState: const AuthState(),
-  );
+  final notifier = AuthNotifier(store, client, initialState: const AuthState());
   final container = ProviderContainer(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
@@ -45,7 +41,7 @@ Future<void> _pumpAuthScreen(
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
-        theme: AppTheme.forMode(AppDesignMode.vibe),
+        theme: AppTheme.ios(),
         locale: const Locale('zh', 'CN'),
         supportedLocales: const [Locale('zh', 'CN')],
         localizationsDelegates: const [
@@ -79,8 +75,11 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField).at(0), 'a@b.com');
-    await tester.enterText(find.byType(TextField).at(1), 'wrong-password');
+    await tester.enterText(find.byType(CupertinoTextField).at(0), 'a@b.com');
+    await tester.enterText(
+      find.byType(CupertinoTextField).at(1),
+      'wrong-password',
+    );
     await tester.tap(find.widgetWithText(AppButton, '登录'));
     await tester.pumpAndSettle();
 
@@ -96,10 +95,7 @@ void main() {
       const LoginScreen(),
       handler: (_) async {
         requests++;
-        return http.Response.bytes(
-          utf8.encode(jsonEncode(_authJson())),
-          200,
-        );
+        return http.Response.bytes(utf8.encode(jsonEncode(_authJson())), 200);
       },
     );
 
@@ -107,7 +103,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(requests, 0);
-    expect(find.text('请填写有效邮箱'), findsOneWidget);
+    expect(find.text('请填写邮箱'), findsOneWidget);
   });
 
   testWidgets('register requires an email code before submitting', (
@@ -119,16 +115,19 @@ void main() {
       const RegisterScreen(),
       handler: (_) async {
         requests++;
-        return http.Response.bytes(
-          utf8.encode(jsonEncode(_authJson())),
-          200,
-        );
+        return http.Response.bytes(utf8.encode(jsonEncode(_authJson())), 200);
       },
     );
 
-    await tester.enterText(find.byType(TextField).at(0), 'a@b.com');
-    await tester.enterText(find.byType(TextField).at(2), 'password123');
-    await tester.enterText(find.byType(TextField).at(3), 'password123');
+    await tester.enterText(find.byType(CupertinoTextField).at(0), 'a@b.com');
+    await tester.enterText(
+      find.byType(CupertinoTextField).at(2),
+      'password123',
+    );
+    await tester.enterText(
+      find.byType(CupertinoTextField).at(3),
+      'password123',
+    );
     await tester.tap(find.widgetWithText(AppButton, '注册并登录'));
     await tester.pumpAndSettle();
 

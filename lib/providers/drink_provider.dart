@@ -1,10 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../config/api_config.dart';
 import '../models/drink.dart';
 import '../services/clock.dart';
-import '../services/mock/mock_seed.dart';
 import '../services/repositories/smart_bottle_repository.dart';
 import '../utils/date_formats.dart';
 import 'dependency_providers.dart';
@@ -122,15 +120,10 @@ class DrinkNotifier extends StateNotifier<DrinkState> {
 final drinkProvider = StateNotifierProvider<DrinkNotifier, DrinkState>((ref) {
   final repository = ref.watch(repositoryProvider);
   final clock = ref.watch(clockProvider);
-  final List<DrinkDay> initial;
-  if (ApiConfig.useMock) {
-    initial = MockSeed.drinkDays(clock.now());
-  } else {
-    final today = dateOnly(clock.now());
-    initial = List<DrinkDay>.generate(
-      7,
-      (index) => DrinkDay.empty(today.subtract(Duration(days: 6 - index))),
-    );
-  }
+  final today = dateOnly(clock.now());
+  final initial = List<DrinkDay>.generate(
+    7,
+    (index) => DrinkDay.empty(today.subtract(Duration(days: 6 - index))),
+  );
   return DrinkNotifier(repository, clock, initial);
 });

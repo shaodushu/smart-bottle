@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_motion.dart';
+import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
 import 'press_scale.dart';
 
@@ -42,12 +43,12 @@ class AppButton extends StatelessWidget {
     final foreground = switch (variant) {
       AppButtonVariant.primary => tokens.accentInk,
       AppButtonVariant.ghost => tokens.fg,
-      AppButtonVariant.soft => tokens.isMinimal ? tokens.fg : tokens.accent,
+      AppButtonVariant.soft => tokens.accent,
       AppButtonVariant.danger => tokens.bad,
     };
     final borderColor = switch (variant) {
       AppButtonVariant.primary => tokens.accent,
-      AppButtonVariant.ghost => tokens.isMinimal ? tokens.fg : tokens.line,
+      AppButtonVariant.ghost => tokens.line,
       AppButtonVariant.soft => Colors.transparent,
       AppButtonVariant.danger => tokens.bad,
     };
@@ -68,11 +69,8 @@ class AppButton extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
             decoration: BoxDecoration(
               color: background,
-              borderRadius: tokens.isMinimal
-                  ? BorderRadius.zero
-                  : BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.button),
               border: Border.all(color: borderColor, width: isPrimary ? 0 : 1),
-              boxShadow: isPrimary ? tokens.buttonShadow : null,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -98,7 +96,7 @@ class AppButton extends StatelessWidget {
                     overflow: TextOverflow.fade,
                     softWrap: false,
                     style: TextStyle(
-                      fontSize: tokens.isMinimal ? 14.5 : 16,
+                      fontSize: 16,
                       fontWeight: FontWeight.w600,
                       color: foreground,
                     ),

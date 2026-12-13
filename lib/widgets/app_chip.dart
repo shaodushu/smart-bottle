@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
 
 enum AppChipTone { good, warn, bad, blue, gray }
@@ -14,9 +15,9 @@ class AppChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final (background, foreground) = switch (tone) {
-      AppChipTone.good => (tokens.goodBg, tokens.good),
-      AppChipTone.warn => (tokens.warnBg, tokens.warn),
-      AppChipTone.bad => (tokens.badBg, tokens.bad),
+      AppChipTone.good => (tokens.goodBg, tokens.goodInk),
+      AppChipTone.warn => (tokens.warnBg, tokens.warnInk),
+      AppChipTone.bad => (tokens.badBg, tokens.badInk),
       AppChipTone.blue => (tokens.accentSoft, tokens.accent),
       AppChipTone.gray => (tokens.grayBg, tokens.sub),
     };
@@ -25,11 +26,8 @@ class AppChip extends StatelessWidget {
       height: 24,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: tokens.isMinimal ? Colors.white : background,
-        borderRadius: tokens.isMinimal
-            ? BorderRadius.zero
-            : BorderRadius.circular(999),
-        border: tokens.isMinimal ? Border.all(color: tokens.line) : null,
+        color: background,
+        borderRadius: BorderRadius.circular(AppRadius.chip),
       ),
       child: Align(
         alignment: Alignment.center,
@@ -38,9 +36,9 @@ class AppChip extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 11.5,
+            fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: tokens.isMinimal ? tokens.fg : foreground,
+            color: foreground,
             height: 1,
           ),
         ),

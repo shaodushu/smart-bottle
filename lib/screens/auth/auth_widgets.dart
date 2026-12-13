@@ -1,84 +1,9 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/app_motion.dart';
 import '../../theme/app_tokens.dart';
-
-/// 账号表单统一输入框：卡片内联、无边框、聚焦色跟随主题。
-class AuthField extends StatelessWidget {
-  const AuthField({
-    super.key,
-    required this.controller,
-    required this.label,
-    this.hint,
-    this.obscure = false,
-    this.keyboardType,
-    this.textInputAction,
-    this.onSubmitted,
-    this.autofillHints,
-    this.suffix,
-    this.enabled = true,
-  });
-
-  final TextEditingController controller;
-  final String label;
-  final String? hint;
-  final bool obscure;
-  final TextInputType? keyboardType;
-  final TextInputAction? textInputAction;
-  final ValueChanged<String>? onSubmitted;
-  final Iterable<String>? autofillHints;
-  final Widget? suffix;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    return TextField(
-      controller: controller,
-      obscureText: obscure,
-      keyboardType: keyboardType,
-      textInputAction: textInputAction,
-      onSubmitted: onSubmitted,
-      autofillHints: autofillHints,
-      enabled: enabled,
-      autocorrect: false,
-      enableSuggestions: !obscure,
-      style: TextStyle(fontSize: 14, color: tokens.fg),
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        hintStyle: TextStyle(fontSize: 13, color: tokens.sub),
-        labelStyle: TextStyle(fontSize: 13, color: tokens.sub),
-        isDense: true,
-        filled: true,
-        fillColor: tokens.isMinimal ? Colors.white : tokens.grayBg,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 13,
-        ),
-        suffixIcon: suffix,
-        enabledBorder: OutlineInputBorder(
-          borderRadius: tokens.isMinimal
-              ? BorderRadius.zero
-              : BorderRadius.circular(10),
-          borderSide: BorderSide(color: tokens.line),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: tokens.isMinimal
-              ? BorderRadius.zero
-              : BorderRadius.circular(10),
-          borderSide: BorderSide(color: tokens.accent),
-        ),
-        disabledBorder: OutlineInputBorder(
-          borderRadius: tokens.isMinimal
-              ? BorderRadius.zero
-              : BorderRadius.circular(10),
-          borderSide: BorderSide(color: tokens.line),
-        ),
-      ),
-    );
-  }
-}
+import '../../widgets/mascot_view.dart';
 
 /// 表单错误提示条。
 class AuthErrorBox extends StatelessWidget {
@@ -95,7 +20,7 @@ class AuthErrorBox extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: 1),
           child: Icon(
-            Icons.error_outline_rounded,
+            CupertinoIcons.exclamationmark_circle,
             size: 15,
             color: tokens.bad,
           ),
@@ -105,7 +30,7 @@ class AuthErrorBox extends StatelessWidget {
           child: Text(
             message,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               fontWeight: FontWeight.w500,
               height: 1.45,
               color: tokens.bad,
@@ -131,7 +56,7 @@ class AuthLink extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Padding(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
         child: Text(
           label,
           style: TextStyle(
@@ -154,61 +79,25 @@ class AuthAppMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final radius = tokens.isMinimal ? 0.0 : size * 0.26;
-    final gloss = size * 0.88;
+    final radius = size * 0.26;
 
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: tokens.isMinimal ? tokens.fg : null,
-        gradient: tokens.isMinimal
-            ? null
-            : LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color.lerp(tokens.accent, Colors.white, 0.08)!,
-                  Color.lerp(tokens.accent, Colors.black, 0.10)!,
-                ],
-              ),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(radius),
-        boxShadow: tokens.isMinimal
-            ? null
-            : [
-                BoxShadow(
-                  color: tokens.accent.withValues(alpha: 0.30),
-                  blurRadius: size * 0.33,
-                  offset: Offset(0, size * 0.14),
-                ),
-              ],
+        boxShadow: [
+          BoxShadow(
+            color: tokens.accent.withValues(alpha: 0.22),
+            blurRadius: size * 0.3,
+            offset: Offset(0, size * 0.12),
+          ),
+        ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
-        child: Stack(
-          children: [
-            // 左上角高光，模拟 iOS 图标的玻璃质感。
-            Positioned(
-              left: -size * 0.21,
-              top: -size * 0.26,
-              child: Container(
-                width: gloss,
-                height: gloss,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.14),
-                ),
-              ),
-            ),
-            Center(
-              child: Icon(
-                Icons.water_drop_rounded,
-                size: size * 0.5,
-                color: tokens.accentInk,
-              ),
-            ),
-          ],
-        ),
+        child: Center(child: MascotView(size: size * 0.72)),
       ),
     );
   }
@@ -253,17 +142,12 @@ class AuthGroupCard extends StatelessWidget {
       duration: AppMotion.control,
       curve: AppMotion.out,
       decoration: BoxDecoration(
-        color: tokens.isMinimal ? Colors.transparent : tokens.card,
-        borderRadius: tokens.isMinimal
-            ? BorderRadius.zero
-            : BorderRadius.circular(16),
+        color: tokens.card,
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: focused
-              ? tokens.accent.withValues(alpha: tokens.isMinimal ? 1 : 0.55)
-              : tokens.line,
+          color: focused ? tokens.accent.withValues(alpha: 0.55) : tokens.line,
           width: focused ? 1.2 : 1,
         ),
-        boxShadow: tokens.cardShadow,
       ),
       child: child,
     );
@@ -286,6 +170,7 @@ class AuthGroupDivider extends StatelessWidget {
 }
 
 /// 分组列表内的一行输入框：左侧图标 + 无边框输入 + 可选右侧控件。
+/// 聚焦或有内容时在输入框上方显示常驻标签，错误在行内显示。
 class AuthFieldRow extends StatelessWidget {
   const AuthFieldRow({
     super.key,
@@ -294,6 +179,8 @@ class AuthFieldRow extends StatelessWidget {
     required this.icon,
     required this.hint,
     required this.focused,
+    this.label,
+    this.errorText,
     this.obscure = false,
     this.enabled = true,
     this.keyboardType,
@@ -309,6 +196,8 @@ class AuthFieldRow extends StatelessWidget {
   final IconData icon;
   final String hint;
   final bool focused;
+  final String? label;
+  final String? errorText;
   final bool obscure;
   final bool enabled;
   final TextInputType? keyboardType;
@@ -321,8 +210,10 @@ class AuthFieldRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    return SizedBox(
-      height: 58,
+    final effectiveLabel = label ?? hint;
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 58),
       child: Row(
         children: [
           const SizedBox(width: 14),
@@ -333,10 +224,8 @@ class AuthFieldRow extends StatelessWidget {
             height: 30,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: focused && !tokens.isMinimal
-                  ? tokens.accentSoft
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(tokens.isMinimal ? 0 : 8),
+              color: focused ? tokens.accentSoft : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(
               icon,
@@ -346,49 +235,81 @@ class AuthFieldRow extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: TextField(
-              controller: controller,
-              focusNode: focusNode,
-              obscureText: obscure,
-              enabled: enabled,
-              keyboardType: keyboardType,
-              textInputAction: textInputAction,
-              onSubmitted: onSubmitted,
-              autofillHints: autofillHints,
-              autocorrect: false,
-              enableSuggestions: !obscure,
-              cursorColor: tokens.accent,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-                letterSpacing: -0.1,
-                color: tokens.fg,
-              ),
-              decoration: InputDecoration(
-                hintText: hint,
-                hintStyle: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w400,
-                  color: tokens.sub.withValues(alpha: 0.9),
-                ),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                disabledBorder: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 19),
-                suffixIcon: suffix,
-                suffixIconConstraints: const BoxConstraints(
-                  minWidth: 44,
-                  minHeight: 44,
-                ),
-              ),
+            child: AnimatedBuilder(
+              animation: controller,
+              builder: (context, _) {
+                final showLabel =
+                    focused || controller.text.isNotEmpty || errorText != null;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (showLabel)
+                        Text(
+                          errorText == null
+                              ? effectiveLabel
+                              : '$effectiveLabel · 需修正',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: 0.1,
+                            color: errorText != null
+                                ? tokens.bad
+                                : (focused ? tokens.accent : tokens.sub),
+                          ),
+                        ),
+                      CupertinoTextField(
+                        controller: controller,
+                        focusNode: focusNode,
+                        obscureText: obscure,
+                        enabled: enabled,
+                        keyboardType: keyboardType,
+                        textInputAction: textInputAction,
+                        onSubmitted: onSubmitted,
+                        autofillHints: autofillHints,
+                        autocorrect: false,
+                        enableSuggestions: !obscure,
+                        cursorColor: tokens.accent,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: -0.1,
+                          color: tokens.fg,
+                        ),
+                        placeholder: hint,
+                        placeholderStyle: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w400,
+                          color: tokens.sub.withValues(alpha: 0.9),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                          vertical: showLabel ? 3 : 14,
+                        ),
+                        decoration: const BoxDecoration(),
+                        suffix: suffix,
+                        suffixMode: OverlayVisibilityMode.always,
+                      ),
+                      if (errorText != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Text(
+                            errorText!,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: tokens.bad,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
-          if (trailing != null) ...[
-            const SizedBox(width: 4),
-            trailing!,
-          ],
+          if (trailing != null) ...[const SizedBox(width: 4), trailing!],
           const SizedBox(width: 10),
         ],
       ),
@@ -407,7 +328,7 @@ class AuthEntrance extends StatelessWidget {
     final reduce = MediaQuery.disableAnimationsOf(context);
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: reduce ? Duration.zero : const Duration(milliseconds: 520),
+      duration: reduce ? Duration.zero : AppMotion.entrance,
       curve: AppMotion.out,
       builder: (context, value, child) => Opacity(
         opacity: value,
@@ -435,15 +356,11 @@ class AuthBackButton extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.arrow_back_ios_new_rounded,
-              size: 15,
-              color: tokens.accent,
-            ),
+            Icon(CupertinoIcons.back, size: 15, color: tokens.accent),
             const SizedBox(width: 3),
             Text(
               label,
@@ -484,7 +401,7 @@ class AuthSendCodeAction extends StatelessWidget {
         child: Align(
           alignment: Alignment.centerRight,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 12),
             child: Text(
               label,
               maxLines: 1,

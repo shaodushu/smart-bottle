@@ -2,20 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/posture.dart';
-import '../../providers/debug_provider.dart';
 import '../../providers/dependency_providers.dart';
 import '../../providers/posture_provider.dart';
-import '../../providers/settings_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/copywriting.dart';
 import '../../utils/date_formats.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_chip.dart';
-import '../../widgets/app_large_title.dart';
 import '../../widgets/app_list.dart';
+import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/mascot_view.dart';
 
 class PostureScreen extends ConsumerWidget {
   const PostureScreen({super.key});
@@ -24,41 +23,72 @@ class PostureScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
     final state = ref.watch(postureProvider);
-    final settings = ref.watch(settingsProvider);
-    final debug = ref.watch(debugProvider);
     final now = ref.watch(clockProvider).now();
     final day = state.day;
     final recent = day.recent(10);
-    final empty = debug.emptyToday || day.records.isEmpty;
+    final empty = day.records.isEmpty;
     final checks = empty ? 0 : day.checks;
     final upright = empty ? 0 : day.uprightCount;
     final avg = empty ? 0 : day.avgScore;
-    final nextLabel = settings.demoMode ? '1 分钟' : formatClock(state.nextAt);
+    final nextLabel = formatClock(state.nextAt);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+    return AppPageScaffold(
+      title: '坐姿记录',
+      showBack: false,
       children: [
-        AppLargeTitle(
-          '坐姿记录',
-          padding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
-          subtitle: Text(
-            '${formatMonthDay(now)} · 只列有人在场的抽查',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          trailing: GestureDetector(
-            onTap: state.checking ? null : () => _checkNow(context, ref),
-            behavior: HitTestBehavior.opaque,
-            child: Text(
-              state.checking ? '抽查中…' : '下次 $nextLabel',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: tokens.accent,
+        Text(
+          '${formatMonthDay(now)} · 只列有人在场的抽查',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        SizedBox(
+          height: 44,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Text(
+                '下次 $nextLabel',
+                style: TextStyle(fontSize: 13, color: tokens.sub),
               ),
-            ),
+              const SizedBox(width: 4),
+              GestureDetector(
+                onTap: state.checking ? null : () => _checkNow(context, ref),
+                behavior: HitTestBehavior.opaque,
+                child: Semantics(
+                  button: true,
+                  enabled: !state.checking,
+                  label: '现在抽查坐姿',
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(
+                      children: [
+                        if (state.checking) ...[
+                          SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: tokens.accent,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(
+                          state.checking ? '抽查中…' : '现在抽查',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: state.checking ? tokens.sub : tokens.accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 4),
         AppCard(
           child: Row(
             children: [
@@ -106,8 +136,7 @@ class PostureScreen extends ConsumerWidget {
         _Roast(text: Copywriting.postureRoast),
         const SizedBox(height: 14),
         Text(
-          '只列有人在场的抽查，无人轮次不显示。记录≠提醒：含胸会写进记录，'
-          '但只有「连续两轮含胸」才出声。',
+          '只列有人在场的抽查；连续两轮含胸才会出声提醒。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
@@ -143,7 +172,7 @@ class _Stat extends StatelessWidget {
             Text(
               value,
               style: TextStyle(
-                fontSize: 24,
+                fontSize: 22,
                 fontWeight: FontWeight.w700,
                 color: tokens.fg,
                 height: 1,
@@ -180,22 +209,10 @@ class _Roast extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    if (tokens.isMinimal) {
-      return Container(
-        padding: const EdgeInsets.only(left: 10),
-        decoration: BoxDecoration(
-          border: Border(left: BorderSide(color: tokens.fg, width: 2)),
-        ),
-        child: Text(
-          text,
-          style: TextStyle(fontSize: 13, height: 1.6, color: tokens.fg),
-        ),
-      );
-    }
     return AppCard(
       child: Row(
         children: [
-          Icon(Icons.chat_bubble_outline, size: 18, color: tokens.orange),
+          const MascotView(size: 22),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 
+import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
 
 class AppStepper extends StatelessWidget {
@@ -30,7 +31,7 @@ class AppStepper extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         _StepButton(
-          icon: Icons.remove,
+          icon: CupertinoIcons.minus,
           enabled: canDecrease,
           onTap: canDecrease
               ? () => onChanged((value - step).clamp(min, max))
@@ -49,7 +50,7 @@ class AppStepper extends StatelessWidget {
           ),
         ),
         _StepButton(
-          icon: Icons.add,
+          icon: CupertinoIcons.add,
           enabled: canIncrease,
           onTap: canIncrease
               ? () => onChanged((value + step).clamp(min, max))
@@ -77,19 +78,26 @@ class _StepButton extends StatelessWidget {
     return GestureDetector(
       onTap: enabled ? onTap : null,
       behavior: HitTestBehavior.opaque,
-      child: Opacity(
-        opacity: enabled ? 1 : 0.35,
-        child: Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: tokens.isMinimal ? Colors.transparent : tokens.grayBg,
-            borderRadius: tokens.isMinimal
-                ? BorderRadius.zero
-                : BorderRadius.circular(10),
-            border: tokens.isMinimal ? Border.all(color: tokens.line) : null,
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        child: Opacity(
+          opacity: enabled ? 1 : 0.35,
+          child: SizedBox(
+            width: AppSize.minTap,
+            height: AppSize.minTap,
+            child: Center(
+              child: Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: tokens.grayBg,
+                  borderRadius: BorderRadius.circular(AppRadius.small),
+                ),
+                child: Icon(icon, size: 17, color: tokens.fg),
+              ),
+            ),
           ),
-          child: Icon(icon, size: 17, color: tokens.fg),
         ),
       ),
     );

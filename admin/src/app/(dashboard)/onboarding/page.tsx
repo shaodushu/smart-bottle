@@ -107,7 +107,7 @@ export default function OnboardingPage() {
           App 用户登录后获得自己的 Bearer token 与 MQTT 凭证，MQTT 只能订阅{" "}
           <span className="mono">u/&lt;自己的 user_id&gt;/#</span>。绑定设备需要管理员在设备详情页提供的绑定码；密码与
           token 只放在服务器 <span className="mono">deploy/.env</span>，本页不展示。Flutter 用
-          <span className="mono"> --dart-define=USE_MOCK=false </span> 和对应 API/MQTT 参数联调。
+          <span className="mono"> --dart-define=API_HOST=... --dart-define=API_PORT=... </span> 联调。
         </div>
       </Card>
 

@@ -1,20 +1,25 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../providers/bootstrap_provider.dart';
 import '../../theme/app_tokens.dart';
-import '../../widgets/press_scale.dart';
 import '../../widgets/status_banner.dart';
 
-class AppShell extends StatelessWidget {
+class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
+    final bootstrap = ref.watch(bootstrapProvider);
+    final firstLoad = bootstrap.loading && bootstrap.serverTime == null;
+
     return Scaffold(
       backgroundColor: tokens.screenBg,
       body: SafeArea(
@@ -22,7 +27,27 @@ class AppShell extends StatelessWidget {
         child: Column(
           children: [
             const StatusBannerHost(),
-            Expanded(child: navigationShell),
+            if (bootstrap.error != null)
+              StatusBanner(
+                text: '同步失败，数据显示可能不是最新。',
+                tone: BannerTone.danger,
+                actionLabel: '重试',
+                onAction: () => ref.read(bootstrapProvider.notifier).refresh(),
+              ),
+            if (bootstrap.loading)
+              SizedBox(
+                height: 2,
+                child: LinearProgressIndicator(
+                  minHeight: 2,
+                  color: tokens.accent,
+                  backgroundColor: tokens.line,
+                ),
+              ),
+            Expanded(
+              child: firstLoad
+                  ? const Center(child: CupertinoActivityIndicator(radius: 14))
+                  : navigationShell,
+            ),
           ],
         ),
       ),
@@ -37,72 +62,47 @@ class _AppBottomNav extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
 
   static const _items = [
-    (Icons.home_outlined, Icons.home_rounded, '首页'),
-    (Icons.water_drop_outlined, Icons.water_drop, '喝水'),
-    (Icons.accessibility_new, Icons.accessibility_new_rounded, '坐姿'),
-    (Icons.notifications_none, Icons.notifications, '提醒'),
+    BottomNavigationBarItem(
+      icon: Icon(CupertinoIcons.house),
+      activeIcon: Icon(CupertinoIcons.house_fill),
+      label: '首页',
+    ),
+    BottomNavigationBarItem(
+      icon: Icon(CupertinoIcons.drop),
+      activeIcon: Icon(CupertinoIcons.drop_fill),
+      label: '喝水',
+    ),
+    BottomNavigationBarItem(
+      icon: Icon(CupertinoIcons.person),
+      activeIcon: Icon(CupertinoIcons.person_fill),
+      label: '坐姿',
+    ),
+    BottomNavigationBarItem(
+      icon: Icon(CupertinoIcons.person_crop_circle),
+      activeIcon: Icon(CupertinoIcons.person_crop_circle_fill),
+      label: '我的',
+    ),
   ];
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final bar = Container(
-      decoration: BoxDecoration(
-        color: tokens.isMinimal
-            ? tokens.card
-            : Colors.white.withValues(alpha: 0.86),
-        border: Border(
-          top: BorderSide(color: tokens.line, width: 0.5),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 60,
-          child: Row(
-            children: List.generate(_items.length, (index) {
-              final selected = navigationShell.currentIndex == index;
-              final (icon, selectedIcon, label) = _items[index];
-              return Expanded(
-                child: PressScale(
-                  onTap: () => navigationShell.goBranch(
-                    index,
-                    initialLocation: index == navigationShell.currentIndex,
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        selected ? selectedIcon : icon,
-                        size: 24,
-                        color: selected ? tokens.accent : tokens.sub,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                          color: selected ? tokens.accent : tokens.sub,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ),
-        ),
-      ),
-    );
-
-    if (tokens.isMinimal) return bar;
     return ClipRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: bar,
+        child: CupertinoTabBar(
+          currentIndex: navigationShell.currentIndex,
+          onTap: (index) => navigationShell.goBranch(
+            index,
+            initialLocation: index == navigationShell.currentIndex,
+          ),
+          backgroundColor: Colors.white.withValues(alpha: 0.86),
+          activeColor: tokens.accent,
+          inactiveColor: tokens.sub,
+          iconSize: 26,
+          border: Border(top: BorderSide(color: tokens.line, width: 0.5)),
+          items: _items,
+        ),
       ),
     );
   }

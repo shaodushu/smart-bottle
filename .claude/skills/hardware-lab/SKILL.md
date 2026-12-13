@@ -21,7 +21,7 @@ cd /Users/baymax/Code/smart-bottle
 ./tools/hardware_lab/scripts/lab.sh status
 ```
 
-App 真实模式：`USE_MOCK=false`，邮箱+密码登录（首次注册需要邮箱验证码；未配 SMTP 时验证码写后端日志）。REST 走 `/api/v1/app`，MQTT 用登录返回的每用户凭证，只订阅 `smartbottle/v1/app/u/{user_id}/{device_id}/state`；绑定设备需要管理端「设备详情」里的绑定码。登出会清空本地 auth/device/settings/voices，重登不恢复绑定。完整契约见 `docs/device-management/app-api.md` 与 [accounts.md](../../../docs/device-management/accounts.md)。启动模拟器与 App 的完整步骤见 `start-app` 技能。
+App 只连真实服务：邮箱+密码登录（首次注册需要邮箱验证码；未配 SMTP 时验证码写后端日志）。REST 走 `/api/v1/app`，MQTT 用登录返回的每用户凭证，只订阅 `smartbottle/v1/app/u/{user_id}/{device_id}/state`；绑定设备需要管理端「设备详情」里的绑定码。登出会清空本地 auth/device/settings/voices，重登不恢复绑定。完整契约见 `docs/device-management/app-api.md` 与 [accounts.md](../../../docs/device-management/accounts.md)。启动模拟器与 App 的完整步骤见 `start-app` 技能。
 
 管理后台：<http://127.0.0.1:8080>；健康检查：`/healthz`。
 
