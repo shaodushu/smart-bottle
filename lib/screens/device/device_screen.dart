@@ -112,7 +112,7 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
                       '${device.weightG}',
                       style: TextStyle(
                         fontSize: 38,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         height: 1,
                         color: offline ? tokens.sub : tokens.fg,
                       ),
@@ -150,7 +150,7 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
                       settings.muted ? '静音' : '${_volume.round()}',
                       style: TextStyle(
                         fontSize: 14,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: tokens.fg,
                       ),
                     ),

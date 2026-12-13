@@ -13,6 +13,7 @@ class PageScaffold extends StatelessWidget {
     this.actions = const [],
     this.onBack,
     this.bottomNavigationBar,
+    this.largeTitle = true,
   });
 
   final String title;
@@ -22,9 +23,15 @@ class PageScaffold extends StatelessWidget {
   final VoidCallback? onBack;
   final Widget? bottomNavigationBar;
 
+  /// iOS 式大标题。极简模式仍使用紧凑标题栏，保持两套视觉各自完整。
+  final bool largeTitle;
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final showLarge = largeTitle && !tokens.isMinimal;
+    final hasBar = showBack || actions.isNotEmpty;
+
     return Scaffold(
       backgroundColor: tokens.screenBg,
       body: SafeArea(
@@ -32,12 +39,30 @@ class PageScaffold extends StatelessWidget {
         child: Column(
           children: [
             const StatusBannerHost(),
-            AppNavBar(
-              title: title,
-              showBack: showBack,
-              actions: actions,
-              onBack: onBack,
-            ),
+            if (hasBar)
+              AppNavBar(
+                title: showLarge ? '' : title,
+                showBack: showBack,
+                actions: actions,
+                onBack: onBack,
+              ),
+            if (showLarge)
+              Padding(
+                padding: EdgeInsets.fromLTRB(18, hasBar ? 0 : 16, 18, 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.6,
+                      height: 1.15,
+                      color: tokens.fg,
+                    ),
+                  ),
+                ),
+              ),
             Expanded(child: child),
           ],
         ),

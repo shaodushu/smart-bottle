@@ -55,8 +55,8 @@ class AppListRow extends StatelessWidget {
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: tokens.isMinimal ? 14.5 : 13.5,
-                  fontWeight: FontWeight.w600,
+                  fontSize: tokens.isMinimal ? 14.5 : 15,
+                  fontWeight: FontWeight.w500,
                   color: tokens.fg,
                 ),
               ),
@@ -78,13 +78,14 @@ class AppListRow extends StatelessWidget {
       onTap: onTap ?? () {},
       enabled: onTap != null,
       child: Container(
-        padding: EdgeInsets.symmetric(vertical: tokens.isMinimal ? 20 : 13),
+        padding: EdgeInsets.symmetric(vertical: tokens.isMinimal ? 20 : 14),
         decoration: BoxDecoration(
           border: isLast
               ? null
               : Border(
                   bottom: BorderSide(
-                    color: tokens.isMinimal ? tokens.line : tokens.grayBg,
+                    color: tokens.line,
+                    width: 0.7,
                   ),
                 ),
         ),

@@ -11,8 +11,8 @@ import '../../utils/copywriting.dart';
 import '../../utils/date_formats.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_chip.dart';
+import '../../widgets/app_large_title.dart';
 import '../../widgets/app_list.dart';
-import '../../widgets/app_nav_bar.dart';
 import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/empty_state.dart';
@@ -36,30 +36,27 @@ class PostureScreen extends ConsumerWidget {
     final nextLabel = settings.demoMode ? '1 分钟' : formatClock(state.nextAt);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+      padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
       children: [
-        AppNavBar(
-          title: '坐姿记录',
-          showBack: false,
-          actions: [
-            GestureDetector(
-              onTap: state.checking ? null : () => _checkNow(context, ref),
-              behavior: HitTestBehavior.opaque,
-              child: Text(
-                state.checking ? '抽查中…' : '下次 $nextLabel',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: tokens.accent,
-                ),
+        AppLargeTitle(
+          '坐姿记录',
+          padding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
+          subtitle: Text(
+            '${formatMonthDay(now)} · 只列有人在场的抽查',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          trailing: GestureDetector(
+            onTap: state.checking ? null : () => _checkNow(context, ref),
+            behavior: HitTestBehavior.opaque,
+            child: Text(
+              state.checking ? '抽查中…' : '下次 $nextLabel',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: tokens.accent,
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '${formatMonthDay(now)} · 只列有人在场的抽查',
-          style: Theme.of(context).textTheme.bodySmall,
+          ),
         ),
         const SizedBox(height: 12),
         AppCard(
@@ -147,7 +144,7 @@ class _Stat extends StatelessWidget {
               value,
               style: TextStyle(
                 fontSize: 24,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: tokens.fg,
                 height: 1,
               ),

@@ -6,9 +6,8 @@ import '../../providers/auth_provider.dart';
 import '../../router/route_paths.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_button.dart';
-import '../../widgets/app_card.dart';
-import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/status_banner.dart';
 import 'auth_common.dart';
 import 'auth_widgets.dart';
 
@@ -26,7 +25,23 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
   late final TextEditingController _password;
   late final TextEditingController _confirm;
   late final TextEditingController _displayName;
+  late final FocusNode _emailFocus;
+  late final FocusNode _codeFocus;
+  late final FocusNode _passwordFocus;
+  late final FocusNode _confirmFocus;
+  late final FocusNode _displayNameFocus;
   bool _obscure = true;
+  bool _sendingCode = false;
+
+  List<FocusNode> get _focusNodes => [
+    _emailFocus,
+    _codeFocus,
+    _passwordFocus,
+    _confirmFocus,
+    _displayNameFocus,
+  ];
+
+  bool get _groupFocused => _focusNodes.any((node) => node.hasFocus);
 
   @override
   void initState() {
@@ -36,6 +51,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     _password = TextEditingController();
     _confirm = TextEditingController();
     _displayName = TextEditingController();
+    _emailFocus = FocusNode()..addListener(_syncFocus);
+    _codeFocus = FocusNode()..addListener(_syncFocus);
+    _passwordFocus = FocusNode()..addListener(_syncFocus);
+    _confirmFocus = FocusNode()..addListener(_syncFocus);
+    _displayNameFocus = FocusNode()..addListener(_syncFocus);
+  }
+
+  void _syncFocus() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -45,6 +69,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     _password.dispose();
     _confirm.dispose();
     _displayName.dispose();
+    _emailFocus.dispose();
+    _codeFocus.dispose();
+    _passwordFocus.dispose();
+    _confirmFocus.dispose();
+    _displayNameFocus.dispose();
     super.dispose();
   }
 
@@ -60,109 +89,245 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       }
     });
 
-    return PageScaffold(
-      title: '注册',
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    return Scaffold(
+      backgroundColor: tokens.screenBg,
+      body: Stack(
         children: [
-          Text(
-            '用邮箱注册，验证码会发到邮箱；没配 SMTP 时验证码写在服务端日志里。',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 14),
-          AppCard(
+          if (!tokens.isMinimal) const Positioned.fill(child: AuthAmbientGlow()),
+          SafeArea(
             child: Column(
               children: [
-                AuthField(
-                  controller: _email,
-                  label: '邮箱',
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.email],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: AuthField(
-                        controller: _code,
-                        label: '验证码',
-                        keyboardType: TextInputType.number,
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [
-                          AutofillHints.oneTimeCode,
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 108,
-                      child: AppButton(
-                        label: codeSending
-                            ? '${codeSecondsLeft}s 后重发'
-                            : '获取验证码',
-                        variant: AppButtonVariant.ghost,
-                        loading: auth.busy && !codeSending,
-                        onPressed: codeSending ? null : _sendCode,
-                        height: 46,
-                        horizontalPadding: 6,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                AuthField(
-                  controller: _password,
-                  label: '密码（至少 8 位）',
-                  obscure: _obscure,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.newPassword],
-                ),
-                const SizedBox(height: 10),
-                AuthField(
-                  controller: _confirm,
-                  label: '确认密码',
-                  obscure: _obscure,
-                  textInputAction: TextInputAction.next,
-                  suffix: IconButton(
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                    icon: Icon(
-                      _obscure
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      size: 19,
-                      color: tokens.sub,
+                const StatusBannerHost(),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                    child: AuthBackButton(
+                      label: '登录',
+                      onTap: () => Navigator.of(context).maybePop(),
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
-                AuthField(
-                  controller: _displayName,
-                  label: '昵称（可选）',
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _submit(),
-                ),
-                if (auth.error != null) ...[
-                  const SizedBox(height: 12),
-                  AuthErrorBox(message: auth.error!),
-                ],
-                const SizedBox(height: 16),
-                AppButton(
-                  label: auth.busy ? '正在注册…' : '注册并登录',
-                  loading: auth.busy,
-                  expand: true,
-                  onPressed: auth.busy ? null : _submit,
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      return SingleChildScrollView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight - 32,
+                          ),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 380),
+                              child: AuthEntrance(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      '创建账号',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .displaySmall
+                                          ?.copyWith(
+                                            fontSize: 31,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: -0.6,
+                                            height: 1.15,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      '用邮箱注册，验证码 10 分钟内有效。',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w400,
+                                        height: 1.55,
+                                        color: tokens.sub,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 26),
+                                    AuthGroupCard(
+                                      focused: _groupFocused,
+                                      child: AutofillGroup(
+                                        child: Column(
+                                          children: [
+                                            AuthFieldRow(
+                                              controller: _email,
+                                              focusNode: _emailFocus,
+                                              icon: Icons.mail_outline_rounded,
+                                              hint: '邮箱',
+                                              focused: _emailFocus.hasFocus,
+                                              enabled: !auth.busy,
+                                              keyboardType:
+                                                  TextInputType.emailAddress,
+                                              textInputAction:
+                                                  TextInputAction.next,
+                                              autofillHints: const [
+                                                AutofillHints.email,
+                                              ],
+                                              onSubmitted: (_) =>
+                                                  _codeFocus.requestFocus(),
+                                            ),
+                                            const AuthGroupDivider(),
+                                            AuthFieldRow(
+                                              controller: _code,
+                                              focusNode: _codeFocus,
+                                              icon: Icons.sms_outlined,
+                                              hint: '验证码',
+                                              focused: _codeFocus.hasFocus,
+                                              enabled: !auth.busy,
+                                              keyboardType: TextInputType.number,
+                                              textInputAction:
+                                                  TextInputAction.next,
+                                              autofillHints: const [
+                                                AutofillHints.oneTimeCode,
+                                              ],
+                                              onSubmitted: (_) => _passwordFocus
+                                                  .requestFocus(),
+                                              trailing: AuthSendCodeAction(
+                                                enabled:
+                                                    !codeSending &&
+                                                    !_sendingCode &&
+                                                    !auth.busy,
+                                                label: codeSending
+                                                    ? '${codeSecondsLeft}s 后重发'
+                                                    : _sendingCode
+                                                    ? '发送中…'
+                                                    : '获取验证码',
+                                                onTap: _sendCode,
+                                              ),
+                                            ),
+                                            const AuthGroupDivider(),
+                                            AuthFieldRow(
+                                              controller: _password,
+                                              focusNode: _passwordFocus,
+                                              icon: Icons.lock_outline_rounded,
+                                              hint: '密码（至少 8 位）',
+                                              focused: _passwordFocus.hasFocus,
+                                              enabled: !auth.busy,
+                                              obscure: _obscure,
+                                              textInputAction:
+                                                  TextInputAction.next,
+                                              autofillHints: const [
+                                                AutofillHints.newPassword,
+                                              ],
+                                              onSubmitted: (_) => _confirmFocus
+                                                  .requestFocus(),
+                                              suffix: IconButton(
+                                                onPressed: () => setState(
+                                                  () => _obscure = !_obscure,
+                                                ),
+                                                icon: Icon(
+                                                  _obscure
+                                                      ? Icons.visibility_outlined
+                                                      : Icons
+                                                            .visibility_off_outlined,
+                                                  size: 19,
+                                                  color: tokens.sub,
+                                                ),
+                                                padding: EdgeInsets.zero,
+                                                constraints:
+                                                    const BoxConstraints.tightFor(
+                                                      width: 44,
+                                                      height: 44,
+                                                    ),
+                                                tooltip: _obscure
+                                                    ? '显示密码'
+                                                    : '隐藏密码',
+                                              ),
+                                            ),
+                                            const AuthGroupDivider(),
+                                            AuthFieldRow(
+                                              controller: _confirm,
+                                              focusNode: _confirmFocus,
+                                              icon: Icons.lock_outline_rounded,
+                                              hint: '确认密码',
+                                              focused: _confirmFocus.hasFocus,
+                                              enabled: !auth.busy,
+                                              obscure: _obscure,
+                                              textInputAction:
+                                                  TextInputAction.next,
+                                              autofillHints: const [
+                                                AutofillHints.newPassword,
+                                              ],
+                                              onSubmitted: (_) =>
+                                                  _displayNameFocus
+                                                      .requestFocus(),
+                                            ),
+                                            const AuthGroupDivider(),
+                                            AuthFieldRow(
+                                              controller: _displayName,
+                                              focusNode: _displayNameFocus,
+                                              icon: Icons.person_outline_rounded,
+                                              hint: '昵称（可选）',
+                                              focused: _displayNameFocus.hasFocus,
+                                              enabled: !auth.busy,
+                                              textInputAction:
+                                                  TextInputAction.done,
+                                              autofillHints: const [
+                                                AutofillHints.nickname,
+                                              ],
+                                              onSubmitted: (_) => _submit(),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    if (auth.error != null) ...[
+                                      const SizedBox(height: 10),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                        ),
+                                        child: AuthErrorBox(
+                                          message: auth.error!,
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 20),
+                                    AppButton(
+                                      label: auth.busy ? '正在注册…' : '注册并登录',
+                                      loading: auth.busy,
+                                      expand: true,
+                                      height: 52,
+                                      onPressed: auth.busy ? null : _submit,
+                                    ),
+                                    const SizedBox(height: 18),
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          '已有账号？',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w400,
+                                            color: tokens.sub,
+                                          ),
+                                        ),
+                                        AuthLink(
+                                          label: '去登录',
+                                          onTap: () =>
+                                              context.go(RoutePaths.login),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          Center(
-            child: AuthLink(
-              label: '已有账号，去登录',
-              onTap: () => context.go(RoutePaths.login),
             ),
           ),
         ],
@@ -176,10 +341,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       showAppToast(context, emailError);
       return;
     }
+    setState(() => _sendingCode = true);
     final error = await ref
         .read(authProvider.notifier)
         .sendCode(_email.text, 'register');
     if (!mounted) return;
+    setState(() => _sendingCode = false);
     if (error != null) {
       showAppToast(context, error);
       return;
@@ -218,3 +385,4 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
         );
   }
 }
+

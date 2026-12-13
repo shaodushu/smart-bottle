@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -35,28 +37,32 @@ class _AppBottomNav extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
 
   static const _items = [
-    (Icons.home_outlined, '首页'),
-    (Icons.water_drop_outlined, '喝水'),
-    (Icons.accessibility_new, '坐姿'),
-    (Icons.notifications_none, '提醒'),
+    (Icons.home_outlined, Icons.home_rounded, '首页'),
+    (Icons.water_drop_outlined, Icons.water_drop, '喝水'),
+    (Icons.accessibility_new, Icons.accessibility_new_rounded, '坐姿'),
+    (Icons.notifications_none, Icons.notifications, '提醒'),
   ];
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    return Container(
+    final bar = Container(
       decoration: BoxDecoration(
-        color: tokens.card,
-        border: Border(top: BorderSide(color: tokens.line)),
+        color: tokens.isMinimal
+            ? tokens.card
+            : Colors.white.withValues(alpha: 0.86),
+        border: Border(
+          top: BorderSide(color: tokens.line, width: 0.5),
+        ),
       ),
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 64,
+          height: 60,
           child: Row(
             children: List.generate(_items.length, (index) {
               final selected = navigationShell.currentIndex == index;
-              final (icon, label) = _items[index];
+              final (icon, selectedIcon, label) = _items[index];
               return Expanded(
                 child: PressScale(
                   onTap: () => navigationShell.goBranch(
@@ -67,17 +73,17 @@ class _AppBottomNav extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
-                        icon,
-                        size: 21,
+                        selected ? selectedIcon : icon,
+                        size: 24,
                         color: selected ? tokens.accent : tokens.sub,
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
                         label,
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 10,
                           fontWeight: selected
-                              ? FontWeight.w800
+                              ? FontWeight.w600
                               : FontWeight.w400,
                           color: selected ? tokens.accent : tokens.sub,
                         ),
@@ -89,6 +95,14 @@ class _AppBottomNav extends StatelessWidget {
             }),
           ),
         ),
+      ),
+    );
+
+    if (tokens.isMinimal) return bar;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: bar,
       ),
     );
   }

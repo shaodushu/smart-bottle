@@ -41,8 +41,8 @@ class AppStepper extends StatelessWidget {
           child: Text(
             '$value$suffix',
             style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
               color: tokens.fg,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
@@ -80,16 +80,16 @@ class _StepButton extends StatelessWidget {
       child: Opacity(
         opacity: enabled ? 1 : 0.35,
         child: Container(
-          width: 30,
-          height: 30,
+          width: 32,
+          height: 32,
           decoration: BoxDecoration(
             color: tokens.isMinimal ? Colors.transparent : tokens.grayBg,
             borderRadius: tokens.isMinimal
                 ? BorderRadius.zero
-                : BorderRadius.circular(9),
+                : BorderRadius.circular(10),
             border: tokens.isMinimal ? Border.all(color: tokens.line) : null,
           ),
-          child: Icon(icon, size: 16, color: tokens.fg),
+          child: Icon(icon, size: 17, color: tokens.fg),
         ),
       ),
     );

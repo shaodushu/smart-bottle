@@ -14,8 +14,8 @@ import '../../theme/app_tokens.dart';
 import '../../utils/copywriting.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_chip.dart';
+import '../../widgets/app_large_title.dart';
 import '../../widgets/app_list.dart';
-import '../../widgets/app_nav_bar.dart';
 import '../../widgets/app_section_label.dart';
 import '../../widgets/app_segmented.dart';
 import '../../widgets/app_switch.dart';
@@ -55,27 +55,25 @@ class _ReminderScreenState extends ConsumerState<ReminderScreen> {
     final isDrink = scene == VoiceScene.drink;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+      padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
       children: [
-        AppNavBar(
-          title: '提醒',
-          showBack: false,
-          actions: [
-            GestureDetector(
-              onTap: _resetVoice,
-              behavior: HitTestBehavior.opaque,
-              child: Text(
-                '恢复默认',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: tokens.sub,
-                ),
+        AppLargeTitle(
+          '提醒设置',
+          padding: const EdgeInsets.fromLTRB(0, 12, 0, 4),
+          trailing: GestureDetector(
+            onTap: _resetVoice,
+            behavior: HitTestBehavior.opaque,
+            child: Text(
+              '恢复默认',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: tokens.sub,
               ),
             ),
-          ],
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         AppSegmented<VoiceScene>(
           values: VoiceScene.values,
           selected: scene,

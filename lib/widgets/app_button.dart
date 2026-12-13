@@ -70,7 +70,7 @@ class AppButton extends StatelessWidget {
               color: background,
               borderRadius: tokens.isMinimal
                   ? BorderRadius.zero
-                  : BorderRadius.circular(tokens.radius),
+                  : BorderRadius.circular(14),
               border: Border.all(color: borderColor, width: isPrimary ? 0 : 1),
               boxShadow: isPrimary ? tokens.buttonShadow : null,
             ),
@@ -98,8 +98,8 @@ class AppButton extends StatelessWidget {
                     overflow: TextOverflow.fade,
                     softWrap: false,
                     style: TextStyle(
-                      fontSize: tokens.isMinimal ? 14.5 : 15,
-                      fontWeight: FontWeight.w700,
+                      fontSize: tokens.isMinimal ? 14.5 : 16,
+                      fontWeight: FontWeight.w600,
                       color: foreground,
                     ),
                   ),

@@ -50,7 +50,7 @@ class StatRing extends StatelessWidget {
                         '$value',
                         style: TextStyle(
                           fontSize: 22,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: tokens.fg,
                           height: 1,
                         ),

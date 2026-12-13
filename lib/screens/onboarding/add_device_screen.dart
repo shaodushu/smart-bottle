@@ -16,7 +16,9 @@ import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_chip.dart';
 import '../../widgets/app_scaffold.dart';
+import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
+import '../auth/auth_widgets.dart';
 
 class AddDeviceScreen extends ConsumerStatefulWidget {
   const AddDeviceScreen({super.key});
@@ -30,6 +32,10 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
   late final TextEditingController _passwordController;
   late final TextEditingController _deviceIdController;
   late final TextEditingController _bindCodeController;
+  late final FocusNode _ssidFocus;
+  late final FocusNode _wifiPasswordFocus;
+  late final FocusNode _deviceIdFocus;
+  late final FocusNode _bindCodeFocus;
   bool _obscure = true;
 
   @override
@@ -41,7 +47,21 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
       text: ApiConfig.presetDeviceId,
     );
     _bindCodeController = TextEditingController(text: ApiConfig.bindCode);
+    _ssidFocus = FocusNode()..addListener(_syncFocus);
+    _wifiPasswordFocus = FocusNode()..addListener(_syncFocus);
+    _deviceIdFocus = FocusNode()..addListener(_syncFocus);
+    _bindCodeFocus = FocusNode()..addListener(_syncFocus);
   }
+
+  void _syncFocus() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _wifiGroupFocused =>
+      _ssidFocus.hasFocus || _wifiPasswordFocus.hasFocus;
+
+  bool get _bindGroupFocused =>
+      _deviceIdFocus.hasFocus || _bindCodeFocus.hasFocus;
 
   @override
   void dispose() {
@@ -49,6 +69,10 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
     _passwordController.dispose();
     _deviceIdController.dispose();
     _bindCodeController.dispose();
+    _ssidFocus.dispose();
+    _wifiPasswordFocus.dispose();
+    _deviceIdFocus.dispose();
+    _bindCodeFocus.dispose();
     super.dispose();
   }
 
@@ -73,6 +97,7 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
 
     return PageScaffold(
       title: '添加设备',
+      largeTitle: false,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -127,74 +152,60 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          AppCard(
+          const AppSectionLabel('家里 Wi-Fi'),
+          AuthGroupCard(
+            focused: _wifiGroupFocused,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('家里 Wi-Fi', style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 10),
-                TextField(
+                AuthFieldRow(
                   controller: _ssidController,
-                  style: TextStyle(fontSize: 14, color: tokens.fg),
+                  focusNode: _ssidFocus,
+                  icon: Icons.wifi_rounded,
+                  hint: 'Wi-Fi 名称',
+                  focused: _ssidFocus.hasFocus,
                   textInputAction: TextInputAction.next,
-                  decoration: _decoration(context, 'Wi-Fi 名称'),
+                  onSubmitted: (_) => _wifiPasswordFocus.requestFocus(),
                 ),
-                const SizedBox(height: 10),
-                TextField(
+                const AuthGroupDivider(),
+                AuthFieldRow(
                   controller: _passwordController,
-                  obscureText: _obscure,
-                  style: TextStyle(fontSize: 14, color: tokens.fg),
+                  focusNode: _wifiPasswordFocus,
+                  icon: Icons.lock_outline_rounded,
+                  hint: 'Wi-Fi 密码',
+                  focused: _wifiPasswordFocus.hasFocus,
+                  obscure: _obscure,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _connect(),
-                  decoration: _decoration(context, 'Wi-Fi 密码').copyWith(
-                    suffixIcon: GestureDetector(
-                      onTap: () => setState(() => _obscure = !_obscure),
-                      child: Icon(
-                        _obscure
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                        size: 19,
-                        color: tokens.sub,
-                      ),
+                  suffix: IconButton(
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                    icon: Icon(
+                      _obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 19,
+                      color: tokens.sub,
                     ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 44,
+                      height: 44,
+                    ),
+                    tooltip: _obscure ? '显示密码' : '隐藏密码',
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '只支持 2.4G Wi-Fi，5G 那一路连不上。密码只用于本次配网，不保存。',
-                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),
           ),
+          const SizedBox(height: 8),
+          Text(
+            '只支持 2.4G Wi-Fi，5G 那一路连不上。密码只用于本次配网，不保存。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           if (failure != null) ...[
             const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: tokens.isMinimal ? Colors.white : tokens.badBg,
-                borderRadius: tokens.isMinimal
-                    ? BorderRadius.zero
-                    : BorderRadius.circular(12),
-                border: tokens.isMinimal ? Border.all(color: tokens.bad) : null,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.error_outline, size: 18, color: tokens.bad),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      failure.displayMessage,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.5,
-                        color: tokens.bad,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: AuthErrorBox(message: failure.displayMessage),
             ),
           ],
           const SizedBox(height: 16),
@@ -249,86 +260,62 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
     return PageScaffold(
       title: '添加设备',
       showBack: false,
+      largeTitle: false,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
-          Text(
-            '绑定设备',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 6),
           Text(
             '设备 ID 和绑定码都在设备页/包装上；也可以在管理端设备详情里查看或轮换。'
             '绑定成功后旧绑定码立即失效。',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 14),
-          AppCard(
+          AuthGroupCard(
+            focused: _bindGroupFocused,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextField(
+                AuthFieldRow(
                   controller: _deviceIdController,
-                  style: TextStyle(fontSize: 14, color: tokens.fg),
+                  focusNode: _deviceIdFocus,
+                  icon: Icons.memory_rounded,
+                  hint: '设备 ID，例如 sim-dock-01',
+                  focused: _deviceIdFocus.hasFocus,
                   textInputAction: TextInputAction.next,
-                  autocorrect: false,
-                  decoration: _decoration(context, '设备 ID，例如 sim-dock-01'),
+                  onSubmitted: (_) => _bindCodeFocus.requestFocus(),
                 ),
-                const SizedBox(height: 10),
-                TextField(
+                const AuthGroupDivider(),
+                AuthFieldRow(
                   controller: _bindCodeController,
-                  style: TextStyle(fontSize: 14, color: tokens.fg),
+                  focusNode: _bindCodeFocus,
+                  icon: Icons.key_rounded,
+                  hint: '绑定码',
+                  focused: _bindCodeFocus.hasFocus,
                   textInputAction: TextInputAction.done,
-                  autocorrect: false,
                   onSubmitted: (_) => _bindManual(),
-                  decoration: _decoration(context, '绑定码'),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  '绑定码只用于确认设备归属，不会存到设备上；设备已被其他账号绑定时需先在管理端解绑。',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 14),
-                AppButton(
-                  label: connecting ? '正在绑定…' : '绑定到我的账号',
-                  loading: connecting,
-                  expand: true,
-                  onPressed: connecting ? null : _bindManual,
                 ),
               ],
             ),
           ),
+          const SizedBox(height: 8),
+          Text(
+            '绑定码只用于确认设备归属，不会存到设备上；设备已被其他账号绑定时需先在管理端解绑。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           if (failure != null) ...[
             const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: tokens.isMinimal ? Colors.white : tokens.badBg,
-                borderRadius: tokens.isMinimal
-                    ? BorderRadius.zero
-                    : BorderRadius.circular(12),
-                border: tokens.isMinimal ? Border.all(color: tokens.bad) : null,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.error_outline, size: 18, color: tokens.bad),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      failure.displayMessage,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.5,
-                        color: tokens.bad,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: AuthErrorBox(message: failure.displayMessage),
             ),
           ],
+          const SizedBox(height: 14),
+          AppButton(
+            label: connecting ? '正在绑定…' : '绑定到我的账号',
+            loading: connecting,
+            expand: true,
+            onPressed: connecting ? null : _bindManual,
+          ),
           const SizedBox(height: 10),
           Center(
             child: GestureDetector(
@@ -374,30 +361,6 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
     await ref
         .read(pairingProvider.notifier)
         .bindExisting(device, bindCode: code);
-  }
-
-  InputDecoration _decoration(BuildContext context, String label) {
-    final tokens = context.tokens;
-    return InputDecoration(
-      labelText: label,
-      labelStyle: TextStyle(fontSize: 13, color: tokens.sub),
-      isDense: true,
-      filled: true,
-      fillColor: tokens.isMinimal ? Colors.white : tokens.grayBg,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: tokens.isMinimal
-            ? BorderRadius.zero
-            : BorderRadius.circular(10),
-        borderSide: BorderSide(color: tokens.line),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: tokens.isMinimal
-            ? BorderRadius.zero
-            : BorderRadius.circular(10),
-        borderSide: BorderSide(color: tokens.accent),
-      ),
-    );
   }
 
   Future<void> _connect() async {

@@ -48,7 +48,7 @@ class WaterMeasureCard extends StatelessWidget {
                   '设备离线，测不了',
                   style: TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: tokens.fg,
                   ),
                 ),
@@ -90,7 +90,7 @@ class _MeasuringBody extends StatelessWidget {
               '测量中…',
               style: TextStyle(
                 fontSize: 14,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: tokens.fg,
               ),
             ),
@@ -141,7 +141,7 @@ class _ErrorBody extends StatelessWidget {
           title,
           style: TextStyle(
             fontSize: 14,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
             color: tokens.bad,
           ),
         ),

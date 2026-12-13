@@ -29,20 +29,20 @@ class AppSwitch extends StatelessWidget {
         child: AnimatedContainer(
           duration: AppMotion.slider,
           curve: AppMotion.out,
-          width: 46,
-          height: 26,
+          width: 51,
+          height: 31,
           decoration: BoxDecoration(
             color: value ? onColor : offColor,
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(15.5),
           ),
           child: AnimatedAlign(
             duration: AppMotion.slider,
             curve: AppMotion.inOut,
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
             child: Container(
-              width: 20,
-              height: 20,
-              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width: 27,
+              height: 27,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
               decoration: const BoxDecoration(
                 color: Colors.white,
                 shape: BoxShape.circle,

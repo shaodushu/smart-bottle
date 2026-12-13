@@ -47,8 +47,8 @@ class AppSegmented<T> extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: value == selected
-                            ? FontWeight.w800
-                            : FontWeight.w600,
+                            ? FontWeight.w600
+                            : FontWeight.w500,
                         color: value == selected ? tokens.fg : tokens.sub,
                       ),
                     ),
@@ -83,9 +83,9 @@ class AppSegmented<T> extends StatelessWidget {
                     boxShadow: value == selected
                         ? const [
                             BoxShadow(
-                              color: Color(0x0F1C305A),
-                              blurRadius: 6,
-                              offset: Offset(0, 2),
+                              color: Color(0x0A000000),
+                              blurRadius: 4,
+                              offset: Offset(0, 1),
                             ),
                           ]
                         : null,
@@ -96,8 +96,8 @@ class AppSegmented<T> extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: value == selected
-                            ? FontWeight.w800
-                            : FontWeight.w600,
+                            ? FontWeight.w600
+                            : FontWeight.w500,
                         color: value == selected ? tokens.fg : tokens.sub,
                       ),
                     ),

@@ -20,14 +20,14 @@ class AppSlider extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final theme = SliderTheme.of(context).copyWith(
-      trackHeight: tokens.isMinimal ? 2 : 6,
+      trackHeight: tokens.isMinimal ? 2 : 4,
       activeTrackColor: tokens.accent,
       inactiveTrackColor: tokens.grayBg,
       thumbColor: tokens.accent,
-      overlayColor: tokens.accent.withValues(alpha: 0.10),
+      overlayColor: tokens.accent.withValues(alpha: 0.12),
       thumbShape: tokens.isMinimal
           ? const _BarThumbShape()
-          : const RoundSliderThumbShape(enabledThumbRadius: 10),
+          : const RoundSliderThumbShape(enabledThumbRadius: 12),
       trackShape: const RoundedRectSliderTrackShape(),
       tickMarkShape: SliderTickMarkShape.noTickMark,
       showValueIndicator: ShowValueIndicator.never,

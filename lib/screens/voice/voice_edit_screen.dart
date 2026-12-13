@@ -71,8 +71,8 @@ class _VoiceEditScreenState extends ConsumerState<VoiceEditScreen> {
             child: Text(
               '保存',
               style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
                 color: tokens.accent,
               ),
             ),
@@ -251,7 +251,7 @@ class _RecordingEditor extends StatelessWidget {
             '按住说话',
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: tokens.fg,
             ),
           ),
@@ -304,7 +304,7 @@ class _UploadEditor extends StatelessWidget {
             '从手机选一个音频',
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: tokens.fg,
             ),
           ),

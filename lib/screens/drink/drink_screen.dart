@@ -12,6 +12,7 @@ import '../../utils/copywriting.dart';
 import '../../utils/date_formats.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_chip.dart';
+import '../../widgets/app_large_title.dart';
 import '../../widgets/app_list.dart';
 import '../../widgets/app_section_label.dart';
 import '../../widgets/empty_state.dart';
@@ -39,8 +40,12 @@ class DrinkScreen extends ConsumerWidget {
     }
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+      padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
       children: [
+        const AppLargeTitle(
+          '喝水记录',
+          padding: EdgeInsets.fromLTRB(0, 10, 0, 0),
+        ),
         _DateNav(
           date: selected.date,
           canGoBack: state.canGoBack,
@@ -219,7 +224,7 @@ class _SummaryCard extends StatelessWidget {
               '$count 次 · $totalMl ml · 目标 $goal 次',
               style: TextStyle(
                 fontSize: 18,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: tokens.fg,
               ),
             ),
@@ -246,7 +251,7 @@ class _SummaryCard extends StatelessWidget {
                   '$count 次 · $totalMl ml',
                   style: const TextStyle(
                     fontSize: 20,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     height: 1.2,
                   ),
                 ),
@@ -300,7 +305,7 @@ class _MiniStat extends StatelessWidget {
                 value,
                 style: TextStyle(
                   fontSize: 26,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: tokens.fg,
                   height: 1,
                 ),

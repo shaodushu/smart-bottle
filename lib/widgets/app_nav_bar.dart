@@ -20,7 +20,7 @@ class AppNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     return SizedBox(
-      height: 48,
+      height: 44,
       child: Row(
         children: [
           if (showBack)
@@ -28,35 +28,34 @@ class AppNavBar extends StatelessWidget {
               onTap: onBack ?? () => Navigator.of(context).maybePop(),
               behavior: HitTestBehavior.opaque,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Row(
-                  children: [
-                    Icon(Icons.arrow_back_ios_new, size: 13, color: tokens.sub),
-                    const SizedBox(width: 4),
-                    Text(
-                      '返回',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: tokens.sub,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Icon(
+                  Icons.arrow_back_ios_new,
+                  size: 17,
+                  color: tokens.accent,
                 ),
               ),
             )
           else
-            const SizedBox(width: 18),
+            const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.titleMedium,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            child: Center(
+              child: title.isEmpty
+                  ? const SizedBox.shrink()
+                  : Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.fg,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
             ),
           ),
           ...actions,
-          const SizedBox(width: 18),
+          const SizedBox(width: 16),
         ],
       ),
     );

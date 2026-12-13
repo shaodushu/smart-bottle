@@ -21,6 +21,7 @@ import '../../utils/date_formats.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_chip.dart';
+import '../../widgets/app_large_title.dart';
 import '../../widgets/app_list.dart';
 import '../../widgets/mascot_view.dart';
 import '../../widgets/press_scale.dart';
@@ -228,20 +229,14 @@ class _HomeHeader extends StatelessWidget {
       );
     }
 
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(greeting, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 3),
-              Text(dateLabel, style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
-        ),
-        _HeaderIcon(icon: Icons.settings_outlined, onTap: onSettings),
-      ],
+    return AppLargeTitle(
+      greeting,
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
+      subtitle: Text(dateLabel, style: Theme.of(context).textTheme.bodySmall),
+      trailing: _HeaderIcon(
+        icon: Icons.settings_outlined,
+        onTap: onSettings,
+      ),
     );
   }
 }
@@ -259,7 +254,7 @@ class _HeaderIcon extends StatelessWidget {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.all(6),
-        child: Icon(icon, size: 21, color: tokens.fg),
+        child: Icon(icon, size: 22, color: tokens.accent),
       ),
     );
   }
@@ -314,8 +309,8 @@ class _Roast extends StatelessWidget {
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: tokens.card.withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(14),
+                  color: tokens.card,
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Text(
                   text,
@@ -428,7 +423,7 @@ class _DrinkProgressCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 70,
                       height: 0.9,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       letterSpacing: -2,
                       color: tokens.fg,
                     ),
@@ -544,7 +539,7 @@ class _DrinkProgressCard extends StatelessWidget {
                             '$animatedCount',
                             style: TextStyle(
                               fontSize: 22,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               height: 1,
                               color: tokens.fg,
                             ),
@@ -773,7 +768,7 @@ class _WaterCard extends StatelessWidget {
                           water == null ? '未测' : '${water.ppm}',
                           style: TextStyle(
                             fontSize: water == null ? 18 : 22,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             height: 1,
                             color: tokens.fg,
                           ),
@@ -890,7 +885,7 @@ class _PostureCard extends StatelessWidget {
                           hasData ? '$avgScore' : '--',
                           style: TextStyle(
                             fontSize: 22,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             height: 1,
                             color: tokens.fg,
                           ),

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -27,6 +28,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   late final TextEditingController _oldPassword;
   late final TextEditingController _newPassword;
   late final TextEditingController _confirmPassword;
+  late final FocusNode _nameFocus;
+  late final FocusNode _oldFocus;
+  late final FocusNode _newFocus;
+  late final FocusNode _confirmFocus;
   bool _savingName = false;
   bool _savingPassword = false;
   bool _obscure = true;
@@ -39,7 +44,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _oldPassword = TextEditingController();
     _newPassword = TextEditingController();
     _confirmPassword = TextEditingController();
+    _nameFocus = FocusNode()..addListener(_syncFocus);
+    _oldFocus = FocusNode()..addListener(_syncFocus);
+    _newFocus = FocusNode()..addListener(_syncFocus);
+    _confirmFocus = FocusNode()..addListener(_syncFocus);
   }
+
+  void _syncFocus() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _passwordGroupFocused =>
+      _oldFocus.hasFocus || _newFocus.hasFocus || _confirmFocus.hasFocus;
 
   @override
   void dispose() {
@@ -47,6 +63,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _oldPassword.dispose();
     _newPassword.dispose();
     _confirmPassword.dispose();
+    _nameFocus.dispose();
+    _oldFocus.dispose();
+    _newFocus.dispose();
+    _confirmFocus.dispose();
     super.dispose();
   }
 
@@ -77,7 +97,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     _initial(user?.label ?? '?'),
                     style: TextStyle(
                       fontSize: 18,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: tokens.accent,
                     ),
                   ),
@@ -103,41 +123,53 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
           const AppSectionLabel('昵称'),
-          AppCard(
-            child: Column(
-              children: [
-                AuthField(
-                  controller: _displayName,
-                  label: '显示名称',
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _saveName(),
-                ),
-                const SizedBox(height: 12),
-                AppButton(
-                  label: _savingName ? '保存中…' : '保存昵称',
-                  loading: _savingName,
-                  expand: true,
-                  onPressed: _savingName ? null : _saveName,
-                ),
-              ],
+          AuthGroupCard(
+            focused: _nameFocus.hasFocus,
+            child: AuthFieldRow(
+              controller: _displayName,
+              focusNode: _nameFocus,
+              icon: Icons.person_outline_rounded,
+              hint: '显示名称',
+              focused: _nameFocus.hasFocus,
+              enabled: !_savingName,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _saveName(),
             ),
           ),
+          const SizedBox(height: 10),
+          AppButton(
+            label: _savingName ? '保存中…' : '保存昵称',
+            loading: _savingName,
+            expand: true,
+            onPressed: _savingName ? null : _saveName,
+          ),
           const AppSectionLabel('修改密码'),
-          AppCard(
+          AuthGroupCard(
+            focused: _passwordGroupFocused,
             child: Column(
               children: [
-                AuthField(
+                AuthFieldRow(
                   controller: _oldPassword,
-                  label: '当前密码',
+                  focusNode: _oldFocus,
+                  icon: Icons.lock_outline_rounded,
+                  hint: '当前密码',
+                  focused: _oldFocus.hasFocus,
+                  enabled: !_savingPassword,
                   obscure: _obscure,
                   textInputAction: TextInputAction.next,
+                  onSubmitted: (_) => _newFocus.requestFocus(),
                 ),
-                const SizedBox(height: 10),
-                AuthField(
+                const AuthGroupDivider(),
+                AuthFieldRow(
                   controller: _newPassword,
-                  label: '新密码（至少 8 位）',
+                  focusNode: _newFocus,
+                  icon: Icons.lock_outline_rounded,
+                  hint: '新密码（至少 8 位）',
+                  focused: _newFocus.hasFocus,
+                  enabled: !_savingPassword,
                   obscure: _obscure,
                   textInputAction: TextInputAction.next,
+                  onSubmitted: (_) => _confirmFocus.requestFocus(),
                   suffix: IconButton(
                     onPressed: () => setState(() => _obscure = !_obscure),
                     icon: Icon(
@@ -147,31 +179,44 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       size: 19,
                       color: tokens.sub,
                     ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 44,
+                      height: 44,
+                    ),
+                    tooltip: _obscure ? '显示密码' : '隐藏密码',
                   ),
                 ),
-                const SizedBox(height: 10),
-                AuthField(
+                const AuthGroupDivider(),
+                AuthFieldRow(
                   controller: _confirmPassword,
-                  label: '确认新密码',
+                  focusNode: _confirmFocus,
+                  icon: Icons.lock_outline_rounded,
+                  hint: '确认新密码',
+                  focused: _confirmFocus.hasFocus,
+                  enabled: !_savingPassword,
                   obscure: _obscure,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _savePassword(),
                 ),
-                const SizedBox(height: 12),
-                AppButton(
-                  label: _savingPassword ? '正在修改…' : '修改密码',
-                  loading: _savingPassword,
-                  variant: AppButtonVariant.ghost,
-                  expand: true,
-                  onPressed: _savingPassword ? null : _savePassword,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '修改后其他设备上的登录会失效，实时通道凭证同时轮换。',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
               ],
             ),
+          ),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              '修改后其他设备上的登录会失效，实时通道凭证同时轮换。',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          const SizedBox(height: 12),
+          AppButton(
+            label: _savingPassword ? '正在修改…' : '修改密码',
+            loading: _savingPassword,
+            variant: AppButtonVariant.soft,
+            expand: true,
+            onPressed: _savingPassword ? null : _savePassword,
           ),
           const AppSectionLabel('账号'),
           AppList(
@@ -240,17 +285,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _logout() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showCupertinoDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => CupertinoAlertDialog(
         title: const Text('退出登录？'),
         content: const Text('会清空本机的设备绑定和缓存，需要用账号重新登录。'),
         actions: [
-          TextButton(
+          CupertinoDialogAction(
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('取消'),
           ),
-          TextButton(
+          CupertinoDialogAction(
+            isDestructiveAction: true,
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('退出'),
           ),

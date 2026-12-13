@@ -101,7 +101,7 @@ class StatusBanner extends StatelessWidget {
                 actionLabel!,
                 style: TextStyle(
                   fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: tokens.isMinimal ? tokens.fg : foreground,
                   decoration: TextDecoration.underline,
                 ),
