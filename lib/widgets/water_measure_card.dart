@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/async_status.dart';
+import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
 import 'app_button.dart';
 import 'app_card.dart';
@@ -47,7 +48,7 @@ class WaterMeasureCard extends StatelessWidget {
                 Text(
                   '设备离线，测不了',
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: tokens.fg,
                   ),
@@ -89,7 +90,7 @@ class _MeasuringBody extends StatelessWidget {
             Text(
               '测量中…',
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 15,
                 fontWeight: FontWeight.w700,
                 color: tokens.fg,
               ),
@@ -105,10 +106,10 @@ class _MeasuringBody extends StatelessWidget {
         Text('探头别离开水。', style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 12),
         ClipRRect(
-          borderRadius: BorderRadius.circular(tokens.isMinimal ? 0 : 999),
+          borderRadius: BorderRadius.circular(AppRadius.chip),
           child: LinearProgressIndicator(
             value: state.progress.clamp(0, 1),
-            minHeight: tokens.isMinimal ? 2 : 8,
+            minHeight: 8,
             backgroundColor: tokens.grayBg,
             color: tokens.accent,
           ),
@@ -140,7 +141,7 @@ class _ErrorBody extends StatelessWidget {
         Text(
           title,
           style: TextStyle(
-            fontSize: 14,
+            fontSize: 15,
             fontWeight: FontWeight.w700,
             color: tokens.bad,
           ),

@@ -6,8 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../router/route_paths.dart';
 
 /// 验证码 60 秒重发倒计时，注册/找回密码共用。
-mixin EmailCodeCountdown<T extends StatefulWidget>
-    on State<T> {
+mixin EmailCodeCountdown<T extends StatefulWidget> on State<T> {
   Timer? _codeTimer;
   int _secondsLeft = 0;
 

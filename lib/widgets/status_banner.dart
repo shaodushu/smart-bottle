@@ -1,38 +1,25 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../providers/debug_provider.dart';
 import '../providers/device_provider.dart';
-import '../providers/settings_provider.dart';
 import '../theme/app_tokens.dart';
 import '../utils/copywriting.dart';
 
-enum BannerTone { warning, accent, danger }
+enum BannerTone { warning, danger }
 
 class StatusBannerHost extends ConsumerWidget {
   const StatusBannerHost({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
     final device = ref.watch(deviceProvider);
-    final debug = ref.watch(debugProvider);
-    final offline =
-        debug.forceOffline || (device.paired && !device.online);
+    final offline = device.paired && !device.online;
 
     final banners = <Widget>[
       if (offline)
         const StatusBanner(
           text: Copywriting.offlineBanner,
           tone: BannerTone.warning,
-        ),
-      if (settings.demoMode)
-        StatusBanner(
-          text: Copywriting.demoBanner,
-          tone: BannerTone.accent,
-          actionLabel: '退出',
-          onAction: () =>
-              ref.read(settingsProvider.notifier).setDemoMode(false),
         ),
     ];
 
@@ -59,37 +46,25 @@ class StatusBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final (background, foreground) = switch (tone) {
-      BannerTone.warning => (tokens.warnBg, tokens.warn),
-      BannerTone.accent => (tokens.orange, Colors.white),
-      BannerTone.danger => (tokens.badBg, tokens.bad),
+      BannerTone.warning => (tokens.warnBg, tokens.warnInk),
+      BannerTone.danger => (tokens.badBg, tokens.badInk),
     };
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-      decoration: BoxDecoration(
-        color: tokens.isMinimal ? Colors.white : background,
-        border: tokens.isMinimal
-            ? Border(bottom: BorderSide(color: tokens.fg))
-            : null,
-      ),
+      decoration: BoxDecoration(color: background),
       child: Row(
         children: [
-          Icon(
-            tone == BannerTone.accent
-                ? Icons.play_circle_outline
-                : Icons.info_outline,
-            size: 15,
-            color: tokens.isMinimal ? tokens.fg : foreground,
-          ),
+          Icon(CupertinoIcons.info, size: 15, color: foreground),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
               text,
               style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: tokens.isMinimal ? tokens.fg : foreground,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: foreground,
               ),
             ),
           ),
@@ -97,13 +72,17 @@ class StatusBanner extends StatelessWidget {
             GestureDetector(
               onTap: onAction,
               behavior: HitTestBehavior.opaque,
-              child: Text(
-                actionLabel!,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: tokens.isMinimal ? tokens.fg : foreground,
-                  decoration: TextDecoration.underline,
+              child: Semantics(
+                button: true,
+                label: actionLabel,
+                child: Text(
+                  actionLabel!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: foreground,
+                    decoration: TextDecoration.underline,
+                  ),
                 ),
               ),
             ),

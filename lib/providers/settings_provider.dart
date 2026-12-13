@@ -1,24 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../config/app_config.dart';
 import '../models/app_settings.dart';
 import '../models/time_range.dart';
 import '../models/voice.dart';
 import '../services/repositories/smart_bottle_repository.dart';
 import '../services/storage/local_store.dart';
-import '../theme/app_design_mode.dart';
-import 'debug_provider.dart';
 import 'dependency_providers.dart';
 
 class SettingsNotifier extends StateNotifier<AppSettings> {
-  SettingsNotifier(
-    this._ref,
-    this._store,
-    this._repository,
-    super.initialState,
-  );
+  SettingsNotifier(this._store, this._repository, super.initialState);
 
-  final Ref _ref;
   final LocalStore _store;
   final SmartBottleRepository _repository;
 
@@ -26,16 +17,13 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     final previous = state;
     state = next;
     try {
-      final forcedFailure = _ref.read(debugProvider).failSettingsWrite;
-      final localOk = forcedFailure ? false : await _store.saveSettings(next);
+      final localOk = await _store.saveSettings(next);
       if (!localOk) {
         state = previous;
         return '保存失败，已恢复原值';
       }
       final saved = await _repository.saveSettings(next);
-      state = saved.copyWith(
-        onboardingCompleted: next.onboardingCompleted,
-      );
+      state = saved.copyWith(onboardingCompleted: next.onboardingCompleted);
       await _store.saveSettings(state);
       return null;
     } catch (_) {
@@ -51,10 +39,6 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     );
     state = merged;
     await _store.saveSettings(merged);
-  }
-
-  Future<String?> setDesignMode(AppDesignMode mode) {
-    return _commit(state.copyWith(designMode: mode));
   }
 
   Future<String?> completeOnboarding() {
@@ -114,10 +98,6 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     return _commit(state.copyWith(waterLow: low, waterHigh: high));
   }
 
-  Future<String?> setDemoMode(bool value) {
-    return _commit(state.copyWith(demoMode: value));
-  }
-
   Future<String?> setMuted(bool value) {
     return _commit(state.copyWith(muted: value));
   }
@@ -133,9 +113,6 @@ final settingsProvider = StateNotifierProvider<SettingsNotifier, AppSettings>((
 ) {
   final store = ref.watch(localStoreProvider);
   final repository = ref.watch(repositoryProvider);
-  var initial = store.loadSettings();
-  if (AppConfig.startTheme == 'minimal') {
-    initial = initial.copyWith(designMode: AppDesignMode.minimal);
-  }
-  return SettingsNotifier(ref, store, repository, initial);
+  final initial = store.loadSettings();
+  return SettingsNotifier(store, repository, initial);
 });

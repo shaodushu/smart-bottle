@@ -1,15 +1,9 @@
 /// 真实 API 的接入点。
 ///
-/// 当前 Demo 默认走 Mock；联调时用
-/// `--dart-define=USE_MOCK=false --dart-define=API_HOST=... --dart-define=API_PORT=...`
-/// 切换。真实公网 IP 不写进源码，只在 docs/ 的材料原文中。
+/// 服务端地址通过 `--dart-define=API_HOST=... --dart-define=API_PORT=...`
+/// 指定。真实公网 IP 不写进源码，只在 docs/ 的材料原文中。
 class ApiConfig {
   const ApiConfig._();
-
-  static const bool useMock = bool.fromEnvironment(
-    'USE_MOCK',
-    defaultValue: true,
-  );
 
   static const String scheme = String.fromEnvironment(
     'API_SCHEME',
@@ -28,7 +22,7 @@ class ApiConfig {
   /// 开发便利：直接指定已绑定设备，跳过设备选择。
   static const String presetDeviceId = String.fromEnvironment('API_DEVICE_ID');
 
-  /// 开发便利：真实模式下自动绑定 `API_DEVICE_ID` 时使用的绑定码。
+  /// 开发便利：自动绑定 `API_DEVICE_ID` 时使用的绑定码。
   static const String bindCode = String.fromEnvironment('API_BIND_CODE');
 
   static String get apiBaseUrl => '$scheme://$host:$port/api/v1';
@@ -38,12 +32,6 @@ class ApiConfig {
     final wsScheme = scheme == 'https' ? 'wss' : 'ws';
     return '$wsScheme://$host:$port/mqtt';
   }
-
-  /// SoftAP 配网时设备热点的本地地址，和公网 API 分开配置。
-  static const String provisioningBaseUrl = String.fromEnvironment(
-    'PROVISIONING_BASE_URL',
-    defaultValue: 'http://192.168.4.1',
-  );
 
   static const Duration requestTimeout = Duration(seconds: 15);
 

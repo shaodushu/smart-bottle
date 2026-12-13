@@ -9,11 +9,15 @@ class MascotView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SvgPicture.asset(
-      gray ? 'assets/mascot/mascot_gray.svg' : 'assets/mascot/mascot_blue.svg',
-      width: size,
-      height: size,
-      fit: BoxFit.contain,
+    return ExcludeSemantics(
+      child: SvgPicture.asset(
+        gray
+            ? 'assets/mascot/mascot_gray.svg'
+            : 'assets/mascot/mascot_blue.svg',
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+      ),
     );
   }
 }

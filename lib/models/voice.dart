@@ -120,62 +120,7 @@ class VoiceLibrary {
   final Map<VoiceScene, List<VoiceClip>> clips;
   final Map<VoiceScene, String> currentIds;
 
-  factory VoiceLibrary.defaults() {
-    return const VoiceLibrary(
-      clips: {
-        VoiceScene.drink: [
-          VoiceClip(
-            id: 'drink_builtin_1',
-            name: '毒舌女声',
-            source: VoiceSource.builtin,
-            durationSeconds: 8.2,
-            subtitle: '内置 · 当前',
-          ),
-          VoiceClip(
-            id: 'drink_builtin_2',
-            name: '冷淡男声',
-            source: VoiceSource.builtin,
-            durationSeconds: 7.1,
-            subtitle: '内置',
-          ),
-          VoiceClip(
-            id: 'drink_rec_1',
-            name: '录音 12-03 14:20',
-            source: VoiceSource.recording,
-            durationSeconds: 12.0,
-            subtitle: '录音',
-          ),
-          VoiceClip(
-            id: 'drink_text_1',
-            name: '你昨天让我温柔点',
-            source: VoiceSource.text,
-            durationSeconds: 9.4,
-            subtitle: '文字',
-          ),
-        ],
-        VoiceScene.posture: [
-          VoiceClip(
-            id: 'posture_builtin_1',
-            name: '坐直啦',
-            source: VoiceSource.builtin,
-            durationSeconds: 6.8,
-            subtitle: '内置 · 当前',
-          ),
-          VoiceClip(
-            id: 'posture_builtin_2',
-            name: '别跟屏幕道歉',
-            source: VoiceSource.builtin,
-            durationSeconds: 7.6,
-            subtitle: '内置',
-          ),
-        ],
-      },
-      currentIds: {
-        VoiceScene.drink: 'drink_builtin_1',
-        VoiceScene.posture: 'posture_builtin_1',
-      },
-    );
-  }
+  static const empty = VoiceLibrary(clips: {}, currentIds: {});
 
   List<VoiceClip> clipsFor(VoiceScene scene) =>
       List.unmodifiable(clips[scene] ?? const []);
@@ -302,7 +247,6 @@ class VoiceDraft {
     this.text = '',
     this.clipName = '',
     this.durationSeconds = 8.2,
-    this.previewed = false,
     this.selectedBuiltinId,
   });
 
@@ -311,7 +255,6 @@ class VoiceDraft {
   final String text;
   final String clipName;
   final double durationSeconds;
-  final bool previewed;
   final String? selectedBuiltinId;
 
   VoiceDraft copyWith({
@@ -320,7 +263,6 @@ class VoiceDraft {
     String? text,
     String? clipName,
     double? durationSeconds,
-    bool? previewed,
     String? selectedBuiltinId,
   }) {
     return VoiceDraft(
@@ -329,7 +271,6 @@ class VoiceDraft {
       text: text ?? this.text,
       clipName: clipName ?? this.clipName,
       durationSeconds: durationSeconds ?? this.durationSeconds,
-      previewed: previewed ?? this.previewed,
       selectedBuiltinId: selectedBuiltinId ?? this.selectedBuiltinId,
     );
   }

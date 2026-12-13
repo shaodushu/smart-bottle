@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../config/api_config.dart';
 import '../models/auth.dart';
 import '../services/api/app_api_client.dart';
 import '../services/storage/local_store.dart';
@@ -52,12 +51,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final void Function(String token)? onTokenChanged;
 
   static AuthState _initialState(LocalStore store) {
-    if (ApiConfig.useMock) {
-      // 演示模式自动登录，保持原有演示与 widget 测试路径不变。
-      return const AuthState(
-        session: AuthSession(token: 'mock-token', user: AuthUser.demo),
-      );
-    }
     return AuthState(session: store.loadAuth());
   }
 
@@ -158,7 +151,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// 启动或回到前台时刷新用户信息；失败静默，401 由客户端统一处理。
   Future<void> refreshMe() async {
     final current = state.session;
-    if (current == null || ApiConfig.useMock) return;
+    if (current == null) return;
     try {
       final refreshed = await _client.me();
       await _accept(
@@ -170,12 +163,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> logout() async {
-    if (!ApiConfig.useMock) {
-      try {
-        await _client.logout();
-      } catch (_) {
-        // 会话可能已失效，本地照常退出。
-      }
+    try {
+      await _client.logout();
+    } catch (_) {
+      // 会话可能已失效，本地照常退出。
     }
     await _clearLocalSession();
   }

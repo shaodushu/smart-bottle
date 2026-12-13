@@ -87,3 +87,6 @@ tools/posture_lab/__pycache__/
 tools/posture_lab/.pytest_cache/
 tools/posture_lab/models/*.task
 tools/posture_lab/data/
+
+# 图标生成预览
+tools/app_icon/preview/

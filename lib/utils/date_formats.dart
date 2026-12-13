@@ -13,6 +13,9 @@ String formatDateShort(DateTime date) =>
 
 String formatWeekday(DateTime date) => _weekdays[date.weekday - 1];
 
+String formatWeekdayShort(DateTime date) =>
+    _weekdays[date.weekday - 1].substring(1);
+
 String formatClock(DateTime time) =>
     '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 

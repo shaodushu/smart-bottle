@@ -1,14 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../config/api_config.dart';
 import '../models/posture.dart';
 import '../services/clock.dart';
-import '../services/mock/mock_seed.dart';
 import '../services/repositories/smart_bottle_repository.dart';
 import '../utils/date_formats.dart';
 import 'dependency_providers.dart';
-import 'settings_provider.dart';
 
 @immutable
 class PostureState {
@@ -35,7 +32,6 @@ class PostureNotifier extends StateNotifier<PostureState> {
   PostureNotifier(
     this._repository,
     this._clock,
-    this._isDemo,
     PostureDay initialDay,
   ) : super(
         PostureState(
@@ -47,7 +43,6 @@ class PostureNotifier extends StateNotifier<PostureState> {
 
   final SmartBottleRepository _repository;
   final Clock _clock;
-  final bool Function() _isDemo;
 
   Future<String?> checkNow() async {
     if (state.checking) return null;
@@ -55,7 +50,7 @@ class PostureNotifier extends StateNotifier<PostureState> {
     try {
       final record = await _repository.requestPostureCheck();
       final now = _clock.now();
-      final next = now.add(Duration(minutes: _isDemo() ? 1 : 30));
+      final next = now.add(const Duration(minutes: 30));
       if (record == null) {
         state = state.copyWith(checking: false, nextAt: next);
         return '这一轮没人，10 分钟后再看';
@@ -86,13 +81,6 @@ final postureProvider = StateNotifierProvider<PostureNotifier, PostureState>((
 ) {
   final repository = ref.watch(repositoryProvider);
   final clock = ref.watch(clockProvider);
-  final initial = ApiConfig.useMock
-      ? MockSeed.postureToday(clock.now())
-      : PostureDay.empty(dateOnly(clock.now()));
-  return PostureNotifier(
-    repository,
-    clock,
-    () => ref.read(settingsProvider).demoMode,
-    initial,
-  );
+  final initial = PostureDay.empty(dateOnly(clock.now()));
+  return PostureNotifier(repository, clock, initial);
 });

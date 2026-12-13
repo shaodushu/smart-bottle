@@ -32,7 +32,8 @@ class RemoteState {
     final rawPosture = json['posture_records'] as List<dynamic>? ?? const [];
     final rawWater = json['water_readings'] as List<dynamic>? ?? const [];
     return RemoteState(
-      ts: DateTime.tryParse(json['ts'] as String? ?? '')?.toUtc() ??
+      ts:
+          DateTime.tryParse(json['ts'] as String? ?? '')?.toUtc() ??
           DateTime.now().toUtc(),
       todayDate: json['today_date'] as String? ?? '',
       device: Device.fromApiJson(

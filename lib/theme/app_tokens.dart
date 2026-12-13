@@ -2,16 +2,12 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
-import 'app_design_mode.dart';
-
 /// 全站设计令牌。
 ///
-/// 两套视觉不仅换颜色，卡片/按钮/chip/分段的形态也不同，所以颜色和形态
-/// 一起放进 [ThemeExtension]，页面只读 token，不散落 hex。
+/// 只保留一套 iOS 皮肤：颜色与少量形态值集中在这里，页面不再分支主题。
 @immutable
 class AppTokens extends ThemeExtension<AppTokens> {
   const AppTokens({
-    required this.mode,
     required this.appBg,
     required this.screenBg,
     required this.fg,
@@ -21,25 +17,22 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.accent,
     required this.accentInk,
     required this.accentSoft,
+    required this.accentText,
     required this.orange,
     required this.good,
     required this.goodBg,
+    required this.goodInk,
     required this.warn,
     required this.warnBg,
+    required this.warnInk,
     required this.bad,
     required this.badBg,
+    required this.badInk,
     required this.grayBg,
     required this.radius,
     required this.buttonHeight,
-    required this.cardShadow,
-    required this.buttonShadow,
-    required this.cardOutline,
-    required this.chipOutlined,
-    required this.segmentedUnderline,
-    required this.showMascot,
   });
 
-  final AppDesignMode mode;
   final Color appBg;
   final Color screenBg;
   final Color fg;
@@ -49,89 +42,51 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color accent;
   final Color accentInk;
   final Color accentSoft;
+
+  /// 小号蓝色文字用更深的蓝，保证白底下的对比度。
+  final Color accentText;
   final Color orange;
   final Color good;
   final Color goodBg;
+  final Color goodInk;
   final Color warn;
   final Color warnBg;
+  final Color warnInk;
   final Color bad;
   final Color badBg;
+  final Color badInk;
   final Color grayBg;
   final double radius;
   final double buttonHeight;
-  final List<BoxShadow>? cardShadow;
-  final List<BoxShadow>? buttonShadow;
-  final Border? cardOutline;
-  final bool chipOutlined;
-  final bool segmentedUnderline;
-  final bool showMascot;
 
-  bool get isMinimal => mode == AppDesignMode.minimal;
-
-  static const AppTokens vibe = AppTokens(
-    mode: AppDesignMode.vibe,
+  static const AppTokens ios = AppTokens(
     appBg: Color(0xFFE5E5EA),
     screenBg: Color(0xFFF2F2F7),
-    fg: Color(0xFF1C1C1E),
-    sub: Color(0xFF8E8E93),
-    line: Color(0xFFD9D9DE),
+    fg: Color(0xFF000000),
+    sub: Color(0xFF6C6C70),
+    line: Color(0xFFE3E3E8),
     card: Color(0xFFFFFFFF),
     accent: Color(0xFF007AFF),
     accentInk: Color(0xFFFFFFFF),
     accentSoft: Color(0xFFEAF2FF),
+    accentText: Color(0xFF0062CC),
     orange: Color(0xFFFF9500),
     good: Color(0xFF34C759),
     goodBg: Color(0xFFEAF9ED),
+    goodInk: Color(0xFF1D6B31),
     warn: Color(0xFFFF9500),
     warnBg: Color(0xFFFFF4E5),
+    warnInk: Color(0xFF8A4B00),
     bad: Color(0xFFFF3B30),
     badBg: Color(0xFFFFEBEA),
+    badInk: Color(0xFFB3261E),
     grayBg: Color(0xFFF2F2F7),
     radius: 16,
     buttonHeight: 50,
-    cardShadow: null,
-    buttonShadow: null,
-    cardOutline: null,
-    chipOutlined: false,
-    segmentedUnderline: false,
-    showMascot: true,
-  );
-
-  static const AppTokens minimal = AppTokens(
-    mode: AppDesignMode.minimal,
-    appBg: Color(0xFFD9DEE6),
-    screenBg: Color(0xFFFFFFFF),
-    fg: Color(0xFF111111),
-    sub: Color(0xFF9A9A9A),
-    line: Color(0xFFEDEDED),
-    card: Color(0xFFFFFFFF),
-    accent: Color(0xFF111111),
-    accentInk: Color(0xFFFFFFFF),
-    accentSoft: Color(0xFFF3F3F3),
-    orange: Color(0xFF111111),
-    good: Color(0xFF111111),
-    goodBg: Color(0xFFF3F3F3),
-    warn: Color(0xFF111111),
-    warnBg: Color(0xFFF3F3F3),
-    bad: Color(0xFF111111),
-    badBg: Color(0xFFF3F3F3),
-    grayBg: Color(0xFFF3F3F3),
-    radius: 0,
-    buttonHeight: 46,
-    cardShadow: null,
-    buttonShadow: null,
-    cardOutline: Border(
-      top: BorderSide(color: Color(0xFFEDEDED)),
-      bottom: BorderSide(color: Color(0xFFEDEDED)),
-    ),
-    chipOutlined: true,
-    segmentedUnderline: true,
-    showMascot: false,
   );
 
   @override
   AppTokens copyWith({
-    AppDesignMode? mode,
     Color? appBg,
     Color? screenBg,
     Color? fg,
@@ -141,25 +96,22 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? accent,
     Color? accentInk,
     Color? accentSoft,
+    Color? accentText,
     Color? orange,
     Color? good,
     Color? goodBg,
+    Color? goodInk,
     Color? warn,
     Color? warnBg,
+    Color? warnInk,
     Color? bad,
     Color? badBg,
+    Color? badInk,
     Color? grayBg,
     double? radius,
     double? buttonHeight,
-    List<BoxShadow>? cardShadow,
-    List<BoxShadow>? buttonShadow,
-    Border? cardOutline,
-    bool? chipOutlined,
-    bool? segmentedUnderline,
-    bool? showMascot,
   }) {
     return AppTokens(
-      mode: mode ?? this.mode,
       appBg: appBg ?? this.appBg,
       screenBg: screenBg ?? this.screenBg,
       fg: fg ?? this.fg,
@@ -169,22 +121,20 @@ class AppTokens extends ThemeExtension<AppTokens> {
       accent: accent ?? this.accent,
       accentInk: accentInk ?? this.accentInk,
       accentSoft: accentSoft ?? this.accentSoft,
+      accentText: accentText ?? this.accentText,
       orange: orange ?? this.orange,
       good: good ?? this.good,
       goodBg: goodBg ?? this.goodBg,
+      goodInk: goodInk ?? this.goodInk,
       warn: warn ?? this.warn,
       warnBg: warnBg ?? this.warnBg,
+      warnInk: warnInk ?? this.warnInk,
       bad: bad ?? this.bad,
       badBg: badBg ?? this.badBg,
+      badInk: badInk ?? this.badInk,
       grayBg: grayBg ?? this.grayBg,
       radius: radius ?? this.radius,
       buttonHeight: buttonHeight ?? this.buttonHeight,
-      cardShadow: cardShadow ?? this.cardShadow,
-      buttonShadow: buttonShadow ?? this.buttonShadow,
-      cardOutline: cardOutline ?? this.cardOutline,
-      chipOutlined: chipOutlined ?? this.chipOutlined,
-      segmentedUnderline: segmentedUnderline ?? this.segmentedUnderline,
-      showMascot: showMascot ?? this.showMascot,
     );
   }
 
@@ -192,7 +142,6 @@ class AppTokens extends ThemeExtension<AppTokens> {
   AppTokens lerp(ThemeExtension<AppTokens>? other, double t) {
     if (other is! AppTokens) return this;
     return AppTokens(
-      mode: t < 0.5 ? mode : other.mode,
       appBg: Color.lerp(appBg, other.appBg, t)!,
       screenBg: Color.lerp(screenBg, other.screenBg, t)!,
       fg: Color.lerp(fg, other.fg, t)!,
@@ -202,24 +151,20 @@ class AppTokens extends ThemeExtension<AppTokens> {
       accent: Color.lerp(accent, other.accent, t)!,
       accentInk: Color.lerp(accentInk, other.accentInk, t)!,
       accentSoft: Color.lerp(accentSoft, other.accentSoft, t)!,
+      accentText: Color.lerp(accentText, other.accentText, t)!,
       orange: Color.lerp(orange, other.orange, t)!,
       good: Color.lerp(good, other.good, t)!,
       goodBg: Color.lerp(goodBg, other.goodBg, t)!,
+      goodInk: Color.lerp(goodInk, other.goodInk, t)!,
       warn: Color.lerp(warn, other.warn, t)!,
       warnBg: Color.lerp(warnBg, other.warnBg, t)!,
+      warnInk: Color.lerp(warnInk, other.warnInk, t)!,
       bad: Color.lerp(bad, other.bad, t)!,
       badBg: Color.lerp(badBg, other.badBg, t)!,
+      badInk: Color.lerp(badInk, other.badInk, t)!,
       grayBg: Color.lerp(grayBg, other.grayBg, t)!,
       radius: lerpDouble(radius, other.radius, t)!,
       buttonHeight: lerpDouble(buttonHeight, other.buttonHeight, t)!,
-      cardShadow: BoxShadow.lerpList(cardShadow, other.cardShadow, t),
-      buttonShadow: BoxShadow.lerpList(buttonShadow, other.buttonShadow, t),
-      cardOutline: Border.lerp(cardOutline, other.cardOutline, t),
-      chipOutlined: t < 0.5 ? chipOutlined : other.chipOutlined,
-      segmentedUnderline: t < 0.5
-          ? segmentedUnderline
-          : other.segmentedUnderline,
-      showMascot: t < 0.5 ? showMascot : other.showMascot,
     );
   }
 }

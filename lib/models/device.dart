@@ -38,20 +38,6 @@ class Device {
     return weightG;
   }
 
-  static const demo = Device(
-    id: 'demo-01',
-    name: '托盘 demo-01',
-    online: true,
-    weightG: 412,
-    lastHeartbeatLabel: '3 秒前',
-    signal: '强',
-    calibrationErrorG: 1.2,
-    ssid: 'WangHome',
-    paired: true,
-  );
-
-  /// 解绑/退出登录后的空状态。不要复用 [demo]，否则设备页会显示
-  /// 「托盘 demo-01 / 412 g / WangHome」这些演示值，看起来像设备还在。
   static const unpaired = Device(
     id: '',
     name: '未绑定设备',
@@ -101,35 +87,34 @@ class Device {
   };
 
   factory Device.fromJson(Map<String, dynamic> json) {
+    final id = json['id'] as String? ?? '';
     return Device(
-      id: json['id'] as String? ?? demo.id,
-      name: json['name'] as String? ?? demo.name,
-      online: json['online'] as bool? ?? demo.online,
-      weightG: (json['weightG'] as num?)?.toInt() ?? demo.weightG,
-      lastHeartbeatLabel:
-          json['lastHeartbeatLabel'] as String? ?? demo.lastHeartbeatLabel,
-      signal: json['signal'] as String? ?? demo.signal,
+      id: id,
+      name: json['name'] as String? ?? (id.isEmpty ? '未绑定设备' : id),
+      online: json['online'] as bool? ?? false,
+      weightG: (json['weightG'] as num?)?.toInt() ?? 0,
+      lastHeartbeatLabel: json['lastHeartbeatLabel'] as String? ?? '—',
+      signal: json['signal'] as String? ?? '—',
       calibrationErrorG:
-          (json['calibrationErrorG'] as num?)?.toDouble() ??
-          demo.calibrationErrorG,
-      ssid: json['ssid'] as String? ?? demo.ssid,
-      paired: json['paired'] as bool? ?? demo.paired,
+          (json['calibrationErrorG'] as num?)?.toDouble() ?? 0,
+      ssid: json['ssid'] as String? ?? '',
+      paired: json['paired'] as bool? ?? id.isNotEmpty,
     );
   }
 
   /// 服务端 app API 的 snake_case 设备字段。
   factory Device.fromApiJson(Map<String, dynamic> json) {
-    final id = json['id'] as String? ?? demo.id;
+    final id = json['id'] as String? ?? '';
     return Device(
       id: id,
-      name: json['name'] as String? ?? id,
+      name: json['name'] as String? ?? (id.isEmpty ? '未绑定设备' : id),
       online: json['online'] as bool? ?? false,
       weightG: (json['weight_g'] as num?)?.toInt() ?? 0,
-      lastHeartbeatLabel: json['last_heartbeat_label'] as String? ?? '还没心跳',
+      lastHeartbeatLabel: json['last_heartbeat_label'] as String? ?? '—',
       signal: json['signal'] as String? ?? '—',
       calibrationErrorG: (json['calibration_error_g'] as num?)?.toDouble() ?? 0,
       ssid: json['ssid'] as String? ?? '',
-      paired: json['paired'] as bool? ?? true,
+      paired: json['paired'] as bool? ?? id.isNotEmpty,
     );
   }
 }

@@ -11,7 +11,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Smart Bottle Device API"
     app_version: str = "0.1.0"
-    app_env: str = "demo"
+    app_env: str = "production"
     enable_docs: bool = True
     log_level: str = "INFO"
 

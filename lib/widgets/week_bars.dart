@@ -24,7 +24,7 @@ class WeekBars extends StatelessWidget {
         : counts.fold<int>(1, (maxValue, value) => math.max(maxValue, value));
 
     return SizedBox(
-      height: 92,
+      height: 100,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: List.generate(counts.length, (index) {
@@ -37,7 +37,7 @@ class WeekBars extends StatelessWidget {
                 Text(
                   '${counts[index]}',
                   style: TextStyle(
-                    fontSize: 9.5,
+                    fontSize: 11,
                     color: selected ? tokens.fg : tokens.sub,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
                   ),
@@ -48,16 +48,14 @@ class WeekBars extends StatelessWidget {
                   margin: const EdgeInsets.symmetric(horizontal: 6),
                   decoration: BoxDecoration(
                     color: selected ? tokens.accent : tokens.grayBg,
-                    borderRadius: tokens.isMinimal
-                        ? BorderRadius.zero
-                        : BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(6),
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   labels[index % labels.length],
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: 11,
                     color: selected ? tokens.fg : tokens.sub,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
                   ),

@@ -13,75 +13,71 @@ import 'package:smart_bottle/services/api/app_api_client.dart';
 void main() {
   test('AppSettings snake_case roundtrip keeps local onboarding', () {
     const local = AppSettings(onboardingCompleted: true, drinkGoal: 6);
-    final api = const AppSettings(drinkGoal: 6, demoMode: true).toApiJson();
+    final api = const AppSettings(drinkGoal: 6).toApiJson();
     final parsed = AppSettings.fromApiJson(api, fallback: local);
     expect(parsed.drinkGoal, 6);
-    expect(parsed.demoMode, true);
     expect(parsed.onboardingCompleted, true);
     expect(parsed.waterLow, 300);
   });
 
   test('bootstrap and state JSON map to models', () {
-    final snapshot = AppSnapshot.fromBootstrapJson(
-      {
-        'server_time': '2026-12-06T14:00:00Z',
-        'user': {'name': '王鱼'},
-        'device': {
-          'id': 'sim-dock-01',
-          'name': '桌面基座',
-          'model': 'desk-dock-s3',
-          'online': true,
-          'weight_g': 412,
-          'signal': '强',
-          'last_heartbeat_label': '3 秒前',
-        },
-        'settings': {'drink_goal': 8},
-        'drink_days': [
-          {
-            'date': '2026-12-06',
-            'goal_at_day': 8,
-            'events': [
-              {'time': '2026-12-06T10:00:00Z', 'type': 'drank', 'amount_ml': 120},
-            ],
-          },
-        ],
-        'posture_today': {
+    final snapshot = AppSnapshot.fromBootstrapJson({
+      'server_time': '2026-12-06T14:00:00Z',
+      'user': {'name': '王鱼'},
+      'device': {
+        'id': 'sim-dock-01',
+        'name': '桌面基座',
+        'model': 'desk-dock-s3',
+        'online': true,
+        'weight_g': 412,
+        'signal': '强',
+        'last_heartbeat_label': '3 秒前',
+      },
+      'settings': {'drink_goal': 8},
+      'drink_days': [
+        {
           'date': '2026-12-06',
-          'records': [
-            {
-              'time': '2026-12-06T10:01:00Z',
-              'result': 'upright',
-              'score': 88,
-              'confidence': 0.9,
-            },
+          'goal_at_day': 8,
+          'events': [
+            {'time': '2026-12-06T10:00:00Z', 'type': 'drank', 'amount_ml': 120},
           ],
         },
-        'water_readings': [
-          {'time': '2026-12-06T10:02:00Z', 'ppm': 138, 'grade': 'good'},
-        ],
-        'voices': {
-          'clips': {
-            'drink': [
-              {
-                'id': 'clip-1',
-                'name': '内置',
-                'source': 'builtin',
-                'duration_seconds': 8.2,
-              },
-            ],
-            'posture': [],
+      ],
+      'posture_today': {
+        'date': '2026-12-06',
+        'records': [
+          {
+            'time': '2026-12-06T10:01:00Z',
+            'result': 'upright',
+            'score': 88,
+            'confidence': 0.9,
           },
-          'current_ids': {'drink': 'clip-1'},
-        },
-        'reminder': {
-          'today_count': 2,
-          'last_at_label': '14:02',
-          'last_scene_label': '喝水',
-          'next_at_label': '15:00',
-        },
+        ],
       },
-      settingsFallback: const AppSettings(onboardingCompleted: true),
-    );
+      'water_readings': [
+        {'time': '2026-12-06T10:02:00Z', 'ppm': 138, 'grade': 'good'},
+      ],
+      'voices': {
+        'clips': {
+          'drink': [
+            {
+              'id': 'clip-1',
+              'name': '内置',
+              'source': 'builtin',
+              'duration_seconds': 8.2,
+            },
+          ],
+          'posture': [],
+        },
+        'current_ids': {'drink': 'clip-1'},
+      },
+      'reminder': {
+        'today_count': 2,
+        'last_at_label': '14:02',
+        'last_scene_label': '喝水',
+        'next_at_label': '15:00',
+      },
+    }, settingsFallback: const AppSettings(onboardingCompleted: true));
     expect(snapshot.device.weightG, 412);
     expect(snapshot.drinkDays.single.events.single.amountMl, 120);
     expect(snapshot.postureToday.records.single.result.label, '坐直');

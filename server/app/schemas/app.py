@@ -35,7 +35,6 @@ class AppSettingsIn(BaseModel):
     dnd_range: AppTimeRange | None = None
     water_low: int = Field(default=300, ge=0, le=2000)
     water_high: int = Field(default=500, ge=0, le=2000)
-    demo_mode: bool = False
     muted: bool = False
     volume: int = Field(default=60, ge=0, le=100)
 

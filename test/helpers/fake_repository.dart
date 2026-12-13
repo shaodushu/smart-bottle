@@ -1,23 +1,24 @@
 import 'dart:math';
 
-import '../../config/app_config.dart';
-import '../../models/app_settings.dart';
-import '../../models/app_snapshot.dart';
-import '../../models/device.dart';
-import '../../models/device_option.dart';
-import '../../models/drink.dart';
-import '../../models/posture.dart';
-import '../../models/reminder.dart';
-import '../../models/voice.dart';
-import '../../models/water.dart';
-import '../clock.dart';
-import '../mock/mock_seed.dart';
-import 'smart_bottle_repository.dart';
+import 'package:smart_bottle/models/app_settings.dart';
+import 'package:smart_bottle/models/app_snapshot.dart';
+import 'package:smart_bottle/models/device.dart';
+import 'package:smart_bottle/models/device_option.dart';
+import 'package:smart_bottle/models/drink.dart';
+import 'package:smart_bottle/models/posture.dart';
+import 'package:smart_bottle/models/reminder.dart';
+import 'package:smart_bottle/models/voice.dart';
+import 'package:smart_bottle/models/water.dart';
+import 'package:smart_bottle/services/clock.dart';
+import 'package:smart_bottle/services/repositories/smart_bottle_repository.dart';
 
-class MockSmartBottleRepository implements SmartBottleRepository {
-  MockSmartBottleRepository({
+import 'fake_seed.dart';
+
+/// 测试用仓库：提供确定的数据，不参与产品构建。
+class FakeSmartBottleRepository implements SmartBottleRepository {
+  FakeSmartBottleRepository({
     this.clock = const SystemClock(),
-    this.measureDelay = AppConfig.mockMeasureSuccess,
+    this.measureDelay = Duration.zero,
     Random? random,
   }) : _random = random ?? Random();
 
@@ -27,15 +28,15 @@ class MockSmartBottleRepository implements SmartBottleRepository {
 
   @override
   Future<AppSnapshot> loadSnapshot() async {
-    return MockSeed.snapshot(clock: clock);
+    return FakeSeed.snapshot(clock: clock);
   }
 
   @override
   Future<List<DeviceOption>> listDevices() async {
     return const [
       DeviceOption(
-        id: 'demo-01',
-        name: '托盘 demo-01',
+        id: 'test-01',
+        name: '托盘 test-01',
         model: 'desk-dock-s3',
         online: true,
         lastSeenLabel: '3 秒前',
@@ -59,13 +60,11 @@ class MockSmartBottleRepository implements SmartBottleRepository {
   }
 
   @override
-  Future<Device> unbindDevice() async {
-    return Device.unpaired;
-  }
+  Future<Device> unbindDevice() async => Device.unpaired;
 
   @override
   Future<List<DrinkDay>> loadDrinkDays({int count = 7}) async {
-    final days = MockSeed.drinkDays(clock.now());
+    final days = FakeSeed.drinkDays(clock.now());
     return days.length <= count ? days : days.sublist(days.length - count);
   }
 
@@ -102,7 +101,7 @@ class MockSmartBottleRepository implements SmartBottleRepository {
   }
 
   @override
-  Future<VoiceLibrary> loadVoices() async => VoiceLibrary.defaults();
+  Future<VoiceLibrary> loadVoices() async => FakeSeed.voices;
 
   @override
   Future<VoiceClip> addVoice(VoiceDraft draft) async {
@@ -114,11 +113,7 @@ class MockSmartBottleRepository implements SmartBottleRepository {
               draft.text.length > 10
                   ? '${draft.text.substring(0, 10)}…'
                   : draft.text,
-            VoiceSource.recording =>
-              '录音 ${now.month.toString().padLeft(2, '0')}-'
-                  '${now.day.toString().padLeft(2, '0')} '
-                  '${now.hour.toString().padLeft(2, '0')}:'
-                  '${now.minute.toString().padLeft(2, '0')}',
+            VoiceSource.recording => '录音',
             VoiceSource.upload => '上传音频',
             VoiceSource.builtin => '内置语音',
           };
@@ -143,6 +138,6 @@ class MockSmartBottleRepository implements SmartBottleRepository {
 
   @override
   Future<ReminderSummary> loadReminderSummary() async {
-    return MockSeed.reminderSummary(clock.now());
+    return FakeSeed.reminderSummary(clock.now());
   }
 }

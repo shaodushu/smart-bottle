@@ -1,13 +1,11 @@
 import 'package:flutter/foundation.dart';
 
-import '../theme/app_design_mode.dart';
 import 'time_range.dart';
 import 'voice.dart';
 
 @immutable
 class AppSettings {
   const AppSettings({
-    this.designMode = AppDesignMode.vibe,
     this.onboardingCompleted = false,
     this.drinkGoal = 8,
     this.drinkReminderMinutes = 60,
@@ -23,14 +21,12 @@ class AppSettings {
     this.dndRange,
     this.waterLow = 300,
     this.waterHigh = 500,
-    this.demoMode = false,
     this.muted = false,
     this.volume = 60,
   });
 
   static const Object _unset = Object();
 
-  final AppDesignMode designMode;
   final bool onboardingCompleted;
   final int drinkGoal;
   final int drinkReminderMinutes;
@@ -42,15 +38,8 @@ class AppSettings {
   final TimeRange? dndRange;
   final int waterLow;
   final int waterHigh;
-  final bool demoMode;
   final bool muted;
   final int volume;
-
-  int get effectiveDrinkReminderMinutes => demoMode ? 2 : drinkReminderMinutes;
-
-  int get effectivePostureIntervalMinutes => demoMode ? 1 : 30;
-
-  int get effectivePostureRetrySeconds => demoMode ? 10 : 10 * 60;
 
   bool reminderEnabledFor(VoiceScene scene) =>
       scene == VoiceScene.drink ? drinkReminderEnabled : postureReminderEnabled;
@@ -73,7 +62,6 @@ class AppSettings {
   }
 
   AppSettings copyWith({
-    AppDesignMode? designMode,
     bool? onboardingCompleted,
     int? drinkGoal,
     int? drinkReminderMinutes,
@@ -85,12 +73,10 @@ class AppSettings {
     Object? dndRange = _unset,
     int? waterLow,
     int? waterHigh,
-    bool? demoMode,
     bool? muted,
     int? volume,
   }) {
     return AppSettings(
-      designMode: designMode ?? this.designMode,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       drinkGoal: drinkGoal ?? this.drinkGoal,
       drinkReminderMinutes: drinkReminderMinutes ?? this.drinkReminderMinutes,
@@ -106,7 +92,6 @@ class AppSettings {
           : dndRange as TimeRange?,
       waterLow: waterLow ?? this.waterLow,
       waterHigh: waterHigh ?? this.waterHigh,
-      demoMode: demoMode ?? this.demoMode,
       muted: muted ?? this.muted,
       volume: volume ?? this.volume,
     );
@@ -142,7 +127,6 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => {
-    'designMode': designMode.name,
     'onboardingCompleted': onboardingCompleted,
     'drinkGoal': drinkGoal,
     'drinkReminderMinutes': drinkReminderMinutes,
@@ -154,14 +138,14 @@ class AppSettings {
     'dndRange': dndRange?.toJson(),
     'waterLow': waterLow,
     'waterHigh': waterHigh,
-    'demoMode': demoMode,
     'muted': muted,
     'volume': volume,
   };
 
   /// 服务端 app API 使用 snake_case；`onboardingCompleted` 只属于本地安装。
   Map<String, dynamic> toApiJson() => {
-    'design_mode': designMode.name,
+    // 服务端契约仍保留 design_mode；App 只保留互动版，固定发 vibe。
+    'design_mode': 'vibe',
     'drink_goal': drinkGoal,
     'drink_reminder_minutes': drinkReminderMinutes,
     'posture_reminder_rounds': postureReminderRounds,
@@ -172,7 +156,6 @@ class AppSettings {
     'dnd_range': dndRange?.toJson(),
     'water_low': waterLow,
     'water_high': waterHigh,
-    'demo_mode': demoMode,
     'muted': muted,
     'volume': volume,
   };
@@ -184,7 +167,6 @@ class AppSettings {
     final defaults = fallback ?? const AppSettings();
     final dnd = json['dnd_range'];
     return AppSettings(
-      designMode: AppDesignMode.fromName(json['design_mode'] as String?),
       onboardingCompleted: defaults.onboardingCompleted,
       drinkGoal: (json['drink_goal'] as num?)?.toInt() ?? defaults.drinkGoal,
       drinkReminderMinutes:
@@ -199,7 +181,10 @@ class AppSettings {
       postureReminderEnabled:
           json['posture_reminder_enabled'] as bool? ??
           defaults.postureReminderEnabled,
-      drinkWindows: _windowsFromJson(json['drink_windows'], defaults.drinkWindows),
+      drinkWindows: _windowsFromJson(
+        json['drink_windows'],
+        defaults.drinkWindows,
+      ),
       postureWindows: _windowsFromJson(
         json['posture_windows'],
         defaults.postureWindows,
@@ -207,7 +192,6 @@ class AppSettings {
       dndRange: dnd is Map<String, dynamic> ? TimeRange.fromJson(dnd) : null,
       waterLow: (json['water_low'] as num?)?.toInt() ?? defaults.waterLow,
       waterHigh: (json['water_high'] as num?)?.toInt() ?? defaults.waterHigh,
-      demoMode: json['demo_mode'] as bool? ?? defaults.demoMode,
       muted: json['muted'] as bool? ?? defaults.muted,
       volume: (json['volume'] as num?)?.toInt() ?? defaults.volume,
     );
@@ -225,7 +209,6 @@ class AppSettings {
     );
     final dnd = json['dndRange'];
     return AppSettings(
-      designMode: AppDesignMode.fromName(json['designMode'] as String?),
       onboardingCompleted:
           json['onboardingCompleted'] as bool? ?? defaults.onboardingCompleted,
       drinkGoal: (json['drinkGoal'] as num?)?.toInt() ?? defaults.drinkGoal,
@@ -246,7 +229,6 @@ class AppSettings {
       dndRange: dnd is Map<String, dynamic> ? TimeRange.fromJson(dnd) : null,
       waterLow: (json['waterLow'] as num?)?.toInt() ?? defaults.waterLow,
       waterHigh: (json['waterHigh'] as num?)?.toInt() ?? defaults.waterHigh,
-      demoMode: json['demoMode'] as bool? ?? defaults.demoMode,
       muted: json['muted'] as bool? ?? defaults.muted,
       volume: (json['volume'] as num?)?.toInt() ?? defaults.volume,
     );

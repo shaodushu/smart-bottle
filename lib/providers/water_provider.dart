@@ -3,12 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../config/api_config.dart';
 import '../models/async_status.dart';
 import '../models/water.dart';
-import '../services/mock/mock_seed.dart';
 import '../services/repositories/smart_bottle_repository.dart';
-import 'debug_provider.dart';
 import 'dependency_providers.dart';
 import 'device_provider.dart';
 import 'settings_provider.dart';
@@ -63,8 +60,7 @@ class WaterNotifier extends StateNotifier<WaterState> {
 
   Future<String?> measure() async {
     if (state.measureState.isBusy) return null;
-    final debug = _ref.read(debugProvider);
-    if (debug.forceOffline || !_ref.read(deviceProvider).online) {
+    if (!_ref.read(deviceProvider).online) {
       state = state.copyWith(measureState: const WaterMeasureOffline());
       return '设备离线，测不了';
     }
@@ -74,22 +70,6 @@ class WaterNotifier extends StateNotifier<WaterState> {
     state = state.copyWith(
       measureState: const WaterMeasureMeasuring(secondsLeft: 15, progress: 0),
     );
-
-    if (debug.forceMeasureTimeout) {
-      _timer = Timer(const Duration(seconds: 3), () {
-        if (requestId != _requestId) return;
-        state = state.copyWith(measureState: const WaterMeasureTimeout());
-      });
-      return null;
-    }
-
-    if (debug.forceMeasureInvalid) {
-      _timer = Timer(const Duration(seconds: 3), () {
-        if (requestId != _requestId) return;
-        state = state.copyWith(measureState: const WaterMeasureInvalid());
-      });
-      return null;
-    }
 
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (requestId != _requestId) {
@@ -167,9 +147,5 @@ class WaterNotifier extends StateNotifier<WaterState> {
 
 final waterProvider = StateNotifierProvider<WaterNotifier, WaterState>((ref) {
   final repository = ref.watch(repositoryProvider);
-  final clock = ref.watch(clockProvider);
-  final initial = ApiConfig.useMock
-      ? MockSeed.waterReadings(clock.now())
-      : const <WaterReading>[];
-  return WaterNotifier(ref, repository, initial);
+  return WaterNotifier(ref, repository, const <WaterReading>[]);
 });

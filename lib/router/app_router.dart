@@ -1,23 +1,24 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../config/api_config.dart';
-import '../config/app_config.dart';
 import '../models/voice.dart';
 import '../providers/auth_provider.dart';
 import '../providers/settings_provider.dart';
 import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
-import '../screens/debug/state_preview_screen.dart';
 import '../screens/device/device_screen.dart';
 import '../screens/drink/drink_screen.dart';
 import '../screens/home/home_screen.dart';
 import '../screens/onboarding/add_device_screen.dart';
 import '../screens/posture/posture_screen.dart';
+import '../screens/profile/nickname_edit_screen.dart';
 import '../screens/profile/profile_screen.dart';
-import '../screens/reminder/reminder_screen.dart';
+import '../screens/profile/reset_password_screen.dart';
+import '../screens/settings/data_settings_screen.dart';
+import '../screens/settings/goal_settings_screen.dart';
+import '../screens/settings/reminder_settings_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/shell/app_shell.dart';
 import '../screens/voice/voice_edit_screen.dart';
@@ -49,12 +50,10 @@ class AuthGateListenable extends ChangeNotifier {
 /// 独立成纯函数，是为了能在单测里不依赖 widget 树直接验证；
 /// [createAppRouter] 的 redirect 只是把当前状态转进来。
 String? authRedirect({
-  required bool requireLogin,
   required bool loggedIn,
   required String path,
   required bool onboardingCompleted,
 }) {
-  if (!requireLogin) return null;
   final onAuthPage = _authRoutes.contains(path);
   if (!loggedIn && !onAuthPage) return RoutePaths.login;
   if (loggedIn && onAuthPage) {
@@ -65,20 +64,22 @@ String? authRedirect({
 
 GoRouter createAppRouter({
   required bool onboardingCompleted,
-  bool requireLogin = false,
+  bool loggedIn = false,
   AuthGateListenable? authListenable,
 }) {
-  final initialLocation = _initialLocation(
-    onboardingCompleted: onboardingCompleted,
-    requireLogin: requireLogin,
-  );
+  final initialLocation = loggedIn
+      ? (onboardingCompleted ? RoutePaths.home : RoutePaths.addDevice)
+      : RoutePaths.login;
+  // 用 CupertinoPage 而不是 MaterialPage：圆角转场之外，还带 iOS 的原生
+  // 左缘滑动返回手势（MaterialPage 即使套 Cupertino 转场也没有手势）。
+  Page<void> cupertinoPage(GoRouterState state, Widget child) =>
+      CupertinoPage<void>(key: state.pageKey, child: child);
   return GoRouter(
     initialLocation: initialLocation,
     refreshListenable: authListenable,
     redirect: (context, state) {
       if (authListenable == null) return null;
       return authRedirect(
-        requireLogin: requireLogin,
         loggedIn: authListenable.isLoggedIn,
         path: state.uri.path,
         onboardingCompleted: onboardingCompleted,
@@ -87,23 +88,38 @@ GoRouter createAppRouter({
     routes: [
       GoRoute(
         path: RoutePaths.login,
-        builder: (context, state) => const LoginScreen(),
+        pageBuilder: (context, state) =>
+            cupertinoPage(state, const LoginScreen()),
       ),
       GoRoute(
         path: RoutePaths.register,
-        builder: (context, state) => const RegisterScreen(),
+        pageBuilder: (context, state) =>
+            cupertinoPage(state, const RegisterScreen()),
       ),
       GoRoute(
         path: RoutePaths.forgotPassword,
-        builder: (context, state) => const ForgotPasswordScreen(),
+        pageBuilder: (context, state) =>
+            cupertinoPage(state, const ForgotPasswordScreen()),
       ),
       GoRoute(
         path: RoutePaths.profile,
-        builder: (context, state) => const ProfileScreen(),
+        pageBuilder: (context, state) =>
+            cupertinoPage(state, const ProfileScreen()),
+      ),
+      GoRoute(
+        path: RoutePaths.nickname,
+        pageBuilder: (context, state) =>
+            cupertinoPage(state, const NicknameEditScreen()),
+      ),
+      GoRoute(
+        path: RoutePaths.resetPassword,
+        pageBuilder: (context, state) =>
+            cupertinoPage(state, const ResetPasswordScreen()),
       ),
       GoRoute(
         path: RoutePaths.addDevice,
-        builder: (context, state) => const AddDeviceScreen(),
+        pageBuilder: (context, state) =>
+            cupertinoPage(state, const AddDeviceScreen()),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
@@ -137,8 +153,8 @@ GoRouter createAppRouter({
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: RoutePaths.remind,
-                builder: (context, state) => const ReminderScreen(),
+                path: RoutePaths.settings,
+                builder: (context, state) => const SettingsScreen(),
               ),
             ],
           ),
@@ -146,52 +162,50 @@ GoRouter createAppRouter({
       ),
       GoRoute(
         path: RoutePaths.water,
-        builder: (context, state) => WaterScreen(
-          autostart: state.uri.queryParameters['autostart'] == '1',
+        pageBuilder: (context, state) => cupertinoPage(
+          state,
+          WaterScreen(autostart: state.uri.queryParameters['autostart'] == '1'),
         ),
       ),
       GoRoute(
         path: RoutePaths.voice,
-        builder: (context, state) => VoiceEditScreen(
-          scene: VoiceScene.fromName(state.uri.queryParameters['scene']),
+        pageBuilder: (context, state) => cupertinoPage(
+          state,
+          VoiceEditScreen(
+            scene: VoiceScene.fromName(state.uri.queryParameters['scene']),
+          ),
         ),
       ),
       GoRoute(
+        path: RoutePaths.reminders,
+        pageBuilder: (context, state) =>
+            cupertinoPage(state, const ReminderSettingsScreen()),
+      ),
+      GoRoute(
+        path: RoutePaths.goal,
+        pageBuilder: (context, state) =>
+            cupertinoPage(state, const GoalSettingsScreen()),
+      ),
+      GoRoute(
+        path: RoutePaths.dataSettings,
+        pageBuilder: (context, state) =>
+            cupertinoPage(state, const DataSettingsScreen()),
+      ),
+      GoRoute(
         path: RoutePaths.device,
-        builder: (context, state) => const DeviceScreen(),
-      ),
-      GoRoute(
-        path: RoutePaths.settings,
-        builder: (context, state) => const SettingsScreen(),
-      ),
-      GoRoute(
-        path: RoutePaths.debugStates,
-        builder: (context, state) => const StatePreviewScreen(),
+        pageBuilder: (context, state) =>
+            cupertinoPage(state, const DeviceScreen()),
       ),
     ],
   );
 }
 
-String _initialLocation({
-  required bool onboardingCompleted,
-  required bool requireLogin,
-}) {
-  // START_ROUTE 仅开发验收用；登录守卫仍会把它纠正到登录页。
-  if (AppConfig.startRoute.isNotEmpty) return AppConfig.startRoute;
-  if (requireLogin && !ApiConfig.useMock) return RoutePaths.login;
-  return onboardingCompleted ? RoutePaths.home : RoutePaths.addDevice;
-}
-
 final routerProvider = Provider<GoRouter>((ref) {
-  final onboardingCompleted =
-      ref.read(settingsProvider).onboardingCompleted ||
-      AppConfig.skipOnboarding;
-  final requireLogin = !ApiConfig.useMock;
-  final listenable = AuthGateListenable(
-    isLoggedIn: requireLogin && ref.read(authGateProvider),
-  );
+  final onboardingCompleted = ref.read(settingsProvider).onboardingCompleted;
+  final loggedIn = ref.read(authGateProvider);
+  final listenable = AuthGateListenable(isLoggedIn: loggedIn);
   final sub = ref.listen<bool>(authGateProvider, (previous, next) {
-    listenable.update(requireLogin && next);
+    listenable.update(next);
   });
   ref.onDispose(() {
     sub.close();
@@ -199,7 +213,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   });
   return createAppRouter(
     onboardingCompleted: onboardingCompleted,
-    requireLogin: requireLogin,
+    loggedIn: loggedIn,
     authListenable: listenable,
   );
 });

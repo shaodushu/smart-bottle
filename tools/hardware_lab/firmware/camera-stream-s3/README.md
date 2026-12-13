@@ -315,7 +315,7 @@ cd tools/posture_lab
   心跳线程（`--format posture-events` 或 `--hold` 时启动），否则后端 90 s 后判离线、
   App「抽查」会 409。
 
-App 端：后台设备详情拿 `s3cam-posture-01` 绑定码 → App `USE_MOCK=false` 登录后绑定
+App 端：后台设备详情拿 `s3cam-posture-01` 绑定码 → App 登录后绑定
 →「坐姿记录」页应有 upright/score 与每轮记录。
 
 ## 排障

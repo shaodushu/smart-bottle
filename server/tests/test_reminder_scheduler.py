@@ -72,9 +72,9 @@ async def test_scheduler_prefers_posture_and_consumes_drink(app) -> None:
     now = datetime(2026, 12, 6, 10, 0, tzinfo=UTC)  # 18:00 local (+08)
     async with app.state.session_factory() as session:
         row = await get_or_create_settings(session, "sim-dock-01", now)
-        row.settings = AppSettingsIn(demo_mode=True).model_dump()
-        row.last_drink_at = now - timedelta(minutes=10)
-        row.last_posture_at = now - timedelta(minutes=10)
+        row.settings = AppSettingsIn(drink_reminder_minutes=30).model_dump()
+        row.last_drink_at = now - timedelta(minutes=40)
+        row.last_posture_at = now - timedelta(minutes=40)
         await session.commit()
 
     mqtt = FakeMqtt()
@@ -104,7 +104,7 @@ async def test_scheduler_prefers_posture_and_consumes_drink(app) -> None:
         ).scalars().first()
         assert event is not None and event.action == "sent"
 
-    # Demo cooldown is 15s: an immediate second tick must not speak again.
+    # 冷却期（30 分钟）内再次 tick 不应重复播报。
     assert await scheduler.tick(now=now + timedelta(seconds=5)) == 0
 
 
@@ -115,7 +115,7 @@ async def test_scheduler_respects_mute(app) -> None:
     now = datetime(2026, 12, 6, 10, 0, tzinfo=UTC)
     async with app.state.session_factory() as session:
         row = await get_or_create_settings(session, "sim-dock-01", now)
-        row.settings = AppSettingsIn(demo_mode=True, muted=True).model_dump()
+        row.settings = AppSettingsIn(muted=True).model_dump()
         row.last_drink_at = now - timedelta(hours=1)
         row.last_posture_at = now - timedelta(hours=1)
         await session.commit()

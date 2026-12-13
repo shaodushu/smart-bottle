@@ -16,9 +16,9 @@ class AppSectionLabel extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: tokens.isMinimal ? 11 : 13,
-          fontWeight: tokens.isMinimal ? FontWeight.w400 : FontWeight.w500,
-          letterSpacing: tokens.isMinimal ? 1.4 : 0.1,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0.1,
           color: tokens.sub,
         ),
       ),

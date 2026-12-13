@@ -1,46 +1,38 @@
-import 'dart:async';
-
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../models/time_range.dart';
-import '../../models/voice.dart';
-import '../../providers/reminder_provider.dart';
-import '../../providers/settings_provider.dart';
-import '../../providers/voice_providers.dart';
-import '../../router/route_paths.dart';
-import '../../theme/app_tokens.dart';
-import '../../utils/copywriting.dart';
-import '../../widgets/app_button.dart';
-import '../../widgets/app_chip.dart';
-import '../../widgets/app_large_title.dart';
-import '../../widgets/app_list.dart';
-import '../../widgets/app_section_label.dart';
-import '../../widgets/app_segmented.dart';
-import '../../widgets/app_switch.dart';
-import '../../widgets/app_toast.dart';
-import '../../widgets/number_stepper_sheet.dart';
-import '../../widgets/time_range_editor_sheet.dart';
-import '../../widgets/voice_preview_card.dart';
+import '../models/time_range.dart';
+import '../models/voice.dart';
+import '../providers/reminder_provider.dart';
+import '../providers/settings_provider.dart';
+import '../providers/voice_providers.dart';
+import '../router/route_paths.dart';
+import '../theme/app_tokens.dart';
+import '../utils/copywriting.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_chip.dart';
+import '../widgets/app_list.dart';
+import '../widgets/app_section_label.dart';
+import '../widgets/app_segmented.dart';
+import '../widgets/app_switch.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/number_stepper_sheet.dart';
+import '../widgets/time_range_editor_sheet.dart';
+import '../widgets/voice_preview_card.dart';
 
-class ReminderScreen extends ConsumerStatefulWidget {
-  const ReminderScreen({super.key});
+/// 提醒设置二级页的主体：场景切换、开关、节奏、当前语音与语音库。
+class ReminderSettingsSection extends ConsumerStatefulWidget {
+  const ReminderSettingsSection({super.key});
 
   @override
-  ConsumerState<ReminderScreen> createState() => _ReminderScreenState();
+  ConsumerState<ReminderSettingsSection> createState() =>
+      _ReminderSettingsSectionState();
 }
 
-class _ReminderScreenState extends ConsumerState<ReminderScreen> {
-  bool _playing = false;
-  Timer? _playTimer;
-
-  @override
-  void dispose() {
-    _playTimer?.cancel();
-    super.dispose();
-  }
-
+class _ReminderSettingsSectionState
+    extends ConsumerState<ReminderSettingsSection> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
@@ -54,26 +46,9 @@ class _ReminderScreenState extends ConsumerState<ReminderScreen> {
     final windows = settings.windowsFor(scene);
     final isDrink = scene == VoiceScene.drink;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppLargeTitle(
-          '提醒设置',
-          padding: const EdgeInsets.fromLTRB(0, 12, 0, 4),
-          trailing: GestureDetector(
-            onTap: _resetVoice,
-            behavior: HitTestBehavior.opaque,
-            child: Text(
-              '恢复默认',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: tokens.sub,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
         AppSegmented<VoiceScene>(
           values: VoiceScene.values,
           selected: scene,
@@ -81,7 +56,7 @@ class _ReminderScreenState extends ConsumerState<ReminderScreen> {
           onChanged: (value) =>
               ref.read(reminderProvider.notifier).setScene(value),
         ),
-        const AppSectionLabel('场景'),
+        const AppSectionLabel('开关'),
         AppList(
           children: [
             AppListRow(
@@ -106,9 +81,7 @@ class _ReminderScreenState extends ConsumerState<ReminderScreen> {
               title: isDrink ? '连续没喝' : '连续含胸',
               trailing: _Value(
                 text: isDrink
-                    ? (settings.demoMode
-                          ? '2 分钟（演示）'
-                          : '${settings.drinkReminderMinutes} 分钟')
+                    ? '${settings.drinkReminderMinutes} 分钟'
                     : '${settings.postureReminderRounds} 轮',
                 showChevron: true,
               ),
@@ -139,19 +112,8 @@ class _ReminderScreenState extends ConsumerState<ReminderScreen> {
             ),
           ],
         ),
-        if (settings.demoMode) ...[
-          const SizedBox(height: 8),
-          Text(
-            '演示模式：抽查 1 分钟、提醒 2 分钟；顶部橙条可退出。',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
         const AppSectionLabel('当前语音'),
-        VoicePreviewCard(
-          clip: current,
-          playing: _playing,
-          onPlay: _togglePreview,
-        ),
+        VoicePreviewCard(clip: current),
         const AppSectionLabel('语音库'),
         if (clips.isEmpty)
           const _EmptyText(text: '还没有语音，点下面新建一条。')
@@ -169,27 +131,28 @@ class _ReminderScreenState extends ConsumerState<ReminderScreen> {
                       if (clips[i].id == current?.id)
                         const AppChip(label: '当前', tone: AppChipTone.blue)
                       else
-                        GestureDetector(
-                          onTap: () => _selectVoice(clips[i].id),
-                          behavior: HitTestBehavior.opaque,
-                          child: Text(
-                            '选用',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: tokens.accent,
-                            ),
-                          ),
+                        Icon(
+                          CupertinoIcons.circle,
+                          size: 20,
+                          color: tokens.line,
                         ),
                       if (!clips[i].isBuiltin) ...[
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 4),
                         GestureDetector(
                           onTap: () => _deleteVoice(clips[i].id),
                           behavior: HitTestBehavior.opaque,
-                          child: Icon(
-                            Icons.delete_outline,
-                            size: 18,
-                            color: tokens.bad,
+                          child: Semantics(
+                            button: true,
+                            label: '删除语音',
+                            child: SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Icon(
+                                CupertinoIcons.trash,
+                                size: 18,
+                                color: tokens.bad,
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -199,10 +162,22 @@ class _ReminderScreenState extends ConsumerState<ReminderScreen> {
                 ),
             ],
           ),
+        const SizedBox(height: 8),
+        AppList(
+          children: [
+            AppListRow(
+              title: '恢复默认语音',
+              subtitle: '切回内置第一条，自制语音保留',
+              showChevron: true,
+              onTap: _resetVoice,
+              isLast: true,
+            ),
+          ],
+        ),
         const SizedBox(height: 12),
         AppButton(
           label: '新建语音',
-          icon: Icons.add,
+          icon: CupertinoIcons.add,
           variant: AppButtonVariant.soft,
           expand: true,
           onPressed: () =>
@@ -217,34 +192,43 @@ class _ReminderScreenState extends ConsumerState<ReminderScreen> {
     );
   }
 
-  void _togglePreview() {
-    _playTimer?.cancel();
-    if (_playing) {
-      setState(() => _playing = false);
-      return;
-    }
-    setState(() => _playing = true);
-    _playTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted) setState(() => _playing = false);
-    });
-  }
-
   Future<void> _selectVoice(String id) async {
     final scene = ref.read(reminderProvider).scene;
     await ref.read(voiceLibraryProvider.notifier).select(scene, id);
-    if (mounted) showAppToast(context, '已设为当前语音');
+    if (mounted) showAppToast(context, '已设为当前语音', tone: AppToastTone.success);
   }
 
   Future<void> _deleteVoice(String id) async {
     final scene = ref.read(reminderProvider).scene;
+    final confirmed = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: const Text('删除这条语音？'),
+        content: const Text('删除后无法恢复；当前提醒会改用下一条语音。'),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     await ref.read(voiceLibraryProvider.notifier).remove(scene, id);
-    if (mounted) showAppToast(context, '已删除这条语音');
+    if (mounted) showAppToast(context, '已删除这条语音', tone: AppToastTone.success);
   }
 
   Future<void> _resetVoice() async {
     final scene = ref.read(reminderProvider).scene;
     await ref.read(voiceLibraryProvider.notifier).resetToBuiltin(scene);
-    if (mounted) showAppToast(context, '已切回内置第一条，自制语音保留');
+    if (mounted) {
+      showAppToast(context, '已切回内置第一条，自制语音保留', tone: AppToastTone.success);
+    }
   }
 
   Future<void> _apply(Future<String?> future) async {
@@ -338,7 +322,7 @@ class _Value extends StatelessWidget {
         ),
         if (showChevron) ...[
           const SizedBox(width: 2),
-          Icon(Icons.chevron_right, size: 17, color: tokens.sub),
+          Icon(CupertinoIcons.chevron_forward, size: 17, color: tokens.sub),
         ],
       ],
     );

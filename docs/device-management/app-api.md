@@ -62,7 +62,7 @@ Authorization: Bearer <opaque-session-token>
 ```json
 {
   "server_time": "2026-12-06T14:00:00Z",
-  "user": {"name": "王鱼"},
+  "user": {"name": "桌边用户"},
   "device": {
     "id": "sim-dock-01", "name": "桌面基座", "model": "desk-dock-s3",
     "online": true, "weight_g": 412, "calibration_error_g": 1.2,
@@ -78,7 +78,7 @@ Authorization: Bearer <opaque-session-token>
     "drink_windows": [{"start": 540, "end": 1260}],
     "posture_windows": [{"start": 540, "end": 1260}],
     "dnd_range": null, "water_low": 300, "water_high": 500,
-    "demo_mode": false, "muted": false, "volume": 60
+    "muted": false, "volume": 60
   },
   "drink_days": [{"date":"2026-12-06","goal_at_day":8,"events":[
     {"time":"2026-12-06T10:00:00Z","type":"drank","amount_ml":120,"away_minutes":0}

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
@@ -11,10 +12,6 @@ class AppList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    if (tokens.isMinimal) {
-      return Column(children: children);
-    }
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(children: children),
@@ -55,7 +52,7 @@ class AppListRow extends StatelessWidget {
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: tokens.isMinimal ? 14.5 : 15,
+                  fontSize: 15,
                   fontWeight: FontWeight.w500,
                   color: tokens.fg,
                 ),
@@ -70,7 +67,7 @@ class AppListRow extends StatelessWidget {
         if (trailing != null)
           trailing!
         else if (showChevron)
-          Icon(Icons.chevron_right, size: 18, color: tokens.sub),
+          Icon(CupertinoIcons.chevron_forward, size: 18, color: tokens.sub),
       ],
     );
 
@@ -78,16 +75,11 @@ class AppListRow extends StatelessWidget {
       onTap: onTap ?? () {},
       enabled: onTap != null,
       child: Container(
-        padding: EdgeInsets.symmetric(vertical: tokens.isMinimal ? 20 : 14),
+        padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
           border: isLast
               ? null
-              : Border(
-                  bottom: BorderSide(
-                    color: tokens.line,
-                    width: 0.7,
-                  ),
-                ),
+              : Border(bottom: BorderSide(color: tokens.line, width: 0.7)),
         ),
         child: content,
       ),

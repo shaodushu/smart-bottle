@@ -2,7 +2,7 @@
 
 ## 已实测（2026-12-08，账号体系）
 
-分支 `feat/app-data-link`；本机 Compose（`sb-admin/sb-backend/sb-gateway/sb-mosquitto`）+ iOS 模拟器真实模式（`USE_MOCK=false`），设备 `sim-dock-01`。
+分支 `feat/app-data-link`；本机 Compose（`sb-admin/sb-backend/sb-gateway/sb-mosquitto`）+ iOS 模拟器连真实服务，设备 `sim-dock-01`。
 
 | 项 | 结果 |
 | --- | --- |
@@ -33,8 +33,8 @@
 | SHA-256 失败 | 任务 failed（sha256_mismatch） |
 | 失败重试 | attempt 2 成功到 1.3.0 |
 | 生产管理后台 UI | 登录、总览、设备/详情、固件、部署、事件、审计、接入页无 console 错误 |
-| Flutter App 回归 | `flutter analyze` 无问题，25 项测试通过（含 API 映射/错误处理；账号体系后 42 项） |
-| App 真实模式（本机 lab） | iOS 模拟器绑定 demo-dock-01：REST bootstrap、MQTT app state、测水质、抽查、喝水/坐姿/提醒页均实时更新 |
+| Flutter App 回归 | `flutter analyze` 无问题，49 项测试通过（含 API 映射/错误处理/真实空态） |
+| App 真实模式（本机 lab） | iOS 模拟器绑定 s3cam-posture-01：REST bootstrap、MQTT app state、测水质、抽查、喝水/坐姿/我的页均实时更新 |
 | App 真实模式（腾讯云） | 公网 8080 + `ws://<PUBLIC_HOST>:8080/mqtt`；app state、REST、管理端 business 数据一致 |
 | `scripts/e2e_app.py` | 本机与云端均 PASSED（设备上线 → 设置 → 测水质/坐姿 → 喝水/坐姿 → 提醒 → 管理端业务数据） |
 | 管理端今日业务卡片 | 设备详情显示喝水/坐姿/提醒/最近水质与最近业务事件 |
@@ -63,7 +63,7 @@
 - [x] 服务端提醒调度五道闸与设备回执
 - [x] 管理端今日业务数据与最近业务事件
 - [x] 本地 lab + 腾讯云公网 App 联调
-- [ ] App 录音 / 后端音频文件上传下发（仍 Mock；真板侧 TTS 与预置 WAV 已能经 `/playurl` 播放）
+- [ ] App 录音 / 后端音频文件上传下发（App 端尚未接入；真板侧 TTS 与预置 WAV 已能经 `/playurl` 播放）
 - [x] 真机提醒播放与回执（bridge `--audio-url` → 真板 `/play` → `reminder spoken`，2026-12-12 实测）
 - [x] 真机 TTS / 预置语音播放（bridge `--tts` / `--audio-clip-dir` → 真板 `/playurl` → `spoken`，2026-12-12 实测）
 - [x] 真板音频 81 口并发与 slouch 即时播报（实验室 hook：`--slouch-remind` + 合成事件实测，2026-12-12）

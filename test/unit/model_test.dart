@@ -1,20 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_bottle/models/device.dart';
 import 'package:smart_bottle/models/drink.dart';
 import 'package:smart_bottle/models/posture.dart';
 import 'package:smart_bottle/models/reminder.dart';
 import 'package:smart_bottle/models/time_range.dart';
 import 'package:smart_bottle/models/voice.dart';
 import 'package:smart_bottle/models/water.dart';
-import 'package:smart_bottle/services/mock/mock_seed.dart';
+import '../helpers/fake_seed.dart';
 
 void main() {
   group('Device water level', () {
     test('remaining clamps to 0..capacity', () {
-      expect(Device.demo.copyWith(weightG: 120).waterRemainingMl, 120);
-      expect(Device.demo.copyWith(weightG: -5).waterRemainingMl, 0);
-      expect(Device.demo.copyWith(weightG: 600).waterRemainingMl, 500);
-      expect(Device.demo.bottleCapacityMl, 500);
+      expect(FakeSeed.device.copyWith(weightG: 120).waterRemainingMl, 120);
+      expect(FakeSeed.device.copyWith(weightG: -5).waterRemainingMl, 0);
+      expect(FakeSeed.device.copyWith(weightG: 600).waterRemainingMl, 500);
+      expect(FakeSeed.device.bottleCapacityMl, 500);
     });
   });
 
@@ -121,7 +120,21 @@ void main() {
 
   group('VoiceLibrary', () {
     test('per-scene limits and reset keep custom clips', () {
-      var library = VoiceLibrary.defaults();
+      var library = const VoiceLibrary(
+        clips: {
+          VoiceScene.drink: [
+            VoiceClip(id: 'b1', name: 'b1', source: VoiceSource.builtin, durationSeconds: 1),
+            VoiceClip(id: 'b2', name: 'b2', source: VoiceSource.builtin, durationSeconds: 1),
+            VoiceClip(id: 'b3', name: 'b3', source: VoiceSource.builtin, durationSeconds: 1),
+            VoiceClip(id: 'b4', name: 'b4', source: VoiceSource.builtin, durationSeconds: 1),
+          ],
+          VoiceScene.posture: [
+            VoiceClip(id: 'p1', name: 'p1', source: VoiceSource.builtin, durationSeconds: 1),
+            VoiceClip(id: 'p2', name: 'p2', source: VoiceSource.builtin, durationSeconds: 1),
+          ],
+        },
+        currentIds: {VoiceScene.drink: 'b1', VoiceScene.posture: 'p1'},
+      );
       expect(library.clipsFor(VoiceScene.drink).length, 4);
       expect(library.clipsFor(VoiceScene.posture).length, 2);
       expect(library.canAdd(VoiceScene.drink), isTrue);
@@ -215,11 +228,11 @@ void main() {
     });
   });
 
-  group('MockSeed', () {
+  group('FakeSeed', () {
     final now = DateTime(2026, 12, 5, 15);
 
     test('drink seed matches prototype', () {
-      final days = MockSeed.drinkDays(now);
+      final days = FakeSeed.drinkDays(now);
       expect(days.length, 7);
       expect(days.last.drankCount, 4);
       expect(days.last.totalMl, 470);
@@ -227,12 +240,12 @@ void main() {
     });
 
     test('posture and water seed match prototype', () {
-      final posture = MockSeed.postureToday(now);
+      final posture = FakeSeed.postureToday(now);
       expect(posture.checks, 7);
       expect(posture.uprightCount, 5);
       expect(posture.avgScore, 79);
 
-      final water = MockSeed.waterReadings(now);
+      final water = FakeSeed.waterReadings(now);
       expect(water.first.ppm, 138);
       expect(water.first.grade, WaterGrade.good);
     });

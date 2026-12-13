@@ -82,7 +82,8 @@ class DrinkEvent {
   factory DrinkEvent.fromApiJson(Map<String, dynamic> json) {
     final rawType = json['type'] as String? ?? 'drank';
     return DrinkEvent(
-      time: DateTime.tryParse(json['time'] as String? ?? '')?.toLocal() ??
+      time:
+          DateTime.tryParse(json['time'] as String? ?? '')?.toLocal() ??
           DateTime.now(),
       type: DrinkEventType.values.firstWhere(
         (value) => value.name == rawType,

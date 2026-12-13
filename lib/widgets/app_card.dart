@@ -10,38 +10,21 @@ class AppCard extends StatelessWidget {
     this.onTap,
     this.padding,
     this.flat = false,
-    this.accentBorder = false,
   });
 
   final Widget child;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry? padding;
   final bool flat;
-  final bool accentBorder;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final effectivePadding =
-        padding ??
-        (tokens.isMinimal
-            ? const EdgeInsets.symmetric(vertical: 14)
-            : const EdgeInsets.all(16));
-
-    final border = accentBorder
-        ? Border.all(
-            color: tokens.isMinimal ? tokens.fg : tokens.accent,
-            width: tokens.isMinimal ? 1 : 2,
-          )
-        : (tokens.isMinimal && !flat ? tokens.cardOutline : null);
+    final effectivePadding = padding ?? const EdgeInsets.all(16);
 
     final decoration = BoxDecoration(
-      color: tokens.isMinimal ? Colors.transparent : tokens.card,
-      borderRadius: tokens.isMinimal
-          ? BorderRadius.zero
-          : BorderRadius.circular(tokens.radius),
-      border: border,
-      boxShadow: tokens.isMinimal ? null : tokens.cardShadow,
+      color: tokens.card,
+      borderRadius: BorderRadius.circular(tokens.radius),
     );
 
     Widget content = Container(

@@ -1,10 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_bottle/models/time_range.dart';
 import 'package:smart_bottle/models/voice.dart';
-import 'package:smart_bottle/providers/debug_provider.dart';
 import 'package:smart_bottle/providers/settings_provider.dart';
 import 'package:smart_bottle/services/storage/local_store.dart';
-import 'package:smart_bottle/theme/app_design_mode.dart';
 
 import '../helpers/test_harness.dart';
 
@@ -30,10 +28,7 @@ void main() {
     expect(harness.container.read(settingsProvider).waterLow, 300);
 
     expect(await notifier.setDrinkGoal(10), isNull);
-    harness.container.read(debugProvider.notifier).setFailSettingsWrite(true);
-    expect(await notifier.setDrinkGoal(14), isNotNull);
     expect(harness.container.read(settingsProvider).drinkGoal, 10);
-    harness.container.read(debugProvider.notifier).reset();
 
     expect(
       await notifier.setWindows(VoiceScene.drink, const [
@@ -60,11 +55,5 @@ void main() {
 
     expect(await notifier.setVolume(120), isNull);
     expect(harness.container.read(settingsProvider).volume, 100);
-
-    expect(await notifier.setDesignMode(AppDesignMode.minimal), isNull);
-    expect(
-      harness.container.read(settingsProvider).designMode,
-      AppDesignMode.minimal,
-    );
   });
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/app_motion.dart';
+
 /// 按下即给缩放 + 触感反馈；可打断，从当前值重定向。
 ///
 /// 因持有 [AnimationController] 必须是 StatefulWidget——本项目其他 widget
@@ -27,14 +29,14 @@ class _PressScaleState extends State<PressScale>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 160),
+    duration: AppMotion.control,
   );
   late Animation<double> _scale = _drive();
 
   Animation<double> _drive() => CurvedAnimation(
-        parent: _controller,
-        curve: Curves.easeOut,
-      ).drive(Tween<double>(begin: 1, end: widget.scale));
+    parent: _controller,
+    curve: AppMotion.out,
+  ).drive(Tween<double>(begin: 1, end: widget.scale));
 
   @override
   void didUpdateWidget(covariant PressScale oldWidget) {
@@ -70,10 +72,8 @@ class _PressScaleState extends State<PressScale>
       behavior: HitTestBehavior.opaque,
       child: AnimatedBuilder(
         animation: _controller,
-        builder: (context, child) => Transform.scale(
-          scale: reduce ? 1 : _scale.value,
-          child: child,
-        ),
+        builder: (context, child) =>
+            Transform.scale(scale: reduce ? 1 : _scale.value, child: child),
         child: widget.child,
       ),
     );
