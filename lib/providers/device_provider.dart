@@ -40,14 +40,14 @@ class DeviceNotifier extends StateNotifier<Device> {
     } catch (_) {
       // 本地解绑不能被网络失败阻塞。
     }
-    state = Device.demo.copyWith(paired: false, online: false);
+    state = Device.unpaired;
     await _store.clearDevice();
     await _ref.read(settingsProvider.notifier).setOnboardingCompleted(false);
   }
 
   /// 退出登录：只清本机状态，不再调服务端解绑（账号仍持有该设备）。
   Future<void> clearLocal() async {
-    state = Device.demo.copyWith(paired: false, online: false);
+    state = Device.unpaired;
     await _store.clearDevice();
     await _ref.read(settingsProvider.notifier).setOnboardingCompleted(false);
   }
@@ -84,7 +84,7 @@ final deviceProvider = StateNotifierProvider<DeviceNotifier, Device>((ref) {
   } else if (cached != null) {
     initial = cached.copyWith(online: false);
   } else {
-    initial = Device.demo.copyWith(paired: false, online: false);
+    initial = Device.unpaired;
   }
   return DeviceNotifier(ref, store, repository, initial);
 });

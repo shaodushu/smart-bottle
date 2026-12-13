@@ -73,7 +73,7 @@ class ApiSmartBottleRepository implements SmartBottleRepository {
         if (error.statusCode != 404) rethrow;
       }
     }
-    return Device.demo.copyWith(paired: false, online: false);
+    return Device.unpaired;
   }
 
   @override

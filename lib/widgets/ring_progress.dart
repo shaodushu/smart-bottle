@@ -12,12 +12,16 @@ class StatRing extends StatelessWidget {
     required this.target,
     this.unit = '次',
     this.size = 74,
+    this.showLabel = true,
+    this.strokeWidth = 8,
   });
 
   final int value;
   final int target;
   final String unit;
   final double size;
+  final bool showLabel;
+  final double strokeWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -35,28 +39,35 @@ class StatRing extends StatelessWidget {
             progress: animatedProgress,
             accent: tokens.accent,
             track: tokens.grayBg,
+            stroke: strokeWidth,
           ),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '$value',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: tokens.fg,
-                    height: 1,
+          child: showLabel
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '$value',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: tokens.fg,
+                          height: 1,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        unit,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          color: tokens.sub,
+                          height: 1,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  unit,
-                  style: TextStyle(fontSize: 9.5, color: tokens.sub, height: 1),
-                ),
-              ],
-            ),
-          ),
+                )
+              : null,
         ),
       ),
     );
@@ -68,15 +79,16 @@ class _RingPainter extends CustomPainter {
     required this.progress,
     required this.accent,
     required this.track,
+    required this.stroke,
   });
 
   final double progress;
   final Color accent;
   final Color track;
+  final double stroke;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const stroke = 8.0;
     final rect = Rect.fromCircle(
       center: Offset(size.width / 2, size.height / 2),
       radius: (size.width - stroke) / 2,
@@ -106,6 +118,7 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(covariant _RingPainter oldDelegate) {
     return oldDelegate.progress != progress ||
         oldDelegate.accent != accent ||
-        oldDelegate.track != track;
+        oldDelegate.track != track ||
+        oldDelegate.stroke != stroke;
   }
 }

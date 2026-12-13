@@ -210,7 +210,7 @@ class SettingsScreen extends ConsumerWidget {
             children: [
               AppListRow(
                 title: '我的设备',
-                subtitle: device.name,
+                subtitle: device.paired ? device.name : '还没有绑定设备',
                 showChevron: true,
                 onTap: () => context.push(RoutePaths.device),
                 isLast: true,

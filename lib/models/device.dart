@@ -50,6 +50,20 @@ class Device {
     paired: true,
   );
 
+  /// 解绑/退出登录后的空状态。不要复用 [demo]，否则设备页会显示
+  /// 「托盘 demo-01 / 412 g / WangHome」这些演示值，看起来像设备还在。
+  static const unpaired = Device(
+    id: '',
+    name: '未绑定设备',
+    online: false,
+    weightG: 0,
+    lastHeartbeatLabel: '—',
+    signal: '—',
+    calibrationErrorG: 0,
+    ssid: '',
+    paired: false,
+  );
+
   Device copyWith({
     String? id,
     String? name,

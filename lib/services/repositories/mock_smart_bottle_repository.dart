@@ -60,7 +60,7 @@ class MockSmartBottleRepository implements SmartBottleRepository {
 
   @override
   Future<Device> unbindDevice() async {
-    return Device.demo.copyWith(paired: false, online: false);
+    return Device.unpaired;
   }
 
   @override

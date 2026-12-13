@@ -16,6 +16,7 @@ import '../../widgets/app_section_label.dart';
 import '../../widgets/app_slider.dart';
 import '../../widgets/app_switch.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/empty_state.dart';
 
 class DeviceScreen extends ConsumerStatefulWidget {
   const DeviceScreen({super.key});
@@ -40,6 +41,30 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
     final device = ref.watch(deviceProvider);
     final debug = ref.watch(debugProvider);
     final offline = debug.forceOffline || !device.online;
+
+    if (!device.paired) {
+      return PageScaffold(
+        title: '设备',
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+          children: [
+            AppCard(
+              child: EmptyState(
+                title: '还没有绑定设备',
+                body: '绑定后这里会显示托盘在线状态、台面重量和校准入口。',
+                hint: '在「添加设备」里输入设备 ID 和绑定码。',
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppButton(
+              label: '添加设备',
+              expand: true,
+              onPressed: () => context.push(RoutePaths.addDevice),
+            ),
+          ],
+        ),
+      );
+    }
 
     return PageScaffold(
       title: '设备',

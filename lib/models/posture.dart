@@ -82,6 +82,9 @@ class PostureDay {
   int get uprightCount =>
       records.where((record) => record.countsForUpright).length;
 
+  int get slouchCount =>
+      records.where((record) => record.result == PostureResult.slouch).length;
+
   int get avgScore {
     if (records.isEmpty) return 0;
     final total = records.fold<int>(0, (sum, record) => sum + record.score);

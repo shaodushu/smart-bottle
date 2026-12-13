@@ -66,7 +66,7 @@ flutter run -d "$UDID" --debug \
    **`xcrun simctl spawn booted defaults write com.shaodushu.smartBottle ...` 写不到 App 沙盒（实测无效）**，必须写容器的 plist。
 3. 冷启动：`xcrun simctl launch booted com.shaodushu.smartBottle`。带有 `API_DEVICE_ID`/`API_BIND_CODE` 时 bootstrap 会自动绑定并进首页。
 
-绑定语义：成功后**绑定码立即轮换**，旧码失效；一台设备只能属于一个账号，换账号先 `DELETE /api/v1/app/devices/{id}` 解绑（或用当前账号重绑，自己的设备幂等 200、不校验绑定码）。
+绑定语义：成功后**绑定码立即轮换**，旧码失效；一台设备只能属于一个账号，换账号先 `DELETE /api/v1/app/devices/{id}` 解绑（或用当前账号重绑，自己的设备幂等 200、不校验绑定码）。注意 `API_DEVICE_ID` 会在本地未绑定时触发自动绑定；解绑后重启若仍带这个参数，会再次尝试绑定（没有有效 `API_BIND_CODE` 会失败并打 bootstrap 日志）。解绑/换账号演示时去掉 `API_DEVICE_ID`，或传管理端当前的绑定码。
 
 ## 4. 验收
 

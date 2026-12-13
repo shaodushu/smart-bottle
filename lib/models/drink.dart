@@ -130,6 +130,13 @@ class DrinkDay {
 
   bool get isEmpty => events.isEmpty;
 
+  DrinkEvent? get lastDrankEvent {
+    for (final event in sortedEvents) {
+      if (event.type.counts) return event;
+    }
+    return null;
+  }
+
   List<DrinkEvent> get sortedEvents {
     final list = [...events]..sort((a, b) => b.time.compareTo(a.time));
     return list;
