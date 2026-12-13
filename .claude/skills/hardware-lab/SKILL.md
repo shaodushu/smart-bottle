@@ -7,6 +7,10 @@ description: 智能水杯硬件模拟实验台：启动本机 Compose、双型�
 
 没有真机时，用本机 MQTT + 双型号模拟器 + Wokwi 网页/串口桥验证设备在线、心跳、水质、OTA 与后台展示。
 
+## 当前真机（2026-12-13）
+
+真机 `s3cam-posture-01` 在 `192.168.2.174`（ESP32-S3-CAM + OV2640 + HX711 + TDS/ADS1115 + MAX98357A）。启动顺序：`lab.sh up` → `start-hardware` 技能的 bridge → `start-app` 技能的 Flutter 命令。下面「快速开始」里的 `sim dock/base` 只在没有真机时用；当前后台只保留真机，不要再启动模拟设备。
+
 ## 快速开始
 
 ```bash
@@ -50,8 +54,10 @@ cd tools/posture_lab && .venv/bin/python posture_lab.py --stream-url "http://<ip
 # 5) 转发（另开终端，先起 posture_lab）
 ./tools/hardware_lab/scripts/lab.sh bridge --device-id s3cam-posture-01 --model desk-dock-s3 \
   --format posture-events --source file:../posture_lab/data/events/<session>.jsonl --follow \
-  --presence --synthesize-hello --hold --weight-url http://<ip>:81 \
-  --tds-url http://<ip>:81 --drink-detect
+  --presence --synthesize-hello --hold --weight-url http://192.168.2.174:81 \
+  --tds-url http://192.168.2.174:81 --tds-interval 5 \
+  --audio-url http://192.168.2.174:81 --audio-clip-dir /tmp/sbclips \
+  --drink-detect --drink-on-scale --calibration-error-g 0.1 --heartbeat-interval 3
 ```
 
 - `--stream-url` 先试 OpenCV/FFMPEG 解 `/stream`（打不开或首帧读失败即降级），然后轮询 `/jpg`（`JpegPollerSource`，5 秒无首帧退出码 2）。

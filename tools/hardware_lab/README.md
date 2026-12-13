@@ -25,8 +25,10 @@ cd /Users/baymax/Code/smart-bottle
 ./tools/hardware_lab/scripts/lab.sh bridge \
   --device-id s3cam-posture-01 --model desk-dock-s3 --name 智能水杯真机 \
   --source stdin --hold --presence --synthesize-hello \
-  --weight-url http://192.168.2.174:81 --weight-interval 1 --heartbeat-interval 3 \
-  --calibration-error-g 0.1 --no-water --drink-detect
+  --weight-url http://192.168.2.174:81 --weight-interval 1 \
+  --tds-url http://192.168.2.174:81 --tds-interval 5 \
+  --audio-url http://192.168.2.174:81 --audio-clip-dir /tmp/sbclips \
+  --drink-detect --drink-on-scale --calibration-error-g 0.1 --heartbeat-interval 3
 
 # 3. 看 retained 在线状态
 ./tools/hardware_lab/scripts/lab.sh status
@@ -43,7 +45,9 @@ cd /Users/baymax/Code/smart-bottle
   --source file:../device_sim/samples/desk-dock-serial.jsonl --hold
 ```
 
-管理后台：<http://127.0.0.1:8080>；健康检查：<http://127.0.0.1:8080/healthz>。
+管理后台：<http://127.0.0.1:3000>（或网关 <http://127.0.0.1:8080>）；健康检查：<http://127.0.0.1:8080/healthz>。
+
+> 坐姿链路需要 `posture_lab`，并把 bridge 换成 `--format posture-events --source file:../posture_lab/data/events/<session>.jsonl --follow`；同一 `device_id` 不能同时跑两条 bridge。完整命令见 `start-hardware` 技能。
 
 ## 串口桥协议
 

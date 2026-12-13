@@ -16,7 +16,9 @@ cd /Users/baymax/Code/smart-bottle
 curl -fsS http://127.0.0.1:8080/healthz        # 200 即可
 ```
 
-坐姿实时数据需要 posture_lab + bridge（见 `hardware-lab` 技能）。注意 `/stream` 约 8–9 分钟会静默断开，日志 `camera read failed; stopping`；重起新会话 + 新 bridge 即可，`curl /jpg` 正常说明板子没坏。
+管理端 <http://127.0.0.1:3000>；网关/接口 <http://127.0.0.1:8080>。
+
+坐姿/称重/TDS 实时数据需要真板 bridge（见 `start-hardware` 技能）。注意 `/stream` 约 8–9 分钟会静默断开，日志 `camera read failed; stopping`；重起新会话 + 新 bridge 即可，`curl /jpg` 正常说明板子没坏。
 
 ## 2. 启动模拟器 + App
 
@@ -31,14 +33,15 @@ flutter run -d "$UDID" --debug \
   --dart-define=USE_MOCK=false \
   --dart-define=API_HOST=127.0.0.1 \
   --dart-define=API_PORT=8080 \
-  --dart-define=API_DEVICE_ID=s3cam-posture-01 \
-  --dart-define=API_BIND_CODE=<管理端设备详情里的当前绑定码>
+  --dart-define=API_DEVICE_ID=s3cam-posture-01
+  # 首次绑定才需要；设备已绑到当前账号可省略（当前实测启动就是省略的）
+  # --dart-define=API_BIND_CODE=<管理端设备详情里的当前绑定码>
 ```
 
 要点与坑（均已实测）：
 
 - `flutter build ios --simulator` 在 Xcode 27 会报 `Failed to copy Flutter framework`（arch 检查 bug）；**直接用 `flutter run -d <udid>`** 正常。
-- **不带 `--dart-define=USE_MOCK=false` 的 `flutter run` 会静默启动 Mock 模式**：用户显示「王鱼」、今日喝水 470 ml、水质 138 ppm，即使沙盒里还有 `posture-demo` 的真实 session。核对真实模式首屏应是「坐姿演示」、当前真实喝水数、水质「未测」（本板无 TDS）。看到王鱼/470/138 ppm 就是 mock，重跑并带全 USE_MOCK/API_HOST/API_PORT/API_DEVICE_ID。
+- **不带 `--dart-define=USE_MOCK=false` 的 `flutter run` 会静默启动 Mock 模式**：用户显示「王鱼」、今日喝水 470 ml、水质 138 ppm，即使沙盒里还有 `posture-demo` 的真实 session。核对真实模式首屏应是「坐姿演示」、当前真实喝水数、水质显示 TDS 读数（当前 TDS 已接入；若显示「未测」查 bridge 是否带 `--tds-url`）。看到王鱼/470/138 ppm 就是 mock，重跑并带全 USE_MOCK/API_HOST/API_PORT/API_DEVICE_ID。
 - `flutter emulators --launch apple_ios_simulator` 会报 `Could not find Simulator app`：Xcode 27 已移除 Simulator.app，DeviceHub 是新的设备窗口。
 - DeviceHub 左侧默认选中的可能是 iPhone 17 Pro（未启动，右侧只有 Start 按钮）；**要点正在运行的那台（如 iPhone 18 Pro）**，右侧才是实时画面。右上角有缩放。
 - App 装在 headless 模拟器里也能跑；随时截图：`xcrun simctl io booted screenshot /tmp/app.png && open /tmp/app.png`。
@@ -46,7 +49,7 @@ flutter run -d "$UDID" --debug \
 
 ## 3. 登录与绑定
 
-正常流程：App 内邮箱+密码登录 → 添加设备 → 输入设备 ID + 绑定码。绑定码在管理端 <http://127.0.0.1:3000> 的「设备详情」。
+正常流程：App 内邮箱+密码登录 → 添加设备 → 输入设备 ID + 绑定码。绑定码在管理端 <http://127.0.0.1:3000>（或网关 <http://127.0.0.1:8080>）的「设备详情」。
 
 自动化/无法手输时（登录页没法脚本点键盘），用注入 session 的方式：
 
@@ -82,5 +85,6 @@ flutter run -d "$UDID" --debug \
 
 ## 关联
 
-- 硬件/坐姿链路：`hardware-lab` 技能。
+- 真机硬件/bridge：`start-hardware` 技能。
+- 硬件/坐姿细节：`hardware-lab` 技能。
 - 相机与 bridge 细节：`docs/hardware-simulation/real-hardware-guide.md` §5。
