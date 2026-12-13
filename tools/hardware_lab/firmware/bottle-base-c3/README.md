@@ -2,7 +2,7 @@
 
 # bottle-base-c3 · Wokwi 检测底座
 
-ESP32-C3 检测底座的实验室替身：DS18B20 水温 + 两个电位器模拟 TDS / 浊度（分压后的 ADC 信号）。
+ESP32-C3 检测底座的实验室替身：DS18B20 水温 + 两个电位器模拟 TDS / 浊度（模拟 ADC 信号）。
 
 ## Wokwi 使用
 

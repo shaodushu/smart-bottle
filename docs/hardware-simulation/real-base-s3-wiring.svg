@@ -53,7 +53,7 @@
   <text x="78" y="218" class="small">SDA → GPIO4 · SCL → GPIO5</text>
   <text x="78" y="238" class="small">VDD 3V3 · GND · 4.7k 上拉</text>
   <rect x="78" y="260" width="260" height="70" rx="7" fill="#fff" stroke="#b9cde4"/>
-  <text x="92" y="282" class="tiny">AIN1 ← TDS 分压（10k/10k）</text>
+  <text x="92" y="282" class="tiny">AIN1 ← TDS 直连（0–2.3V）</text>
   <text x="92" y="302" class="tiny">AIN2 ← 浊度分压（10k/10k）</text>
   <text x="92" y="322" class="tiny">0.1 µF 滤波；模拟包地</text>
   <text x="78" y="356" class="warn-text">⚠ 不是 ESP32 ADC 电位器；</text>
@@ -65,7 +65,7 @@
   <rect x="60" y="450" width="300" height="130" class="part"/>
   <text x="78" y="476" class="pt">TDS / EC 探头</text>
   <text x="78" y="496" class="ps">SEN0244 · 5V 供电 · 模拟输出</text>
-  <text x="78" y="516" class="ps">→ 10k/10k 分压 → ADS1115 AIN1</text>
+  <text x="78" y="516" class="ps">→ TDS 0–2.3V 直连 → ADS1115 AIN1</text>
   <rect x="78" y="534" width="260" height="26" rx="5" fill="#fff" stroke="#c9a227"/>
   <text x="92" y="552" class="tiny">探头线远离无线充/DC-DC；标定液单点</text>
 

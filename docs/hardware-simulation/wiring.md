@@ -24,7 +24,7 @@
 ```mermaid
 flowchart LR
   subgraph BOTTLE["检测底座（ESP32-S3）"]
-    TDS["TDS/EC SEN0244"] --> AFE["ADS1115 / 分压"]
+    TDS["TDS/EC SEN0244"] --> AFE["ADS1115"]
     TUR["浊度 SEN0189"] --> AFE
     TEMP["DS18B20"] --> S3["ESP32-S3"]
     AFE --> S3
@@ -93,8 +93,8 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | I2C SDA | ADS1115/OLED SDA | GPIO4 | GPIO4 | ADS1115 0x48、OLED 0x3C |
 | I2C SCL | ADS1115/OLED SCL | GPIO5 | GPIO5 | 4.7 kΩ 上拉到 3V3 |
-| TDS OUT | ADS1115 AIN1 | — | GPIO1 电位器 | 10k+10k 分压 + 0.1 µF |
-| 浊度 OUT | ADS1115 AIN2 | — | GPIO2 电位器 | 同上 |
+| TDS OUT | ADS1115 AIN1 | — | GPIO1 电位器 | 0–2.3V 直连（无需分压）；0.1µF 可选 |
+| 浊度 OUT | ADS1115 AIN2 | — | GPIO2 电位器 | 10k+10k 分压 + 0.1 µF（0–5V 输出时） |
 | DS18B20 DQ | DQ | GPIO6 | GPIO6 | 4.7 kΩ 上拉到 3V3 |
 | HX711 DT | DT | GPIO7 | HX711 件 | DT 可串 1 kΩ |
 | HX711 SCK | SCK | GPIO8 | HX711 件 | — |
@@ -114,7 +114,7 @@ flowchart LR
 | ESP32 3V3 | ADS1115 VDD、OLED VCC、DS18B20 VDD、上拉 | 逻辑侧 |
 | GND | 所有模块 GND | 不共地读数会漂 |
 
-> Wokwi 没有 ADS1115 官方 part，所以仿真用 ESP32 ADC + 电位器模拟「分压后的模拟量」；真板必须按上表走 ADS1115，再设 `USE_ADS1115=1`。
+> Wokwi 没有 ADS1115 官方 part，所以仿真用 ESP32 ADC + 电位器模拟传感器模拟量；真板必须按上表走 ADS1115，再设 `USE_ADS1115=1`。
 
 ### 3.1 真实瓶底 S3 逐针
 
@@ -122,8 +122,8 @@ flowchart LR
 | --- | --- | --- | --- |
 | I2C SDA | ADS1115 SDA | GPIO4 | 0x48；4.7k 上拉到 3V3 |
 | I2C SCL | ADS1115 SCL | GPIO5 | 4.7k 上拉到 3V3 |
-| TDS OUT | ADS1115 AIN1 | — | 10k/10k 分压；0.1µF |
-| 浊度 OUT | ADS1115 AIN2 | — | 10k/10k 分压；0.1µF |
+| TDS OUT | ADS1115 AIN1 | — | 0–2.3V 直连（无需分压）；0.1µF 可选 |
+| 浊度 OUT | ADS1115 AIN2 | — | 10k/10k 分压；0.1µF（0–5V 输出时） |
 | DS18B20 DQ | DQ | GPIO6 | 4.7k 上拉到 3V3 |
 | 供电 | 5V/3V3/GND | — | 探头 5V；逻辑 3V3；共地 |
 

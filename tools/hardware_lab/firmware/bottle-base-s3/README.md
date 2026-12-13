@@ -9,10 +9,12 @@
 | --- | --- | --- |
 | I2C SDA | GPIO4 | ADS1115 0x48；4.7k 上拉 3V3 |
 | I2C SCL | GPIO5 | 4.7k 上拉 3V3 |
-| TDS OUT | ADS1115 AIN1 | 10k/10k 分压 → AIN1；0.1µF 滤波 |
-| 浊度 OUT | ADS1115 AIN2 | 10k/10k 分压 → AIN2 |
+| TDS OUT | ADS1115 AIN1 | 0–2.3V 直连（无需分压）；0.1µF 可选 |
+| 浊度 OUT | ADS1115 AIN2 | 10k/10k 分压 → AIN2（0–5V 输出） |
 | DS18B20 DQ | GPIO6 | 4.7k 上拉 3V3 |
 | 供电 | 5V/3V3/GND | 探头 5V；逻辑 3V3；所有模块共地 |
+
+> 已购 TDS 模块 AO 为 0–2.3V，直连 AIN1；固件 `TDS_DIVIDER=1.0`。浊度按 0–5V 输出保留 10k/10k 分压，`TURB_DIVIDER=2.0`。只有换 0–5V TDS 探头时才把 `TDS_DIVIDER` 改为 2.0。
 
 详细图：`docs/hardware-simulation/real-base-s3-wiring.svg`；单一事实源：`docs/hardware-simulation/hardware-connection-manifest.yaml`。
 

@@ -1,6 +1,8 @@
 # 设备线路走线（硬件接线 + 数据链路）
 
 > **归档快照（2026-12-06），可能已过时。** 以 [`docs/hardware-simulation/wiring.md`](../../hardware-simulation/wiring.md) 与 [`real-hardware-guide.md`](../../hardware-simulation/real-hardware-guide.md) 为准；真实两块板统一 ESP32-S3，C3 仅 legacy。
+>
+> **2026-12-13 更正**：已购 TDS 模块 AO 为 0–2.3V，直连 ADS1115 AIN1，**不需要 10k/10k 分压**；10k/10k 分压只用于 0–5V 输出的浊度探头。
 
 本文把「设备线路走线」拆成两部分：
 
@@ -19,7 +21,7 @@
 ```mermaid
 flowchart LR
   subgraph BOTTLE["检测底座（ESP32-C3）"]
-    TDS["TDS/EC SEN0244"] --> AFE["ADS1115 / 分压"]
+    TDS["TDS/EC SEN0244"] --> AFE["ADS1115"]
     TUR["浊度 SEN0189"] --> AFE
     TEMP["DS18B20"] --> C3["ESP32-C3"]
     AFE --> C3
@@ -88,8 +90,8 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | I2C SDA | ADS1115/OLED SDA | GPIO4 | GPIO4 | ADS1115 0x48、OLED 0x3C |
 | I2C SCL | ADS1115/OLED SCL | GPIO5 | GPIO5 | 4.7 kΩ 上拉到 3V3 |
-| TDS OUT | ADS1115 AIN1 | — | GPIO1 电位器 | 10k+10k 分压 + 0.1 µF |
-| 浊度 OUT | ADS1115 AIN2 | — | GPIO2 电位器 | 同上 |
+| TDS OUT | ADS1115 AIN1 | — | GPIO1 电位器 | 0–2.3V 直连（无需分压）；0.1µF 可选 |
+| 浊度 OUT | ADS1115 AIN2 | — | GPIO2 电位器 | 10k+10k 分压 + 0.1 µF（0–5V 输出时） |
 | DS18B20 DQ | DQ | GPIO6 | GPIO6 | 4.7 kΩ 上拉到 3V3 |
 | HX711 DT | DT | GPIO7 | HX711 件 | DT 可串 1 kΩ |
 | HX711 SCK | SCK | GPIO8 | HX711 件 | — |
@@ -109,7 +111,7 @@ flowchart LR
 | ESP32 3V3 | ADS1115 VDD、OLED VCC、DS18B20 VDD、上拉 | 逻辑侧 |
 | GND | 所有模块 GND | 不共地读数会漂 |
 
-> Wokwi 没有 ADS1115 官方件，所以 Wokwi 用 ESP32 ADC + 电位器模拟「分压后的模拟量」；真板必须按上表走 ADS1115，再设 `USE_ADS1115=1`。
+> Wokwi 没有 ADS1115 官方件，所以 Wokwi 用 ESP32 ADC + 电位器模拟传感器模拟量；真板必须按上表走 ADS1115，再设 `USE_ADS1115=1`。
 
 ## 4. 数据链路
 

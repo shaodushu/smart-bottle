@@ -24,7 +24,8 @@
 #define ADS_ADDR 0x48
 #define ADS_TDS_CHANNEL 1    // AIN1
 #define ADS_TURB_CHANNEL 2   // AIN2
-#define TDS_DIVIDER 2.0f     // 10k/10k divider
+#define TDS_DIVIDER 1.0f     // TDS Board V1.0 AOUT 0-2.3V, straight to AIN1
+#define TURB_DIVIDER 2.0f    // turbidity 0-5V output via 10k/10k divider
 
 #ifndef HEARTBEAT_INTERVAL_MS
 #define HEARTBEAT_INTERVAL_MS 30000UL
@@ -55,12 +56,11 @@ void emit(const char *suffix, const char *json) {
 
 float readAdsVolts(int channel) {
   int16_t raw = ads.readADC_SingleEnded(channel);
-  float volts = ads.computeVolts(raw);
-  return volts * TDS_DIVIDER;  // undo the external divider
+  return ads.computeVolts(raw);
 }
 
 int readTdsPpm(float tempC) {
-  float v = readAdsVolts(ADS_TDS_CHANNEL);
+  float v = readAdsVolts(ADS_TDS_CHANNEL) * TDS_DIVIDER;
   float ec = (133.42f * v * v * v - 255.86f * v * v + 857.39f * v) * 0.5f;
   float temp = isfinite(tempC) ? tempC : 25.0f;
   float ec25 = ec / (1.0f + 0.02f * (temp - 25.0f));
@@ -68,7 +68,7 @@ int readTdsPpm(float tempC) {
 }
 
 float readTurbidityNtu() {
-  float v = readAdsVolts(ADS_TURB_CHANNEL);
+  float v = readAdsVolts(ADS_TURB_CHANNEL) * TURB_DIVIDER;
   float ntu = -1120.4f * v * v + 5742.3f * v - 4352.9f;
   return constrain(ntu, 0.0f, 3000.0f);
 }

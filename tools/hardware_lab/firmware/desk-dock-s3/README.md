@@ -10,7 +10,7 @@
 4. 运行；串口监视器 115200 应出现 `SBJSON:{"type":"hello"...}`，之后 1 Hz telemetry、30 s heartbeat。
 5. 拖动 DS18B20 温度、两个电位器、HC-SR04 距离，确认串口数值变化；HX711 载荷用 Wokwi Automation 场景设置 `load`（或在代码里先写死一个重量）观察 `weight_g`。
 
-> Wokwi 没有 ADS1115 官方件，所以默认 `USE_ADS1115=0`，TDS/浊度用 ESP32 ADC + 电位器模拟“分压后的传感器输出”。真板按 `docs/obsidian/面包板验证方案.md` 接 ADS1115，并把 `USE_ADS1115` 改为 1。
+> Wokwi 没有 ADS1115 官方件，所以默认 `USE_ADS1115=0`，TDS/浊度用 ESP32 ADC + 电位器模拟传感器输出。真板按 `docs/obsidian/面包板验证方案.md` 接 ADS1115，并把 `USE_ADS1115` 改为 1。
 
 ## 直连云端 MQTT（方案 B）
 
