@@ -49,6 +49,8 @@ def settings(tmp_path: Path) -> Settings:
         admin_password=ADMIN_PASSWORD,
         secret_key="test-secret-key",
         mqtt_enabled=False,
+        device_auto_register=True,
+        station_api_keys="test-station-key",
         enable_docs=False,
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'test.db'}",
         firmware_dir=tmp_path / "firmware",

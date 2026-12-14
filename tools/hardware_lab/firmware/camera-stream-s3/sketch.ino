@@ -32,6 +32,7 @@
 #include <math.h>
 #include "driver/i2s_std.h"
 #include "esp_camera.h"
+#include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_http_server.h"
 #include "esp_psram.h"
@@ -90,6 +91,7 @@
 #define ADS1115_CONFIG_AIN1 0xD383
 
 #define PART_BOUNDARY "123456789000000000000987654321"
+#define FW_VERSION "1.0.0"
 
 // SoftAP fallback: fixed, printed in the serial log, no secrets needed.
 #ifndef AP_SSID
@@ -265,6 +267,93 @@ static void connectWifi() {
 }
 
 // ---------------------------------------------------------------------------
+// Provisioning identity + activation callback
+//
+// Factory NVS (namespace "prov", written by tools/provision) carries the
+// one-device-one-secret identity:
+//   device_id, mqtt_user, mqtt_pass, mqtt_uri, api_base, activation
+// This board does not connect MQTT; after Wi-Fi comes up it POSTs the identity
+// to /api/v1/device/activate so the backend can flip devices.pending -> active.
+// Only the device_id is ever printed; the token stays secret.
+// ---------------------------------------------------------------------------
+static Preferences provPrefs;
+static String provDeviceId;
+static String provActivationToken;
+static String provApiBase;
+
+static void loadProvisioningIdentity() {
+  provPrefs.begin("prov", true);
+  provDeviceId = provPrefs.getString("device_id", "");
+  provActivationToken = provPrefs.getString("activation", "");
+  provApiBase = provPrefs.getString("api_base", "");
+  provPrefs.end();
+  if (provDeviceId.length() == 0) {
+    logLine("# prov identity missing (factory NVS not written)");
+    return;
+  }
+  logLine(
+      "# prov identity device_id=%s api_base=%s token=%s", provDeviceId.c_str(),
+      provApiBase.c_str(), provActivationToken.length() > 0 ? "set" : "missing");
+}
+
+static bool activateDeviceOnce() {
+  if (provDeviceId.length() == 0 || provActivationToken.length() == 0 ||
+      provApiBase.length() == 0) {
+    return false;
+  }
+  String base = provApiBase;
+  while (base.endsWith("/")) {
+    base.remove(base.length() - 1);
+  }
+  String url = base + "/api/v1/device/activate";
+  String body = "{\"device_id\":\"" + provDeviceId +
+                "\",\"activation_token\":\"" + provActivationToken +
+                "\",\"fw_version\":\"" FW_VERSION "\",\"model\":\"camera-stream-s3\"}";
+
+  esp_http_client_config_t config = {};
+  config.url = url.c_str();
+  config.timeout_ms = 8000;
+  config.method = HTTP_METHOD_POST;
+  config.crt_bundle_attach = esp_crt_bundle_attach;
+  esp_http_client_handle_t client = esp_http_client_init(&config);
+  if (client == nullptr) {
+    logLine("# activate: http client init failed");
+    return false;
+  }
+  esp_http_client_set_header(client, "Content-Type", "application/json");
+  esp_http_client_set_post_field(client, body.c_str(), body.length());
+  esp_err_t err = esp_http_client_perform(client);
+  int status = esp_http_client_get_status_code(client);
+  esp_http_client_cleanup(client);
+  if (err == ESP_OK && status >= 200 && status < 300) {
+    logLine("# activated device_id=%s status=%d", provDeviceId.c_str(), status);
+    return true;
+  }
+  logLine(
+      "# activate failed device_id=%s err=%d status=%d", provDeviceId.c_str(),
+      (int)err, status);
+  return false;
+}
+
+static void activationTask(void *arg) {
+  (void)arg;
+  for (int attempt = 1; attempt <= 3; attempt++) {
+    if (activateDeviceOnce()) {
+      break;
+    }
+    vTaskDelay(pdMS_TO_TICKS(3000));
+  }
+  vTaskDelete(nullptr);
+}
+
+static void startActivationIfProvisioned() {
+  if (!wifiStaConnected || provDeviceId.length() == 0) {
+    return;
+  }
+  xTaskCreate(activationTask, "sb-activate", 8192, nullptr, 1, nullptr);
+}
+
+// ---------------------------------------------------------------------------
 // BLE WiFi provisioning
 // ---------------------------------------------------------------------------
 static bool bleStarted = false;
@@ -289,8 +378,12 @@ static void setProvStatus(const String &value) {
 static String provInfoJson() {
   String info = "{\"name\":\"";
   info += bleDeviceName;
-  info += "\",\"fw\":\"camera-stream-s3\",\"state\":\"";
+  info += "\",\"fw\":\"camera-stream-s3\",\"fw_version\":\"" FW_VERSION "\",\"state\":\"";
   info += wifiStaConnected ? "sta" : "ap";
+  if (provDeviceId.length() > 0) {
+    info += "\",\"device_id\":\"";
+    info += provDeviceId;
+  }
   info += "\"}";
   return info;
 }
@@ -1191,7 +1284,9 @@ void setup() {
   initI2s();  // optional: only needed for the /tone speaker test
   initHx711();
   initI2c();  // ADS1115/TDS; logs every device found on the bus
+  loadProvisioningIdentity();
   connectWifi();
+  startActivationIfProvisioned();
   // Advertise even when STA is already connected: the App writes WiFi at bind
   // time, and that must also work for a board that still has a compile-time
   // secrets.h SSID or a stale NVS entry.

@@ -17,14 +17,19 @@ import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
 import '../auth/auth_widgets.dart';
 
-/// 绑定完成后把家庭 WiFi 通过 BLE 写入设备。
+/// 把家庭 WiFi 通过 BLE 写入设备。
 ///
-/// 设备端（camera-stream-s3）收到凭据后存入 NVS 并重启；这一步失败不影响
-/// 账号侧的绑定，所以提供“跳过，稍后设置”。
+/// 标准接入流程先配网、等设备联网激活，再回 [ClaimDeviceScreen] 用邮件认领码
+/// 绑定（`thenClaim: true`）。已绑定设备改 WiFi 时走原流程，直接回首页。
 class WifiSetupScreen extends ConsumerStatefulWidget {
-  const WifiSetupScreen({super.key, required this.deviceId});
+  const WifiSetupScreen({
+    super.key,
+    required this.deviceId,
+    this.thenClaim = false,
+  });
 
   final String deviceId;
+  final bool thenClaim;
 
   @override
   ConsumerState<WifiSetupScreen> createState() => _WifiSetupScreenState();
@@ -81,8 +86,11 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
       title: '连接设备 WiFi',
       children: [
         Text(
-          '已绑定 ${widget.deviceId}。设备只支持 2.4G WiFi，'
-          'WiFi 名称和密码会通过蓝牙写入设备，不会上传到服务器。',
+          widget.thenClaim
+              ? '正在为 ${widget.deviceId} 配网。设备只支持 2.4G WiFi，'
+                    '写入后会自动重启并联网，下一步再认领到账号。'
+              : '已绑定 ${widget.deviceId}。设备只支持 2.4G WiFi，'
+                    'WiFi 名称和密码会通过蓝牙写入设备，不会上传到服务器。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         AppSectionLabel('附近的设备'),
@@ -220,6 +228,13 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
   Future<void> _finish() async {
     if (_navigated) return;
     _navigated = true;
+    if (widget.thenClaim) {
+      if (!mounted) return;
+      context.go(
+        '${RoutePaths.claimDevice}?device=${Uri.encodeQueryComponent(widget.deviceId)}',
+      );
+      return;
+    }
     await ref.read(settingsProvider.notifier).completeOnboarding();
     ref.read(bootstrapProvider.notifier).refresh();
     if (!mounted) return;

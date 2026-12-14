@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.constants import DeviceEventType, DeviceModel, OfflineReason
+from app.core.constants import DeviceEventType, DeviceModel, DeviceStatus, OfflineReason
 from app.core.time import utcnow
 from app.db.models import Device, DeviceHeartbeat
 from app.services.binding_service import new_bind_code
@@ -116,6 +116,20 @@ def _mark_online(device: Device, now: datetime) -> bool:
     return transitioned
 
 
+async def _mark_activated(
+    session: AsyncSession, device: Device, now: datetime
+) -> bool:
+    """First successful report flips a pre-created device to active."""
+    if device.status != DeviceStatus.PENDING.value:
+        return False
+    device.status = DeviceStatus.ACTIVE.value
+    device.activated_at = now
+    await add_device_event(
+        session, device.id, DeviceEventType.ACTIVATED.value, "设备首次连网"
+    )
+    return True
+
+
 async def handle_hello(
     session: AsyncSession,
     device_id: str,
@@ -135,6 +149,7 @@ async def handle_hello(
         device.name = str(payload["name"])[:128]
     if _mark_online(device, now):
         await add_device_event(session, device.id, DeviceEventType.ONLINE.value, "设备上线")
+    await _mark_activated(session, device, now)
     return device
 
 
@@ -189,6 +204,7 @@ async def handle_heartbeat(
     device.last_heartbeat_at = now
     if _mark_online(device, now):
         await add_device_event(session, device.id, DeviceEventType.ONLINE.value, "设备上线")
+    await _mark_activated(session, device, now)
 
     session.add(
         DeviceHeartbeat(
@@ -237,6 +253,7 @@ async def handle_status(
         device.last_status_at = now
         if _mark_online(device, now):
             await add_device_event(session, device.id, DeviceEventType.ONLINE.value, "设备上线")
+        await _mark_activated(session, device, now)
         return device
 
     reason = str(payload.get("reason") or OfflineReason.LWT.value)

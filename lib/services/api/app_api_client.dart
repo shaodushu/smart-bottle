@@ -109,6 +109,15 @@ class AppApiClient {
     return Device.fromApiJson(decoded as Map<String, dynamic>);
   }
 
+  /// 设备联网后申请一次性认领码，后台发送到当前账号邮箱。
+  Future<String> requestClaimCode(String deviceId) async {
+    final decoded = await _send('POST', '/app/devices/$deviceId/claim-code');
+    if (decoded is Map<String, dynamic> && decoded['message'] is String) {
+      return decoded['message'] as String;
+    }
+    return '认领码已发送到账号邮箱';
+  }
+
   Future<void> unbindDevice(String deviceId) async {
     await _send('DELETE', '/app/devices/$deviceId');
   }

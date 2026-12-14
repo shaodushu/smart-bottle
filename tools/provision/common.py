@@ -1,0 +1,684 @@
+"""Shared helpers for smart-bottle device provisioning.
+
+No secrets are ever printed: every value that comes from a task identity is
+registered with :func:`register_secret` and scrubbed from logs/errors.
+
+Exit codes used by the CLI entry points:
+  0 success, 2 bad arguments/config, 3 serial/flash failure,
+  4 verification failure, 5 result upload failure.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Iterable
+
+EXIT_OK = 0
+EXIT_USAGE = 2
+EXIT_FLASH = 3
+EXIT_VERIFY = 4
+EXIT_REPORT = 5
+
+_SECRETS: set[str] = set()
+
+MANIFEST_DIR = Path(__file__).resolve().parent / "manifests"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG = Path("~/.config/smart-bottle/station.toml")
+
+
+class ToolError(Exception):
+    def __init__(self, message: str, exit_code: int = EXIT_USAGE) -> None:
+        super().__init__(redact(message))
+        self.exit_code = exit_code
+
+
+class FlashError(ToolError):
+    def __init__(self, message: str) -> None:
+        super().__init__(message, EXIT_FLASH)
+
+
+class VerifyError(ToolError):
+    def __init__(self, message: str) -> None:
+        super().__init__(message, EXIT_VERIFY)
+
+
+class ReportError(ToolError):
+    def __init__(self, message: str) -> None:
+        super().__init__(message, EXIT_REPORT)
+
+
+def register_secret(value: str | None) -> None:
+    if value and len(value) >= 4:
+        _SECRETS.add(value)
+
+
+def redact(text: Any) -> str:
+    out = str(text)
+    for secret in sorted(_SECRETS, key=len, reverse=True):
+        out = out.replace(secret, "***")
+    return out
+
+
+def log(message: str) -> None:
+    print(redact(message), flush=True)
+
+
+def warn(message: str) -> None:
+    print(redact(f"警告: {message}"), file=sys.stderr, flush=True)
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ToolError(message)
+
+
+# ---------------------------------------------------------------------------
+# Config / manifest
+# ---------------------------------------------------------------------------
+
+
+def load_station_config(path: str | None = None) -> dict[str, Any]:
+    candidate = Path(path).expanduser() if path else DEFAULT_CONFIG.expanduser()
+    if not candidate.exists():
+        return {}
+    try:
+        with candidate.open("rb") as fh:
+            data = tomllib.load(fh)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise ToolError(f"无法读取工位配置 {candidate}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ToolError(f"工位配置格式错误: {candidate}")
+    return data
+
+
+def resolve(
+    explicit: Any,
+    env_name: str | None,
+    config: dict[str, Any],
+    key: str,
+    default: Any = None,
+) -> Any:
+    if explicit not in (None, ""):
+        return explicit
+    if env_name and os.environ.get(env_name):
+        return os.environ[env_name]
+    if key in config and config[key] not in (None, ""):
+        return config[key]
+    return default
+
+
+def load_manifest(model_or_path: str) -> dict[str, Any]:
+    raw = Path(model_or_path).expanduser()
+    if raw.exists():
+        path = raw
+    else:
+        path = MANIFEST_DIR / f"{model_or_path}.json"
+    if not path.exists():
+        raise ToolError(f"找不到型号 manifest: {path}")
+    try:
+        manifest = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ToolError(f"manifest 解析失败 {path}: {exc}") from exc
+    required = {"model", "chip", "project_dir", "build_cmd", "artifacts", "offsets", "nvs"}
+    missing = required - manifest.keys()
+    if missing:
+        raise ToolError(f"manifest 缺少字段: {', '.join(sorted(missing))}")
+    manifest["_path"] = str(path)
+    return manifest
+
+
+def project_dir(manifest: dict[str, Any]) -> Path:
+    path = Path(manifest["project_dir"]).expanduser()
+    if not path.is_absolute():
+        path = REPO_ROOT / path
+    return path
+
+
+def artifact_paths(manifest: dict[str, Any]) -> dict[str, Path]:
+    root = project_dir(manifest)
+    out: dict[str, Path] = {}
+    for key, value in manifest["artifacts"].items():
+        path = Path(value).expanduser()
+        out[key] = path if path.is_absolute() else root / path
+    return out
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# HTTP (stdlib only, so the tool works before the project venv exists)
+# ---------------------------------------------------------------------------
+
+
+def _http_json(
+    method: str,
+    url: str,
+    *,
+    payload: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+    opener: urllib.request.OpenerDirector | None = None,
+    timeout: float = 20.0,
+) -> dict[str, Any]:
+    body = None
+    if payload is not None:
+        body = json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(url, data=body, method=method)
+    request.add_header("Accept", "application/json")
+    request.add_header("User-Agent", "smart-bottle-provision/1")
+    if body is not None:
+        request.add_header("Content-Type", "application/json")
+    for key, value in (headers or {}).items():
+        request.add_header(key, value)
+    try:
+        open_fn = opener.open if opener is not None else urllib.request.urlopen
+        with open_fn(request, timeout=timeout) as response:
+            raw = response.read()
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")
+        try:
+            parsed = json.loads(detail)
+            detail = parsed.get("detail", detail)
+        except json.JSONDecodeError:
+            pass
+        raise ToolError(f"{method} {url} -> HTTP {exc.code}: {detail}") from exc
+    except urllib.error.URLError as exc:
+        raise ToolError(f"无法访问 {url}: {exc.reason}") from exc
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ToolError(f"{url} 返回了非 JSON 响应") from exc
+    if not isinstance(data, dict):
+        raise ToolError(f"{url} 返回了意外的 JSON 类型")
+    return data
+
+
+def admin_login(api_base: str, username: str, password: str) -> tuple[Any, str]:
+    import http.cookiejar
+
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    data = _http_json(
+        "POST",
+        f"{api_base}/api/v1/admin/auth/login",
+        payload={"username": username, "password": password},
+        opener=opener,
+    )
+    csrf = str(data.get("csrf_token") or "")
+    if not csrf:
+        raise ToolError("管理端登录失败：响应中没有 csrf_token")
+    register_secret(password)
+    return opener, csrf
+
+
+def create_admin_task(
+    api_base: str,
+    *,
+    username: str,
+    password: str,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    opener, csrf = admin_login(api_base, username, password)
+    return _http_json(
+        "POST",
+        f"{api_base}/api/v1/admin/provisioning/tasks",
+        payload=payload,
+        headers={"X-CSRF-Token": csrf},
+        opener=opener,
+        timeout=60.0,
+    )
+
+
+def fetch_task(api_base: str, station_key: str, task_id: str) -> dict[str, Any]:
+    register_secret(station_key)
+    data = _http_json(
+        "GET",
+        f"{api_base}/api/v1/station/provisioning/tasks/{task_id}",
+        headers={"X-Station-Key": station_key},
+        timeout=60.0,
+    )
+    identity = data.get("identity")
+    if not isinstance(identity, dict):
+        raise ToolError("工位接口没有返回 identity")
+    _register_identity(identity)
+    return data
+
+
+def report_result(
+    api_base: str,
+    station_key: str,
+    task_id: str,
+    *,
+    result: str,
+    station_id: str | None = None,
+    fw_version: str | None = None,
+    firmware_sha256: str | None = None,
+    error: str | None = None,
+) -> dict[str, Any]:
+    register_secret(station_key)
+    payload: dict[str, Any] = {"result": result}
+    if station_id:
+        payload["station_id"] = station_id[:64]
+    if fw_version:
+        payload["fw_version"] = fw_version[:32]
+    if firmware_sha256:
+        payload["firmware_sha256"] = firmware_sha256[:64]
+    if error:
+        payload["error"] = redact(error)[:512]
+    try:
+        return _http_json(
+            "POST",
+            f"{api_base}/api/v1/station/provisioning/tasks/{task_id}/result",
+            payload=payload,
+            headers={"X-Station-Key": station_key},
+            timeout=60.0,
+        )
+    except ToolError as exc:
+        raise ReportError(str(exc)) from exc
+
+
+def _register_identity(identity: dict[str, Any]) -> None:
+    for key in ("mqtt_password", "activation_token", "wifi_pass"):
+        register_secret(identity.get(key))
+
+
+@dataclass
+class Identity:
+    task_id: str | None
+    device_id: str
+    model: str
+    mqtt_username: str = ""
+    mqtt_password: str = ""
+    mqtt_uri: str = ""
+    api_base: str = ""
+    activation_token: str = ""
+    wifi_ssid: str | None = None
+    wifi_pass: str | None = None
+    firmware_version: str | None = None
+    source: str = ""
+    notes: list[str] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any], *, source: str = "") -> "Identity":
+        device_id = str(data.get("device_id") or "").strip()
+        if not device_id:
+            raise ToolError("任务缺少 device_id")
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", device_id):
+            raise ToolError("device_id 含非法字符")
+        identity = cls(
+            task_id=data.get("task_id") or data.get("id"),
+            device_id=device_id,
+            model=str(data.get("model") or "").strip(),
+            mqtt_username=str(data.get("mqtt_username") or device_id),
+            mqtt_password=str(data.get("mqtt_password") or ""),
+            mqtt_uri=str(data.get("mqtt_uri") or ""),
+            api_base=str(data.get("api_base") or "").rstrip("/"),
+            activation_token=str(data.get("activation_token") or ""),
+            wifi_ssid=data.get("wifi_ssid") or None,
+            wifi_pass=data.get("wifi_pass") or None,
+            firmware_version=data.get("firmware_version") or None,
+            source=source,
+        )
+        if not identity.model:
+            raise ToolError("任务缺少 model")
+        if not identity.activation_token:
+            identity.activation_token = identity.mqtt_password
+        _register_identity(identity.__dict__)
+        return identity
+
+    def summary(self) -> str:
+        parts = [
+            f"task={self.task_id or '-'}",
+            f"device_id={self.device_id}",
+            f"model={self.model}",
+            f"mqtt_user={self.mqtt_username}",
+            f"wifi={'set' if self.wifi_ssid else 'none'}",
+            f"token={'set' if self.activation_token else 'missing'}",
+        ]
+        return " ".join(parts)
+
+
+def load_task_file(path: str) -> tuple[Identity, dict[str, Any]]:
+    candidate = Path(path).expanduser()
+    try:
+        data = json.loads(candidate.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ToolError(f"任务文件读取失败 {candidate}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ToolError("任务文件必须是 JSON object")
+    raw_identity = data.get("identity") if isinstance(data.get("identity"), dict) else data
+    task_id = data.get("task_id") or raw_identity.get("task_id")
+    if task_id is not None and "task_id" not in raw_identity:
+        raw_identity = {**raw_identity, "task_id": task_id}
+    return Identity.from_dict(raw_identity, source=str(candidate)), data
+
+
+def save_task_file(path: str, task_id: str, identity: dict[str, Any]) -> Path:
+    target = Path(path).expanduser()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"task_id": task_id, "identity": identity, "saved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    tmp = target.with_suffix(target.suffix + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        json.dump(payload, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    os.replace(tmp, target)
+    os.chmod(target, 0o600)
+    return target
+
+
+# ---------------------------------------------------------------------------
+# Build / NVS
+# ---------------------------------------------------------------------------
+
+
+def build_firmware(manifest: dict[str, Any]) -> None:
+    root = project_dir(manifest)
+    cmd = manifest["build_cmd"]
+    if not isinstance(cmd, list) or not cmd:
+        raise ToolError("manifest build_cmd 必须是命令数组")
+    log(f"构建固件: {' '.join(cmd)} (cwd={root})")
+    result = subprocess.run(cmd, cwd=root)
+    if result.returncode != 0:
+        raise ToolError(f"固件构建失败，退出码 {result.returncode}", EXIT_FLASH)
+    for name, path in artifact_paths(manifest).items():
+        if not path.exists():
+            raise ToolError(f"构建产物缺失: {name} -> {path}", EXIT_FLASH)
+
+
+def _nvs_generator_cmd() -> list[str]:
+    override = os.environ.get("NVS_PARTITION_GEN")
+    if override:
+        return shlex.split(override)
+    if shutil.which("uv"):
+        # Prefer the local uv cache: provisioning often runs on an isolated
+        # production-line network. generate_nvs_image() retries online if the
+        # package is not cached yet.
+        return [
+            "uv",
+            "run",
+            "--offline",
+            "--with",
+            "esp-idf-nvs-partition-gen",
+            "python",
+            "-m",
+            "esp_idf_nvs_partition_gen",
+        ]
+    raise ToolError(
+        "缺少 NVS 镜像生成器。安装 uv，或设置 NVS_PARTITION_GEN 指向 "
+        "esp_idf_nvs_partition_gen 命令。"
+    )
+
+
+def nvs_rows(identity: Identity) -> list[list[str]]:
+    rows: list[list[str]] = [["key", "type", "encoding", "value"]]
+
+    def namespace(name: str) -> None:
+        rows.append([name, "namespace", "", ""])
+
+    def string(key: str, value: str | None) -> None:
+        if value:
+            rows.append([key, "data", "string", str(value)])
+
+    if identity.wifi_ssid:
+        namespace("wifi")
+        string("ssid", identity.wifi_ssid)
+        string("pass", identity.wifi_pass or "")
+
+    namespace("prov")
+    string("device_id", identity.device_id)
+    string("mqtt_uri", identity.mqtt_uri)
+    string("mqtt_user", identity.mqtt_username)
+    string("mqtt_pass", identity.mqtt_password)
+    string("api_base", identity.api_base)
+    string("activation", identity.activation_token)
+
+    for row in rows[1:]:
+        key = row[0]
+        if row[1] == "namespace":
+            require(len(key) <= 15, f"NVS namespace 超过 15 字符: {key}")
+        else:
+            require(len(key) <= 15, f"NVS key 超过 15 字符: {key}")
+            require(len(str(row[3]).encode("utf-8")) <= 4000, f"NVS 值过长: {key}")
+    return rows
+
+
+def generate_nvs_image(identity: Identity, manifest: dict[str, Any], out_path: Path) -> None:
+    rows = nvs_rows(identity)
+    size = str(manifest["nvs"]["size"])
+    with tempfile.TemporaryDirectory(prefix="sb-nvs-") as tmp:
+        csv_path = Path(tmp) / "nvs.csv"
+        with csv_path.open("w", newline="") as fh:
+            writer = csv.writer(fh)
+            writer.writerows(rows)
+        cmd = _nvs_generator_cmd() + ["generate", str(csv_path), str(out_path), size]
+        log(f"生成 NVS 镜像: {out_path.name} size={size} keys={len(rows) - 1}")
+        result = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True)
+        if result.returncode != 0 and "--offline" in cmd:
+            # First run on a machine without the package in uv's cache: retry
+            # once with network access. Offline-capable lines never hit this.
+            online = [part for part in cmd if part != "--offline"]
+            result = subprocess.run(online, cwd=tmp, capture_output=True, text=True)
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        raise ToolError(f"NVS 镜像生成失败: {detail}", EXIT_FLASH)
+    expected = int(size, 0)
+    actual = out_path.stat().st_size if out_path.exists() else 0
+    if actual != expected:
+        raise ToolError(f"NVS 镜像大小错误: {actual} != {expected}", EXIT_VERIFY)
+
+
+# ---------------------------------------------------------------------------
+# esptool
+# ---------------------------------------------------------------------------
+
+
+def esptool_cmd() -> list[str]:
+    override = os.environ.get("ESPTOOL")
+    if override:
+        return shlex.split(override)
+    local = Path.home() / ".platformio/packages/tool-esptool/esptool"
+    if local.exists():
+        return [str(local)]
+    if shutil.which("esptool"):
+        return ["esptool"]
+    if shutil.which("uvx"):
+        return ["uvx", "--from", "esptool", "esptool"]
+    raise ToolError("找不到 esptool；设置 ESPTOOL 或安装 esptool/uv")
+
+
+def _flash_opts(manifest: dict[str, Any]) -> list[str]:
+    flash = manifest["flash"]
+    return [
+        "--flash-mode",
+        str(flash.get("mode", "dio")),
+        "--flash-freq",
+        str(flash.get("freq", "80m")),
+        "--flash-size",
+        str(flash.get("size", "16MB")),
+    ]
+
+
+def _base_cmd(manifest: dict[str, Any], port: str, before: str) -> list[str]:
+    flash = manifest["flash"]
+    cmd = esptool_cmd() + [
+        "--chip",
+        str(manifest["chip"]),
+        "-p",
+        port,
+        "-b",
+        str(flash.get("baud", 460800)),
+    ]
+    if before:
+        cmd += ["--before", before]
+    cmd += ["--after", "watchdog-reset"]
+    return cmd
+
+
+def _run(cmd: list[str], *, timeout: float = 900.0, ok_codes: Iterable[int] = (0,)) -> None:
+    log("$ " + " ".join(shlex.quote(part) for part in cmd))
+    try:
+        result = subprocess.run(cmd, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise FlashError(f"esptool 超时（{timeout:.0f}s）") from exc
+    if result.returncode not in ok_codes:
+        raise FlashError(f"esptool 失败，退出码 {result.returncode}")
+
+
+def backup_flash(port: str, manifest: dict[str, Any], path: Path, before: str = "usb-reset") -> None:
+    size = str(manifest["flash"].get("backup_bytes", "0x1000000"))
+    expected = int(size, 0)
+    if path.exists() and path.stat().st_size == expected:
+        log(f"备份已存在，复用: {path}")
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cmd = _base_cmd(manifest, port, before) + ["read-flash", "0", size, str(path)]
+    _run(cmd)
+    actual = path.stat().st_size if path.exists() else 0
+    if actual != expected:
+        raise FlashError(f"备份大小错误: {actual} != {expected}")
+    log(f"整片备份完成: {path} sha256={sha256_file(path)}")
+
+
+def flash_full(
+    port: str,
+    manifest: dict[str, Any],
+    *,
+    artifacts: dict[str, Path],
+    nvs_image: Path,
+    before: str,
+) -> None:
+    offsets = manifest["offsets"]
+    pairs: list[str] = []
+
+    def add(offset_key: str, path: Path) -> None:
+        pairs.extend([str(offsets[offset_key]), str(path)])
+
+    add("bootloader", artifacts["bootloader"])
+    add("partition_table", artifacts["partition_table"])
+    add("nvs", nvs_image)
+    add("boot_app0", artifacts["boot_app0"])
+    add("app", artifacts["app"])
+    cmd = _base_cmd(manifest, port, before) + ["write-flash", "-z", *_flash_opts(manifest), *pairs]
+    _run(cmd)
+
+
+def flash_app(
+    port: str, manifest: dict[str, Any], *, artifacts: dict[str, Path], before: str
+) -> None:
+    offset = str(manifest["offsets"]["app"])
+    cmd = _base_cmd(manifest, port, before) + [
+        "write-flash",
+        "-z",
+        *_flash_opts(manifest),
+        offset,
+        str(artifacts["app"]),
+    ]
+    _run(cmd)
+
+
+def verify_flash(
+    port: str,
+    manifest: dict[str, Any],
+    *,
+    artifacts: dict[str, Path],
+    nvs_image: Path | None,
+    mode: str,
+    before: str,
+) -> None:
+    offsets = manifest["offsets"]
+    pairs: list[str] = []
+
+    def add(offset_key: str, path: Path) -> None:
+        pairs.extend([str(offsets[offset_key]), str(path)])
+
+    if mode == "full":
+        add("bootloader", artifacts["bootloader"])
+        add("partition_table", artifacts["partition_table"])
+        if nvs_image is not None:
+            add("nvs", nvs_image)
+        add("boot_app0", artifacts["boot_app0"])
+        add("app", artifacts["app"])
+    elif mode == "app":
+        if nvs_image is not None:
+            add("nvs", nvs_image)
+        add("app", artifacts["app"])
+    elif mode == "nvs":
+        if nvs_image is None:
+            raise VerifyError("NVS 校验缺少镜像")
+        add("nvs", nvs_image)
+    else:
+        raise VerifyError(f"未知校验模式: {mode}")
+    cmd = _base_cmd(manifest, port, before) + [
+        "verify-flash",
+        *_flash_opts(manifest),
+        *pairs,
+    ]
+    _run(cmd)
+
+
+def read_mac(port: str, manifest: dict[str, Any], before: str) -> str | None:
+    cmd = esptool_cmd() + [
+        "--chip",
+        str(manifest["chip"]),
+        "-p",
+        port,
+        "--before",
+        before,
+        "--after",
+        "no-reset",
+        "read-mac",
+    ]
+    log("$ " + " ".join(shlex.quote(part) for part in cmd))
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    match = re.search(r"([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", result.stdout or "")
+    return match.group(0) if match else None
+
+
+# ---------------------------------------------------------------------------
+# Misc
+# ---------------------------------------------------------------------------
+
+
+def resolve_port(value: str | None) -> str:
+    if value:
+        return value
+    import glob
+
+    ports = sorted(glob.glob("/dev/cu.usbmodem*"))
+    if len(ports) == 1:
+        return ports[0]
+    if not ports:
+        raise ToolError("找不到串口 /dev/cu.usbmodem*，请用 --port 指定")
+    raise ToolError(f"串口不唯一，请用 --port 指定: {', '.join(ports)}")
+
+
+def parse_int(value: str | int) -> int:
+    if isinstance(value, int):
+        return value
+    return int(str(value), 0)

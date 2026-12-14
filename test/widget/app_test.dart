@@ -28,7 +28,8 @@ void main() {
   testWidgets('first launch goes to device binding', (tester) async {
     await pumpApp(tester, settings: const AppSettings());
     expect(find.text('添加设备'), findsOneWidget);
-    expect(find.text('绑定到我的账号'), findsOneWidget);
+    expect(find.text('下一步：连接设备 WiFi'), findsOneWidget);
+    expect(find.text('设备已联网，直接认领'), findsOneWidget);
     expect(find.text('跳过'), findsNothing);
   });
 
@@ -196,7 +197,7 @@ void main() {
     await pumpApp(tester);
     await tester.tap(find.bySemanticsLabel('添加设备'));
     await tester.pumpAndSettle();
-    expect(find.text('绑定到我的账号'), findsOneWidget);
+    expect(find.text('下一步：连接设备 WiFi'), findsOneWidget);
     handle.dispose();
   });
 

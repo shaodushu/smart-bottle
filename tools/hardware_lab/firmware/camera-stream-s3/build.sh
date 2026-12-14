@@ -11,7 +11,12 @@ if [[ -n "${PIO_BIN:-}" ]]; then
 elif command -v pio >/dev/null 2>&1; then
   PIO=(pio)
 elif command -v uvx >/dev/null 2>&1; then
-  PIO=(uvx --from platformio pio)
+  # Prefer the cached package: lab/production networks are often offline.
+  if uvx --offline --from platformio pio --version >/dev/null 2>&1; then
+    PIO=(uvx --offline --from platformio pio)
+  else
+    PIO=(uvx --from platformio pio)
+  fi
 else
   echo "需要 pio 或 uvx（brew install platformio / brew install uv）" >&2
   exit 1

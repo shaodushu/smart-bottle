@@ -12,7 +12,7 @@ from app.api.deps import (
     require_app_user,
 )
 from app.core.config import Settings
-from app.core.constants import DeviceEventType
+from app.core.constants import DeviceEventType, DeviceStatus
 from app.core.security import normalize_bind_code
 from app.core.time import utcnow
 from app.db.models import Device, UserDevice
@@ -37,6 +37,7 @@ from app.schemas.app import (
     WaterReadingOut,
 )
 from app.schemas.auth_app import BindDeviceIn
+from app.schemas.provisioning import ClaimCodeOut
 from app.services.app_service import (
     _clamp_float,
     _clamp_int,
@@ -64,6 +65,7 @@ from app.services.binding_service import rotate_bind_code
 from app.services.command_service import CommandBroker
 from app.services.device_service import normalize_device_id
 from app.services.event_service import add_device_event
+from app.services.provisioning_service import request_claim_code, verify_claim_code
 
 router = APIRouter(prefix="/api/v1/app", tags=["app"])
 
@@ -125,6 +127,22 @@ async def list_devices(
     return await device_options(session, auth.user.id)
 
 
+@router.post("/devices/{device_id}/claim-code", response_model=ClaimCodeOut, status_code=202)
+async def request_device_claim_code(
+    device_id: str,
+    session: AsyncSession = Depends(get_session),
+    auth: AppAuthContext = Depends(require_app_user),
+) -> ClaimCodeOut:
+    await request_claim_code(
+        session,
+        auth.settings,
+        device_id=device_id,
+        user_email=auth.user.email,
+        user_id=auth.user.id,
+    )
+    return ClaimCodeOut(message="认领码已发送到账号邮箱")
+
+
 @router.post("/devices/bind", response_model=AppDeviceOut)
 async def bind_device(
     request: Request,
@@ -134,7 +152,10 @@ async def bind_device(
 ) -> AppDeviceOut:
     normalized = normalize_device_id(payload.device_id)
     device = await session.get(Device, normalized)
-    if device is None:
+    if device is None or device.status in (
+        DeviceStatus.DISABLED.value,
+        DeviceStatus.RETIRED.value,
+    ):
         raise HTTPException(status_code=404, detail="设备不存在或绑定码错误")
 
     now = utcnow()
@@ -143,17 +164,23 @@ async def bind_device(
         # Already ours: re-binding is a no-op, no code needed.
         return app_device(device, now)
 
-    if (
-        not device.bind_code
-        or normalize_bind_code(device.bind_code) != normalize_bind_code(payload.bind_code)
-    ):
-        raise HTTPException(status_code=404, detail="设备不存在或绑定码错误")
-
     owner = await session.scalar(
         select(UserDevice.user_id).where(UserDevice.device_id == device.id)
     )
     if owner is not None:
         raise HTTPException(status_code=409, detail="设备已被其他账号绑定")
+
+    if device.claim_required or device.claim_code_hash:
+        if not await verify_claim_code(
+            session, auth.settings, device=device, code=payload.bind_code
+        ):
+            await session.commit()
+            raise HTTPException(status_code=404, detail="设备不存在或绑定码错误")
+    elif (
+        not device.bind_code
+        or normalize_bind_code(device.bind_code) != normalize_bind_code(payload.bind_code)
+    ):
+        raise HTTPException(status_code=404, detail="设备不存在或绑定码错误")
 
     session.add(UserDevice(user_id=auth.user.id, device_id=device.id, bound_at=now))
     await add_device_event(
@@ -163,7 +190,12 @@ async def bind_device(
         message=f"绑定到账号 {auth.user.email}",
         meta={"user_id": auth.user.id},
     )
-    await rotate_bind_code(session, device)
+    device.status = DeviceStatus.BOUND.value
+    if device.claim_required:
+        device.bind_code = None
+        device.bind_code_set_at = None
+    else:
+        await rotate_bind_code(session, device)
     await session.commit()
     await _publish_state(request, device.id)
     return app_device(device, now)
@@ -185,7 +217,17 @@ async def unbind_device(
         message=f"账号 {auth.user.email} 解绑",
         meta={"user_id": auth.user.id},
     )
-    await rotate_bind_code(session, device)
+    if device.claim_required:
+        device.claim_code_hash = None
+        device.claim_code_expires_at = None
+        device.claim_code_sent_at = None
+        device.claim_code_attempts = 0
+        device.bind_code = None
+        device.bind_code_set_at = None
+    else:
+        await rotate_bind_code(session, device)
+    if device.status == DeviceStatus.BOUND.value:
+        device.status = DeviceStatus.ACTIVE.value
     await session.commit()
 
     publisher = getattr(request.app.state, "app_state_publisher", None)

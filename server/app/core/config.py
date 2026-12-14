@@ -81,6 +81,14 @@ class Settings(BaseSettings):
     smtp_starttls: bool = False
     smtp_use_ssl: bool = True
 
+    # Device provisioning / production line
+    device_auto_register: bool = False
+    station_api_keys: str = ""
+    claim_code_ttl_seconds: int = 600
+    claim_code_cooldown_seconds: int = 60
+    claim_code_hourly_limit: int = 5
+    claim_code_max_attempts: int = 5
+
     # Device / OTA behavior
     device_offline_after_seconds: int = 90
     command_republish_seconds: int = 120
@@ -102,6 +110,10 @@ class Settings(BaseSettings):
     @property
     def sync_database_url(self) -> str:
         return self.database_url.replace("+aiosqlite", "")
+
+    @property
+    def station_api_key_list(self) -> list[str]:
+        return [item.strip() for item in self.station_api_keys.split(",") if item.strip()]
 
     @property
     def credential_secret(self) -> str:

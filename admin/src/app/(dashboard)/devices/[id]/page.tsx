@@ -47,12 +47,30 @@ import {
 } from "@/lib/format";
 import type { BindCode, DeviceDetail, Heartbeat, TaskBrief } from "@/lib/types";
 
+const PROVISIONING_LABELS: Record<string, { text: string; color: string }> = {
+  pending: { text: "待烧录/待激活", color: "gold" },
+  active: { text: "已激活", color: "green" },
+  bound: { text: "已绑定", color: "blue" },
+  disabled: { text: "已停用", color: "red" },
+  retired: { text: "已报废", color: "default" },
+};
+
+function provisioningText(status: string): string {
+  return PROVISIONING_LABELS[status]?.text ?? status;
+}
+
+function provisioningColor(status: string): string {
+  return PROVISIONING_LABELS[status]?.color ?? "default";
+}
+
 export default function DeviceDetailPage() {
   const params = useParams<{ id: string }>();
   const deviceId = String(params.id);
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   const [editOpen, setEditOpen] = useState(false);
+  const [resendOpen, setResendOpen] = useState(false);
+  const [resendEmail, setResendEmail] = useState("");
   const [form] = Form.useForm<{ name: string; notes?: string }>();
 
   const device = useQuery({
@@ -79,6 +97,31 @@ export default function DeviceDetailPage() {
     onSuccess: () => {
       message.success("绑定码已轮换，旧绑定码立即失效");
       queryClient.invalidateQueries({ queryKey: ["device", deviceId] });
+    },
+    onError: (error: Error) => message.error(error.message),
+  });
+
+  const resendClaim = useMutation({
+    mutationFn: (email: string) =>
+      apiPost(`/api/v1/admin/devices/${encodeURIComponent(deviceId)}/claim-code/resend`, {
+        email,
+      }),
+    onSuccess: () => {
+      message.success("认领码已发送到指定邮箱");
+      setResendOpen(false);
+      setResendEmail("");
+      queryClient.invalidateQueries({ queryKey: ["device", deviceId] });
+    },
+    onError: (error: Error) => message.error(error.message),
+  });
+
+  const revokeDevice = useMutation({
+    mutationFn: () =>
+      apiPost(`/api/v1/admin/devices/${encodeURIComponent(deviceId)}/revoke`, {}),
+    onSuccess: () => {
+      message.success("设备已吊销");
+      queryClient.invalidateQueries({ queryKey: ["device", deviceId] });
+      queryClient.invalidateQueries({ queryKey: ["devices"] });
     },
     onError: (error: Error) => message.error(error.message),
   });
@@ -202,7 +245,7 @@ export default function DeviceDetailPage() {
         subtitle={
           <Space wrap size={12}>
             <span className="mono">{data.id}</span>
-            <span>{modelLabel(data.model)}</span>
+            <span>{modelLabel(data.hardware_model ?? data.model)}</span>
             <span>{data.fw_version ? `v${data.fw_version}` : "固件未知"}</span>
             <span>最后心跳 {formatRelative(data.last_heartbeat_at)}</span>
           </Space>
@@ -391,8 +434,13 @@ export default function DeviceDetailPage() {
           </Card>
         </Col>
         <Col xs={24} xl={10}>
-          <Card variant="borderless" title="所有者与绑定码">
+          <Card variant="borderless" title="所有者与接入状态">
             <Descriptions column={1} size="small" colon={false}>
+              <Descriptions.Item label="接入状态">
+                <Tag color={provisioningColor(data.status)}>
+                  {provisioningText(data.status)}
+                </Tag>
+              </Descriptions.Item>
               <Descriptions.Item label="所有者">
                 {data.owner ? (
                   <Space size={8} wrap>
@@ -408,8 +456,18 @@ export default function DeviceDetailPage() {
               <Descriptions.Item label="绑定时间">
                 {data.owner ? formatDateTime(data.owner.bound_at) : "—"}
               </Descriptions.Item>
-              <Descriptions.Item label="绑定码">
-                {data.bind_code ? (
+              <Descriptions.Item label="烧录时间">
+                {data.provisioned_at ? formatDateTime(data.provisioned_at) : "—"}
+              </Descriptions.Item>
+              <Descriptions.Item label="激活时间">
+                {data.activated_at ? formatDateTime(data.activated_at) : "—"}
+              </Descriptions.Item>
+              <Descriptions.Item label="认领方式">
+                {data.claim_required ? (
+                  <span className="muted">
+                    邮件认领码（设备联网后由用户在 App 申请，后台不展示明文）
+                  </span>
+                ) : data.bind_code ? (
                   <Space size={8} wrap>
                     <Typography.Text code copyable className="mono">
                       {data.bind_code}
@@ -425,25 +483,54 @@ export default function DeviceDetailPage() {
                 )}
               </Descriptions.Item>
             </Descriptions>
-            <Space style={{ marginTop: 8 }}>
-              <Popconfirm
-                title="轮换绑定码？"
-                description="旧绑定码立即失效，已绑定的账号不受影响。"
-                okText="轮换"
-                cancelText="取消"
-                onConfirm={() => rotateCode.mutate()}
-              >
+            <Space style={{ marginTop: 8 }} wrap>
+              {data.claim_required ? (
                 <Button
                   size="small"
                   icon={<KeyOutlined />}
-                  loading={rotateCode.isPending}
+                  disabled={!!data.owner || data.status !== "active"}
+                  onClick={() => setResendOpen(true)}
                 >
-                  轮换绑定码
+                  重发认领码
                 </Button>
-              </Popconfirm>
+              ) : (
+                <Popconfirm
+                  title="轮换绑定码？"
+                  description="旧绑定码立即失效，已绑定的账号不受影响。"
+                  okText="轮换"
+                  cancelText="取消"
+                  onConfirm={() => rotateCode.mutate()}
+                >
+                  <Button
+                    size="small"
+                    icon={<KeyOutlined />}
+                    loading={rotateCode.isPending}
+                  >
+                    轮换绑定码
+                  </Button>
+                </Popconfirm>
+              )}
+              {(data.status === "disabled" || data.status === "retired") ? (
+                <Tag color="red">已停用</Tag>
+              ) : (
+                <Popconfirm
+                  title="吊销这台设备？"
+                  description="dynsec 客户端会被禁用，设备将无法再连接；此操作不可自动恢复。"
+                  okText="吊销"
+                  cancelText="取消"
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => revokeDevice.mutate()}
+                >
+                  <Button size="small" danger loading={revokeDevice.isPending}>
+                    吊销设备
+                  </Button>
+                </Popconfirm>
+              )}
             </Space>
             <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>
-              App 添加设备时需输入设备 ID 与绑定码；绑定成功后绑定码自动轮换。
+              {data.claim_required
+                ? "设备联网并 active 后，用户在 App 输入设备 ID 申请认领码；码只发到账号邮箱，绑定成功即作废。"
+                : "旧设备仍使用绑定码：App 添加设备时输入设备 ID 与绑定码，绑定成功后自动轮换。"}
             </div>
           </Card>
           <Card variant="borderless" title="最近事件" style={{ marginTop: 16 }}>
@@ -500,6 +587,26 @@ export default function DeviceDetailPage() {
           locale={{ emptyText: "还没有心跳" }}
         />
       </Card>
+
+      <Modal
+        title="重发认领码"
+        open={resendOpen}
+        onCancel={() => setResendOpen(false)}
+        onOk={() => resendClaim.mutate(resendEmail.trim())}
+        confirmLoading={resendClaim.isPending}
+        okText="发送"
+        cancelText="取消"
+        okButtonProps={{ disabled: !resendEmail.trim() }}
+      >
+        <p className="muted" style={{ marginTop: 0 }}>
+          认领码会发到该邮箱，10 分钟内有效。请先与用户核实身份，后台不会展示明文。
+        </p>
+        <Input
+          placeholder="用户邮箱"
+          value={resendEmail}
+          onChange={(event) => setResendEmail(event.target.value)}
+        />
+      </Modal>
 
       <Modal
         title="编辑设备"

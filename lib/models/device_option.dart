@@ -29,6 +29,8 @@ class DeviceOption {
         return '桌面基座';
       case 'bottle-base-c3':
         return '检测底座';
+      case 'camera-stream-s3':
+        return '摄像头';
       default:
         return model.isEmpty ? '未知型号' : model;
     }

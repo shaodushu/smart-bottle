@@ -11,11 +11,14 @@ from app.api.admin.deployments import router as deployments_router
 from app.api.admin.devices import router as devices_router
 from app.api.admin.events import router as events_router
 from app.api.admin.firmwares import router as firmwares_router
+from app.api.admin.provisioning import router as admin_provisioning_router
 from app.api.admin.stats import router as stats_router
 from app.api.admin.users import router as users_router
 from app.api.app.auth import router as app_auth_router
 from app.api.app.router import router as app_router
+from app.api.device.activate import router as device_activate_router
 from app.api.device.download import router as device_download_router
+from app.api.station import router as station_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.core.time import utcnow
@@ -184,6 +187,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(users_router)
     app.include_router(events_router)
     app.include_router(device_download_router)
+    app.include_router(device_activate_router)
+    app.include_router(admin_provisioning_router)
+    app.include_router(station_router)
     app.include_router(app_auth_router)
     app.include_router(app_router)
 

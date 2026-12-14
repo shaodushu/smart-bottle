@@ -4,6 +4,7 @@ import json
 import logging
 
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
@@ -105,6 +106,15 @@ class MessageHandler:
         if claimed_id and str(claimed_id).strip().lower() != device_id:
             logger.warning("device_id/topic mismatch on %s", topic)
             return
+
+        if not self.settings.device_auto_register:
+            async with self.session_factory() as probe:
+                exists = await probe.scalar(
+                    select(Device.id).where(Device.id == device_id)
+                )
+            if exists is None:
+                logger.warning("未预建设备 %s 的消息已丢弃", device_id)
+                return
 
         resolved: tuple[str, str, dict] | None = None
         publish_state = False

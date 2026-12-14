@@ -14,6 +14,9 @@ import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_toast.dart';
 import '../auth/auth_widgets.dart';
 
+/// 标准接入：输入设备 ID → BLE 配网 → 设备联网激活 → 邮件认领码绑定。
+///
+/// 旧设备仍保留“绑定码”路径；新设备不再随包装发放认领码。
 class AddDeviceScreen extends ConsumerStatefulWidget {
   const AddDeviceScreen({super.key});
 
@@ -26,6 +29,7 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
   late final TextEditingController _bindCodeController;
   late final FocusNode _deviceIdFocus;
   late final FocusNode _bindCodeFocus;
+  bool _showLegacy = false;
 
   @override
   void initState() {
@@ -63,40 +67,27 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
       title: '添加设备',
       children: [
         Text(
-          '设备 ID 和绑定码都在设备页/包装上；也可以在管理端设备详情里查看或轮换。'
-          '绑定成功后旧绑定码立即失效，下一步会用蓝牙把家里的 WiFi 写入设备。',
+          '新设备上电后会通过蓝牙广播。先填入设备 ID 或扫描包装上的 SN，'
+          '下一步把家里的 2.4G WiFi 写进设备；设备联网后，我们会把一次性认领码'
+          '发到你的账号邮箱，再完成绑定。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 14),
         AuthGroupCard(
-          focused: _bindGroupFocused,
-          child: Column(
-            children: [
-              AuthFieldRow(
-                controller: _deviceIdController,
-                focusNode: _deviceIdFocus,
-                icon: CupertinoIcons.rectangle_stack,
-                hint: '设备 ID，例如 sim-dock-01',
-                focused: _deviceIdFocus.hasFocus,
-                textInputAction: TextInputAction.next,
-                onSubmitted: (_) => _bindCodeFocus.requestFocus(),
-              ),
-              const AuthGroupDivider(),
-              AuthFieldRow(
-                controller: _bindCodeController,
-                focusNode: _bindCodeFocus,
-                icon: CupertinoIcons.lock,
-                hint: '绑定码',
-                focused: _bindCodeFocus.hasFocus,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _bindManual(),
-              ),
-            ],
+          focused: _bindGroupFocused && !_showLegacy,
+          child: AuthFieldRow(
+            controller: _deviceIdController,
+            focusNode: _deviceIdFocus,
+            icon: CupertinoIcons.rectangle_stack,
+            hint: '设备 ID，例如 cam-0001',
+            focused: _deviceIdFocus.hasFocus,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _goWifi(),
           ),
         ),
         const SizedBox(height: 8),
         Text(
-          '绑定码只用于确认设备归属，不会存到设备上；设备已被其他账号绑定时需先在管理端解绑。',
+          '设备 ID 印在机身或包装上；它只用于识别设备，不含密钥。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         if (failure != null) ...[
@@ -108,22 +99,59 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
         ],
         const SizedBox(height: 14),
         AppButton(
-          label: connecting ? '正在绑定…' : '绑定到我的账号',
-          loading: connecting,
+          label: '下一步：连接设备 WiFi',
+          icon: CupertinoIcons.wifi,
           expand: true,
-          onPressed: connecting ? null : _bindManual,
+          onPressed: connecting ? null : _goWifi,
         ),
+        const SizedBox(height: 8),
+        AppButton(
+          label: '设备已联网，直接认领',
+          variant: AppButtonVariant.soft,
+          expand: true,
+          onPressed: connecting ? null : _goClaim,
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: TextButton(
+            onPressed: connecting
+                ? null
+                : () => setState(() => _showLegacy = !_showLegacy),
+            child: Text(_showLegacy ? '收起旧设备绑定码' : '旧设备：用绑定码绑定'),
+          ),
+        ),
+        if (_showLegacy) ...[
+          AuthGroupCard(
+            focused: _bindGroupFocused,
+            child: AuthFieldRow(
+              controller: _bindCodeController,
+              focusNode: _bindCodeFocus,
+              icon: CupertinoIcons.lock,
+              hint: '旧设备绑定码',
+              focused: _bindCodeFocus.hasFocus,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _bindLegacy(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          AppButton(
+            label: connecting ? '正在绑定…' : '用绑定码绑定',
+            loading: connecting,
+            expand: true,
+            onPressed: connecting ? null : _bindLegacy,
+          ),
+        ],
         const SizedBox(height: 12),
         Text(
-          '还没有设备？先给设备上电，再在管理端登记设备并获取绑定码。',
+          '设备联网后如果暂时收不到认领码，等 20–30 秒再试；'
+          '设备没联网时可以回到上一步重新配网。',
           style: TextStyle(fontSize: 13, height: 1.6, color: tokens.sub),
         ),
       ],
     );
   }
 
-  Future<void> _bindManual() async {
-    FocusScope.of(context).unfocus();
+  String? _validatedId() {
     final id = _deviceIdController.text.trim().toLowerCase();
     if (!RegExp(r'^[a-z0-9][a-z0-9_-]{2,63}$').hasMatch(id)) {
       showAppToast(
@@ -131,11 +159,36 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
         '设备 ID 需为 3–64 位小写字母、数字、下划线或中划线',
         tone: AppToastTone.error,
       );
-      return;
+      return null;
     }
+    return id;
+  }
+
+  void _goWifi() {
+    FocusScope.of(context).unfocus();
+    final id = _validatedId();
+    if (id == null) return;
+    context.go(
+      '${RoutePaths.wifiSetup}?device=${Uri.encodeQueryComponent(id)}&then=claim',
+    );
+  }
+
+  void _goClaim() {
+    FocusScope.of(context).unfocus();
+    final id = _validatedId();
+    if (id == null) return;
+    context.go(
+      '${RoutePaths.claimDevice}?device=${Uri.encodeQueryComponent(id)}',
+    );
+  }
+
+  Future<void> _bindLegacy() async {
+    FocusScope.of(context).unfocus();
+    final id = _validatedId();
+    if (id == null) return;
     final code = _bindCodeController.text.trim();
     if (code.isEmpty) {
-      showAppToast(context, '请填写绑定码', tone: AppToastTone.error);
+      showAppToast(context, '请填写旧设备绑定码', tone: AppToastTone.error);
       return;
     }
     final device = Device(

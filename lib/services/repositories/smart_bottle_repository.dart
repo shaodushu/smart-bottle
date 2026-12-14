@@ -22,6 +22,9 @@ abstract interface class SmartBottleRepository {
     String? bindCode,
   });
 
+  /// 设备联网激活后申请邮件认领码。
+  Future<String> requestClaimCode(String deviceId);
+
   Future<Device> unbindDevice();
 
   Future<List<DrinkDay>> loadDrinkDays({int count = 7});

@@ -10,6 +10,7 @@ import '../screens/device/device_screen.dart';
 import '../screens/drink/drink_screen.dart';
 import '../screens/home/home_screen.dart';
 import '../screens/onboarding/add_device_screen.dart';
+import '../screens/onboarding/claim_device_screen.dart';
 import '../screens/onboarding/wifi_setup_screen.dart';
 import '../screens/posture/posture_screen.dart';
 import '../screens/profile/profile_screen.dart';
@@ -99,6 +100,16 @@ GoRouter createAppRouter({
             pageBuilder: (context, state) => cupertinoPage(
               state,
               WifiSetupScreen(
+                deviceId: state.uri.queryParameters['device'] ?? '',
+                thenClaim: state.uri.queryParameters['then'] == 'claim',
+              ),
+            ),
+          ),
+          GoRoute(
+            path: 'claim',
+            pageBuilder: (context, state) => cupertinoPage(
+              state,
+              ClaimDeviceScreen(
                 deviceId: state.uri.queryParameters['device'] ?? '',
               ),
             ),

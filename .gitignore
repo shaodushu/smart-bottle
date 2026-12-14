@@ -81,6 +81,12 @@ tools/device_sim/__pycache__/
 admin/out/
 admin/.env.local
 
+# Device provisioning tools (task files contain per-device secrets)
+tools/provision/__pycache__/
+tools/provision/tasks/
+tools/provision/*.bin
+tools/provision/*.csv.tmp
+
 # Posture validation tool (local data / venv / model)
 tools/posture_lab/.venv/
 tools/posture_lab/__pycache__/

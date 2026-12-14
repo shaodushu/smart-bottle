@@ -94,7 +94,7 @@ export default function OnboardingPage() {
           </Descriptions.Item>
           <Descriptions.Item label="设备绑定">
             <Tag color={info.app_bind_required ? "blue" : "default"}>
-              {info.app_bind_required ? "需要绑定码" : "无需绑定"}
+              {info.app_bind_required ? "邮件认领码（旧设备绑定码）" : "无需绑定"}
             </Tag>
           </Descriptions.Item>
           <Descriptions.Item label="App state topic" span={2}>
@@ -105,7 +105,7 @@ export default function OnboardingPage() {
         </Descriptions>
         <div className="muted" style={{ fontSize: 13, marginTop: 12 }}>
           App 用户登录后获得自己的 Bearer token 与 MQTT 凭证，MQTT 只能订阅{" "}
-          <span className="mono">u/&lt;自己的 user_id&gt;/#</span>。绑定设备需要管理员在设备详情页提供的绑定码；密码与
+          <span className="mono">u/&lt;自己的 user_id&gt;/#</span>。新设备联网激活后，用户在 App 申请邮件认领码；旧设备仍由管理员在设备详情页提供绑定码。密码与
           token 只放在服务器 <span className="mono">deploy/.env</span>，本页不展示。Flutter 用
           <span className="mono"> --dart-define=API_HOST=... --dart-define=API_PORT=... </span> 联调。
         </div>

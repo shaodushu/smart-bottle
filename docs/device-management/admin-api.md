@@ -38,10 +38,15 @@ Base：`/api/v1/admin`。除登录外，所有接口要求 `sb_admin_session` Ht
 ## 设备
 
 - `GET /devices?q=&online=true|false&model=&fw_version=&page=&page_size=&sort=last_seen_at&order=desc`
-  - 设备字段：`id,name,model,fw_version,online,offline_reason,last_seen_at,last_heartbeat_at,rssi_dbm,uptime_s,free_heap_bytes,ip_address,ssid,weight_g,calibration_error_g,water_temp_c,tds_ppm,turbidity_ntu,battery_pct,distance_cm,chip,mac,notes,last_seen_seconds_ago,active_task`
-- `GET /devices/{id}`：详情 + 最近 60 条心跳 + 最近 5 个任务 + 最近 20 个事件 + `business`（今日饮水/坐姿/提醒/最近水质）+ `recent_activity`（四类业务事件合并，最多 20 条）+ `owner`（`id/email/display_name/bound_at`，未绑定为 `null`）+ `bind_code`/`bind_code_set_at`。
+  - 设备字段：`id,name,model,fw_version,online,offline_reason,last_seen_at,last_heartbeat_at,rssi_dbm,uptime_s,free_heap_bytes,ip_address,ssid,weight_g,calibration_error_g,water_temp_c,tds_ppm,turbidity_ntu,battery_pct,distance_cm,chip,mac,notes,status,provisioned_at,activated_at,claim_required,last_seen_seconds_ago,active_task`
+- `GET /devices?status=pending|active|bound|disabled|retired`：按接入状态筛选；`sort` 支持 `status`。
+- `GET /devices/{id}`：详情 + 最近 60 条心跳 + 最近 5 个任务 + 最近 20 个事件 + `business`（今日饮水/坐姿/提醒/最近水质）+ `recent_activity`（四类业务事件合并，最多 20 条）+ `owner`（`id/email/display_name/bound_at`，未绑定为 `null`）+ 旧设备 `bind_code`/`bind_code_set_at`。新设备 `bind_code=null`，不展示认领码明文。
 - `PATCH /devices/{id}`：`{"name":"...","notes":"..."}`；审计。
-- `POST /devices/{id}/bind-code`：轮换设备绑定码，返回 `{"bind_code","created_at"}`；审计 `device_bind_code_rotated`。绑定码明文，只在本接口与设备详情可见。
+- `POST /devices/{id}/bind-code`：旧设备轮换绑定码，返回 `{"bind_code","created_at"}`；审计 `device_bind_code_rotated`。新设备不应调用（App 用邮件认领码）。
+- `POST /devices/{id}/claim-code/resend`：`{"email":"user@example.com"}`；仅 `claim_required=true` 且未绑定的 `active` 设备；受 60 秒冷却/每小时 5 次限制；审计 `device_claim_code_resent`，不返回明文。
+- `POST /devices/{id}/revoke`：置 `disabled` 并 dynsec `disableClient`；审计 `device_revoked`。
+- `POST /provisioning/tasks`：`{device_id,model,name?,wifi_ssid?,wifi_pass?,firmware_version?,rework?}`；预建一机一密并返回 `{task_id,device_id,model,status}`；审计 `provisioning_task_created`。
+- `GET /provisioning/tasks/{task_id}`：任务状态、固件 SHA、工位、错误。
 - `GET /devices/{id}/heartbeats?limit=60`
 - `GET /devices/{id}/tasks?page=&page_size=`
 

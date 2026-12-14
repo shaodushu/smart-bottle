@@ -1,23 +1,71 @@
-# 设备 WiFi 配网（BLE）
+# 设备接入、WiFi 配网与认领
 
-真板 `camera-stream-s3` 不再依赖烧录时写死的 WiFi：绑定设备时，App 通过
-**BLE** 把家庭 WiFi 名称/密码写入板子，板子存进 NVS 后重启并连接。换网络只需
-重新配一次，不用重烧固件。
+本文覆盖 `camera-stream-s3` 的完整接入链路：工厂写入一机一密 → 用户 BLE 配网 →
+设备联网激活 → App 申请邮件认领码 → 绑定账号。方案背景见
+`plans/005-device-provisioning-standard.md`。
 
-> 早期方案是 SoftAP（手机连设备热点再提交凭据）。App 现已改为 BLE：手机不用
-> 切走当前 WiFi，失败也不会把手机留在设备热点上。板上仍保留 SoftAP 作为
-> 连不上 WiFi 时的兜底。
+## 标准流程
 
-## 用户流程
+```text
+工厂/后台                          用户 App                         设备
+────────                           ────────                         ────
+预建 Device + dynsec 客户端
+生成 32-hex 设备密钥
+整片烧录 NVS(prov) + 固件     →    上电，添加设备
+                                    BLE 写入家庭 2.4G WiFi      →   保存 NVS、重启
+                                                                    连 WiFi
+                                                                    POST /api/v1/device/activate
+后台 pending → active         ←                                    （device_id + token）
+                                    点“发送认领码到邮箱”
+后台生成 6 位一次性码
+发到当前登录账号邮箱          →
+                                    输入认领码                  →   绑定成功，claim code 作废
+```
 
-1. App「添加设备」输入设备 ID + 绑定码 → 服务端绑定成功（绑定码立即轮换）。
-2. App 进入「连接设备 WiFi」：搜索广播配网服务的设备（名称 `SB-S3-XXXX`）。
-3. 选择设备，填写 2.4G WiFi 名称和密码 → 写入。
-4. 板子保存到 NVS、通知 `saved`、约 1.2 s 后重启，连接新 WiFi。
-5. App 收到 `saved` 后完成引导并刷新首页；也可以「跳过，稍后设置」。
+- **认领码不随设备出厂**，机身/包装/标签只有 `device_id`。设备联网并 `active`
+  后，用户才能申请，后台把码发到账号邮箱。
+- 若产线已在 NVS 写入 WiFi（工位/实验室），设备上电即可激活，用户可直接走
+  “设备已联网，直接认领”。
+- 认领码 TTL 10 分钟、一次性、绑定或过期即作废；重发受 60 秒冷却、每小时 5 次、
+  最多 5 次尝试限制。
 
-账号绑定与服务端在线状态无关；BLE 这一步只影响设备能否连上家庭网络，失败不回滚
-账号绑定。
+## 设备身份与状态
+
+- `device_id`：3–64 位小写字母、数字、`_`、`-`；MQTT username = `device_id`。
+- 每设备 32-hex 随机密码，由后台创建时生成，同时写入 dynsec 和设备 NVS。
+- 状态机：`pending`（预建）→ `active`（设备联网）→ `bound`（用户认领）→
+  `disabled/retired`（吊销/报废）。
+- 新流程设备 `claim_required=true`；旧设备仍用明示绑定码（`claim_required=false`），
+  后台不会给旧设备发邮件认领码。
+- MQTT allowlist：`DEVICE_AUTO_REGISTER=false` 时，未预建设备的消息直接丢弃。
+
+## App 用户流程
+
+1. 「添加设备」输入设备 ID（或扫描包装 SN）。
+2. 新设备：点「下一步：连接设备 WiFi」→ BLE 写入家里 2.4G WiFi → 设备重启联网。
+   设备已联网：直接点「设备已联网，直接认领」。
+3. 认领页点「发送认领码到 `<账号邮箱>`」；后台校验设备 `active/在线` 且未绑定。
+4. 邮件收到 6 位码后输入，绑定成功；认领码立即作废。
+5. 绑定成功后设备归属该账号；解绑后设备回到 `active`，可被下一个账号重新认领。
+
+旧设备仍在「添加设备」页展开「旧设备：用绑定码绑定」，输入管理端/包装提供的
+`xxxx-xxxx-xxxx` 绑定码，绑定后再配网。
+
+## 激活回调
+
+`camera-stream-s3` 不连 MQTT，因此固件在 WiFi 连上后调用：
+
+```http
+POST /api/v1/device/activate
+Content-Type: application/json
+
+{"device_id":"cam-0001","activation_token":"<NVS prov/activation>","fw_version":"1.0.0","model":"camera-stream-s3"}
+```
+
+- 后台只存 token 的 HMAC-SHA256，不存明文；校验通过后 `pending → active`。
+- 幂等：设备每次重启都可调用；`disabled/retired` 返回 403。
+- 激活失败重试 3 次（间隔 3 s），串口日志只打印 `device_id` 与状态，不打印 token。
+- 其他直连 MQTT 的型号也可由首条 `hello/status/heartbeat` 触发 `active`。
 
 ## BLE GATT 约定
 
@@ -29,7 +77,8 @@
 | 设备信息 | `6f2a0004-7a3c-4e2b-9c5d-1a2b3c4d5e6f` | Read（JSON） |
 
 广播名 `SB-S3-XXXX`，后四位取自 eFuse MAC；广播包含配网服务 UUID，App 用它过滤
-扫描结果。
+扫描结果。设备信息 JSON 增加 `device_id` 与 `fw_version`（未烧录身份时无
+`device_id`）。
 
 ### 数据格式
 
@@ -43,7 +92,7 @@ PASS:password
 - `SSID:` 行长 ≤ 32 字节；`PASS:` 行长 ≤ 63 字节，可为空（开放网络）。
 - 板子收到 `PASS:` 行后立即保存并重启，不要求额外的 `APPLY`。
 - 单行缓冲上限 256 字节，超长返回 `error:line too long`。
-- `PING` → 状态 `pong`；`RESET` → 清空 NVS 中的 WiFi 后重启。
+- `PING` → 状态 `pong`；`RESET` → 清空 NVS WiFi 后重启。
 
 ### 状态值
 
@@ -57,49 +106,86 @@ PASS:password
 | `reset` | 已清空 NVS WiFi |
 | `error:*` | 参数或指令错误，例如 `error:ssid empty` |
 
-App 的写包大小取 `MTU - 3`，限制在 20–180 字节；默认 MTU 下 20 字节，不需要先协商
+App 写包大小取 `MTU - 3`，限制在 20–180 字节；默认 MTU 下 20 字节，不需要先协商
 MTU。
+
+## NVS 布局
+
+工厂烧录写入两个命名空间（`tools/provision` 生成镜像，offset `0x9000`，size
+`0x5000`）：
+
+| namespace | key | 说明 |
+| --- | --- | --- |
+| `wifi` | `ssid` / `pass` | 可选，工位/实验室 WiFi；用户 BLE 配网也会写这里 |
+| `prov` | `device_id` | 设备 ID |
+| `prov` | `mqtt_user` / `mqtt_pass` | 一机一密；camera 固件预留，不连 MQTT |
+| `prov` | `mqtt_uri` | MQTT WebSocket 地址 |
+| `prov` | `api_base` | 激活回调的 HTTP 根地址 |
+| `prov` | `activation` | 激活 token（= 设备 MQTT 密码；NVS key 上限 15 字符） |
+
+NVS key 最长 15 字符，故 token 键名是 `activation` 而不是 `activation_token`。
 
 ## 固件行为
 
 实现见 `tools/hardware_lab/firmware/camera-stream-s3/sketch.ino`：
 
-- 启动时读取 NVS（namespace `wifi`，键 `ssid` / `pass`）。
-- **NVS 优先于 `secrets.h`**：重新配网不会被烧录时的旧 SSID 覆盖。
-- NVS 为空才用 `secrets.h`（原型板的出厂兜底）；两者都没有则开 SoftAP
-  `s3cam-posture` / `posture1234` / `192.168.4.1`，并照常开 BLE 配网。
-- STA 连接成功时也保持 BLE 广播，方便已联网的设备随时改 WiFi。
-- 保存后 `ESP.restart()`；重启仍连不上会回到 SoftAP + BLE 配网。
+- 启动读 NVS `wifi`、`prov`；`wifi` 为空才回落 `secrets.h`（原型兜底），再没有则
+  SoftAP `s3cam-posture` / `posture1234` / `192.168.4.1`。
+- WiFi 已连接且 `prov/device_id` 存在时，后台任务调用激活接口（不阻塞摄像头启动）。
+- STA 连接成功时仍保持 BLE 广播，便于已联网设备随时改 WiFi。
+- 保存 WiFi 后 `ESP.restart()`。
 
 串口关键日志：
 
 ```text
+# prov identity device_id=cam-0001 api_base=http://... token=set
 # wifi creds from nvs ssid=...
+# wifi sta ip=...
+# activated device_id=cam-0001 status=200
 # ble provisioning ready name=SB-S3-XXXX
-# ble status: saved
-# rebooting to apply wifi credentials
 ```
 
-日志不打印 WiFi 密码。
+日志不打印 WiFi 密码或 activation token。
 
 ## 构建与烧录
 
+统一走 `tools/provision`，不再手工拼 esptool：
+
 ```bash
-cd tools/hardware_lab/firmware/camera-stream-s3
-uvx --from platformio pio run -e camera-stream-s3
-# 烧录（板子接 USB 后）
-uvx --from platformio pio run -e camera-stream-s3 -t upload
+# 后台建任务 + 导出本地任务文件
+python3 tools/provision/create_task.py --device-id cam-0001 --model camera-stream-s3
+
+# 整片烧录 + 读回校验 + 回传结果
+python3 tools/provision/flash_device.py --task-file ~/.config/smart-bottle/tasks/<id>.json \
+  --port /dev/cu.usbmodem1101 --backup ~/backups/cam-0001-16MB.bin
 ```
 
-`platformio.ini` 新增 `h2zero/NimBLE-Arduino@^2.6.0`（与 platform-espressif32 9.0.0 /
-Arduino core 4.x 匹配）。2026-12-13 实测：编译成功，RAM 23.3%、Flash 21.3%。
+研发只写 app：
+
+```bash
+python3 tools/provision/dev_flash.py --device-id dev-mac-01 --port /dev/cu.usbmodem1101
+```
+
+产线批量、技能边界与排障见 `.claude/skills/flash-device/SKILL.md`。型号参数在
+`tools/provision/manifests/camera-stream-s3.json`：16 MB、`default_16MB.csv`、NVS
+`0x9000/0x5000`、app `0x10000`。
+
+固件单独编译：
+
+```bash
+cd tools/hardware_lab/firmware/camera-stream-s3 && bash build.sh
+```
 
 ## App 侧
 
-- `lib/services/ble/provisioning_protocol.dart`：UUID、行格式、分片。
-- `lib/services/ble/wifi_provisioner.dart`：扫描、连接、写特征值、等待 `saved`。
-- `lib/providers/wifi_provisioning_provider.dart`：扫描/选择/写入状态机。
-- `lib/screens/onboarding/wifi_setup_screen.dart`：配网页面。
+- `lib/services/api/app_api_client.dart`：`requestClaimCode(deviceId)`。
+- `lib/screens/onboarding/add_device_screen.dart`：新设备配网 / 已联网直接认领 /
+  旧绑定码三个入口。
+- `lib/screens/onboarding/wifi_setup_screen.dart`：`thenClaim=true` 时配网完成回
+  认领页。
+- `lib/screens/onboarding/claim_device_screen.dart`：申请邮件认领码、输入 6 位码绑定。
+- `lib/services/ble/provisioning_protocol.dart`、`lib/services/ble/wifi_provisioner.dart`：
+  BLE 扫描/写入。
 - `flutter_blue_plus 2.3.17`（个人/非营利用途，连接时传 `License.nonprofit`）。
 
 平台声明：
@@ -112,17 +198,21 @@ Arduino core 4.x 匹配）。2026-12-13 实测：编译成功，RAM 23.3%、Flas
 
 | 项 | 结果 |
 | --- | --- |
-| 固件编译（含 NimBLE） | 通过（2026-12-13） |
-| 固件烧录与启动 | 通过：串口 `# ble provisioning ready name=SB-S3-EE68`，WiFi（`secrets.h`）与摄像头、HTTP 均正常 |
-| `flutter analyze` | 无问题 |
-| `flutter test` | 62 项通过（含协议分片、配网状态机、配网页错误态） |
-| App 真机/iOS 构建 | 插件集成后 `flutter run` 在 iPhone 18 Pro 模拟器启动成功 |
-| 手机 BLE 扫描 → 写入 → 设备重启 | 待真机实测（本机终端无蓝牙权限，iOS 模拟器无 BLE 外设） |
+| 后端 provisioning/激活/认领测试 | 58 项全通过（2026-12-14，含旧设备拒绝邮件认领） |
+| 固件编译（含 prov + 激活回调） | 通过（2026-12-14，Flash 22.5%） |
+| NVS 镜像生成 + 解析 | 通过：`wifi`/`prov` 两个 namespace、10 个 key 读回正确 |
+| 工具 dry-run / 本地 API 端到端 | 通过：创建任务 → 拉取 identity → 写 0600 任务文件 |
+| `flutter analyze` | No issues found |
+| `flutter test` | 64 项通过（含认领页发送/校验） |
+| 真机整片烧录 + 激活 | 待实测（需要在板子上执行，不自动跑） |
+| 手机 BLE 扫描 → 写入 → 设备重启 | 待真机实测（iOS 模拟器无 BLE 外设） |
 
 ## 已知边界
 
 - 广播常开，BLE 层没有配对/加密：附近的人也能连上并写入 WiFi。Demo 阶段可接受；
-  正式化建议加“按键进入配网 N 分钟”窗口、绑定码校验或 BLE passkey。
-- `RESET` 只清 NVS；如果固件仍带 `secrets.h`，重启后会回落到烧录 SSID。
+  正式化建议加“按键进入配网 N 分钟”窗口、BLE passkey。
+- 认领码是“知道 device_id + 登录账号”即可申请的弱证明；强证明可接订单/购买邮箱或
+  BLE 近场令牌（方案 §10）。
 - 设备只支持 2.4G；5G SSID 会连不上并回到配网模式。
-- 扫描/连接依赖系统蓝牙权限；iOS 模拟器通常没有真实 BLE 设备，需要真机验收。
+- `RESET` 只清 NVS WiFi；如果固件仍带 `secrets.h`，重启后会回落到烧录 SSID。
+- 目前公网入口是 HTTP 8080；启用 HTTPS/TLS 后再开 Secure Boot/Flash Encryption。

@@ -172,7 +172,7 @@ def app_device(device: Device, now: datetime) -> AppDeviceOut:
     return AppDeviceOut(
         id=device.id,
         name=device.name,
-        model=device.model,
+        model=device.hardware_model or device.model,
         online=device.online,
         weight_g=device.weight_g or 0,
         calibration_error_g=device.calibration_error_g,

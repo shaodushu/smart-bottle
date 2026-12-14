@@ -123,6 +123,25 @@ class DynsecAdmin:
             [{"command": "setClientPassword", "username": user_id, "password": password}]
         )
 
+    async def ensure_device(self, device_id: str, password: str) -> None:
+        """Create/refresh a per-device dynsec client (idempotent)."""
+        await self.run(
+            [
+                {
+                    "command": "createClient",
+                    "username": device_id,
+                    "password": password,
+                    "clientid": "",
+                    "textname": "",
+                    "textdescription": "provisioned device",
+                    "groups": [],
+                    "roles": [{"rolename": DEVICE_ROLE}],
+                }
+            ]
+        )
+        await self.set_password(device_id, password)
+        await self.enable(device_id)
+
     async def disable(self, user_id: str) -> None:
         await self.run([{"command": "disableClient", "username": user_id}])
 

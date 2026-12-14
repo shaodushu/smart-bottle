@@ -87,9 +87,9 @@ export default function DevicesPage() {
     },
     {
       title: "型号",
-      dataIndex: "model",
+      key: "model",
       width: 130,
-      render: (value: string) => modelLabel(value),
+      render: (_value, record) => modelLabel(record.hardware_model ?? record.model),
     },
     {
       title: "固件",

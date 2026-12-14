@@ -84,21 +84,37 @@ App 登录页只有邮箱 + 验证码两个输入；没有注册页、找回密�
   - 登出**不**吊销 MQTT——密码是账号级的，不是会话级的。
 - dynsec 调用失败只记 `WARNING`，不影响账号操作（`DynsecUnavailable` 被吞掉，返回 `mqtt: null`）。
 
-## 设备绑定
+## 设备绑定与认领
 
-绑定码是防抢注的凭证，只由管理端查看/轮换。
+新设备（`claim_required=true`）使用**邮件认领码**，绑定码不再随设备出厂：
 
-- 设备字段：`devices.bind_code`（明文）、`devices.bind_code_set_at`。格式 `xxxx-xxxx-xxxx`，字母表 `abcdefghjkmnpqrstuvwxyz23456789`（去掉易混字符），校验前统一去分隔符、转小写。
-- 启动迁移：`ensure_device_bind_codes` 给 `bind_code IS NULL` 的历史设备批量生成。
+- 设备预建时写 `devices.status=pending`、`claim_required=true`；设备联网激活后变
+  `active`。每设备 MQTT 密码为 32-hex 随机值，后台只存激活 token 的 HMAC。
+- `POST /api/v1/app/devices/{device_id}/claim-code`（登录用户）：
+  1. 设备不存在、未激活/未绑定状态 → 404「设备不存在或暂不可认领」；
+  2. 已被任何账号绑定 → 409；
+  3. 设备 `claim_required=false` → 409，提示改用旧绑定码；
+  4. 冷却 60 秒、每小时最多 5 次、每次 TTL 10 分钟；
+  5. 生成 6 位数字码，只存 HMAC-SHA256 + 过期时间 + 尝试次数，发送到当前账号邮箱。
 - `POST /api/v1/app/devices/bind` `{"device_id","bind_code"}`：
-  1. 设备不存在或码不匹配 → 404「设备不存在或绑定码错误」（两种情况不区分，防止枚举设备 ID）；
-  2. 已属于当前账号 → 幂等成功，不要求码；
-  3. 已被其他账号绑定 → 409「设备已被其他账号绑定」；
-  4. 成功 → 写 `user_devices`、`DeviceEvent(type=bound)`、**立即轮换绑定码**、发布 app state。
-- `DELETE /api/v1/app/devices/{device_id}`：删归属、写 `unbound` 事件、轮换绑定码、清除该用户的 retained state；设备业务数据（设置/语音/历史）保留，靠 `bound_at` 与下一个主人隔离。
-- 管理端：`GET /api/v1/admin/devices/{id}` 返回 `owner`、`bind_code`、`bind_code_set_at`；`POST /api/v1/admin/devices/{id}/bind-code` 轮换并返回新码（审计 `device_bind_code_rotated`）。
+  1. 设备不存在/停用/码错误 → 404「设备不存在或绑定码错误」（不区分，防枚举）；
+  2. 已属于当前账号 → 幂等成功；
+  3. 已被其他账号绑定 → 409；
+  4. 新流程校验认领码 hash/TTL/尝试次数（最多 5 次）；旧流程校验明示绑定码；
+  5. 成功 → 写 `user_devices`、`DeviceEvent(type=bound)`、`status=bound`、清空认领
+     字段；新流程不再生成 `bind_code`。
+- `DELETE /api/v1/app/devices/{device_id}`：删归属、写 `unbound`、`status=active`；
+  新流程清空认领字段，旧流程轮换绑定码。
+- 管理端：`GET /api/v1/admin/devices/{id}` 返回 `status/provisioned_at/activated_at/
+  claim_required`；`POST /api/v1/admin/devices/{id}/claim-code/resend` 需传
+  `{"email"}`，只对未绑定新设备、受同样的冷却/频率限制；`POST .../revoke` 置
+  `disabled` 并 dynsec `disableClient`。均记审计。
+- 旧设备（`claim_required=false`）继续用 `devices.bind_code` 明文 + 轮换逻辑：
+  格式 `xxxx-xxxx-xxxx`，管理端可查看/轮换；启动迁移 `ensure_device_bind_codes`
+  仍保留。
 
-**明文存储的边界**：绑定码要能被运营反复查看并口头/纸质交给用户，所以选择明文而非 hash。能读 DB 或管理端的人本就拥有高权限；绑定成功与解绑都会轮换，泄露窗口有限。正式化可改 hash + 一次性展示，代价是用户遗忘必须轮换。
+**明文存储的边界**：旧绑定码需要运营反复查看/口头转交，所以保留明文；新认领码只存
+hash，明文仅在邮件里出现一次。两种方式都不能当 MQTT 密码使用。
 
 ## 管理端用户接口
 
@@ -111,7 +127,7 @@ App 登录页只有邮箱 + 验证码两个输入；没有注册页、找回密�
 | POST | `/{user_id}/disable` | 禁用：撤销全部会话、epoch+1、dynsec `disableClient`；审计 |
 | POST | `/{user_id}/enable` | 启用：epoch+1、dynsec 新密码 + `enableClient`；审计 |
 | POST | `/{user_id}/sessions/revoke` | 撤销全部会话（不影响 MQTT）；审计 |
-| POST | `/{user_id}/devices/{device_id}/unbind` | 强制解绑：删归属、轮换绑定码、清 retained；审计 |
+| POST | `/{user_id}/devices/{device_id}/unbind` | 强制解绑：删归属、新流程清认领字段/旧流程轮换绑定码、设备回 `active`、清 retained；审计 |
 
 ## dynsec 运维
 

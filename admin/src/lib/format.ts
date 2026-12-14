@@ -45,6 +45,7 @@ export function signalLabel(rssi: number | null | undefined) {
 export function modelLabel(model: string | null | undefined) {
   if (model === "desk-dock-s3") return "桌面基座 S3";
   if (model === "bottle-base-c3") return "检测底座 C3";
+  if (model === "camera-stream-s3") return "摄像头 S3";
   return "未知型号";
 }
 

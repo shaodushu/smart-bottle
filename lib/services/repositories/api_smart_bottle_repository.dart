@@ -62,6 +62,11 @@ class ApiSmartBottleRepository implements SmartBottleRepository {
   }
 
   @override
+  Future<String> requestClaimCode(String deviceId) {
+    return _client.requestClaimCode(deviceId);
+  }
+
+  @override
   Future<Device> unbindDevice() async {
     final id = deviceId;
     deviceId = null;

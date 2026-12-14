@@ -5,6 +5,7 @@ class RoutePaths {
   static const String profile = '/profile';
   static const String addDevice = '/add-device';
   static const String wifiSetup = '/add-device/wifi';
+  static const String claimDevice = '/add-device/claim';
   static const String home = '/home';
   static const String drink = '/drink';
   static const String posture = '/posture';
