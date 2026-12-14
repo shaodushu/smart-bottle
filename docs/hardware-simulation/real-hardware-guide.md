@@ -9,14 +9,14 @@
 | --- | --- | --- | --- | --- |
 | 桌面基座 S3 | `real-dock-01` | `desk-dock-s3` | HX711 + 应变片、SSD1306、OV2640 FPC、INMP441 + MAX98357A、按键/LED/蜂鸣器 | 现有 `firmware/desk-dock-s3/sketch.ino`；`USE_EMU_INPUTS=0` |
 | 瓶底检测 S3 | `real-base-01` | `desk-dock-s3`（复用枚举；靠 ID/name 区分） | ADS1115（TDS AIN1、浊度 AIN2）、DS18B20 | 新增 `firmware/bottle-base-s3`；`USE_ADS1115=1`、`USE_EMU_INPUTS=0` |
-| 摄像头 S3（本轮实际在用） | `s3cam-posture-01` | `desk-dock-s3` | 只有 OV2640 | `firmware/camera-stream-s3`（Wi-Fi MJPEG，Mac 端推理） |
+| 喝一杯水（`smart-bottle-s3`，本轮实际在用） | `s3cam-posture-01` | `desk-dock-s3` | 只有 OV2640 | `firmware/smart-bottle-s3`（Wi-Fi MJPEG，Mac 端推理） |
 
 **ESP32-S3-N16R8-CAM 实测参数**（2026-12-11，MicroPython 下测得）：
 
 - 16 MB flash（实测 `Detected flash size: 16MB` 的镜像头）、8 MB PSRAM（八线 OPI）、uid `68ee8f4d5210`。
 - 摄像头 OV2640：SCCB 地址 0x30，PID 0x26 / VER 0x42 / MIDH 0x7f / MIDL 0xa2。
 - **SCCB 只在 XCLK（GPIO15）≥2 MHz 时应答**；1 MHz 失败，2/5/8/10/20/24 MHz 通过。I2C 扫不到摄像头先查这条。
-- **摄像头独占 GPIO4–18**：XCLK 15、SIOD 4、SIOC 5、VSYNC 6、HREF 7、PCLK 13、D0–D7 = 11/9/8/10/12/18/17/16。上表 dock/base 的 OLED、HX711、DS18B20、超声、buzzer、button、LED 引脚全部落在这一段内 → **同一块板摄像头与 dock 外设二选一**。唯一例外：HX711 可接空闲的 GPIO1(DT)/GPIO2(SCK)，2026-12-12 已在 `camera-stream-s3` 实测读取（`/weight`），见下文。
+- **摄像头独占 GPIO4–18**：XCLK 15、SIOD 4、SIOC 5、VSYNC 6、HREF 7、PCLK 13、D0–D7 = 11/9/8/10/12/18/17/16。上表 dock/base 的 OLED、HX711、DS18B20、超声、buzzer、button、LED 引脚全部落在这一段内 → **同一块板摄像头与 dock 外设二选一**。唯一例外：HX711 可接空闲的 GPIO1(DT)/GPIO2(SCK)，2026-12-12 已在 `smart-bottle-s3` 实测读取（`/weight`），见下文。
 - 板上没有 CP210x/CH34x：用 Arduino 固件必须 `-DARDUINO_USB_CDC_ON_BOOT=1`，否则 USB 线上看不到任何串口输出。
 
 - 不新增 `bottle-base-s3` model：现有 SQLite check constraint 和 Flutter 映射没有迁移工具；用 `desk-dock-s3` 兼容。若必须独立 model，另立迁移任务。
@@ -92,7 +92,7 @@
 - 直连 MQTT 时确认固件已订阅 `command`/`reminder/command`/`ota/command`，否则 App 命令/提醒/OTA 会等待。
 - App 绑定 `real-dock-01`/`real-base-01`；后台核对 heartbeat 水质/重量/在线状态。
 
-### 摄像头 S3（`camera-stream-s3`，2026-12-11 新增）
+### 喝一杯水（`smart-bottle-s3`，2026-12-11 新增）
 
 分工：**板子只出图**（OV2640 → HTTP MJPEG），**推理在 Mac**（`tools/posture_lab` 的 MediaPipe），结果经 `sb-sim bridge --format posture-events` 进后端和 App。端侧 S3 推理本轮没做。
 
@@ -111,7 +111,7 @@
 3. **一次调用写四个镜像**（`--after no-reset` 让芯片留在下载模式，紧接烧录不用再按 BOOT；拆成四条会中途复位连不上）：
 
    ```bash
-   B=tools/hardware_lab/firmware/camera-stream-s3/.pio/build/camera-stream-s3
+   B=tools/hardware_lab/firmware/smart-bottle-s3/.pio/build/smart-bottle-s3
    BOOT_APP0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
    $ESPTOOL --chip esp32s3 -p <端口> -b 460800 \
      --before no-reset --after watchdog-reset \
@@ -122,7 +122,7 @@
 
    > USB-Serial-JTAG 上 esptool v5.4.0 的 `--after hard-reset` 只打印 `Hard resetting via RTS pin...`，芯片实际仍停在下载模式（下次连接报 `Stub flasher is already running`，app 不运行）。改用 `--after watchdog-reset` 实测能真正重启进 app；`--after usb-reset` 不是合法值（只有 `--before usb-reset`）。
 
-构建：`uvx --from platformio pio run -d tools/hardware_lab/firmware/camera-stream-s3 -e camera-stream-s3`（本机 `pio` 不在 PATH；工程里不能加 `espressif/esp32-camera` 到 `lib_deps`，framework 已带预编译库）。
+构建：`uvx --from platformio pio run -d tools/hardware_lab/firmware/smart-bottle-s3 -e smart-bottle-s3`（本机 `pio` 不在 PATH；工程里不能加 `espressif/esp32-camera` 到 `lib_deps`，framework 已带预编译库）。
 
 `platformio.ini` 里两个容易踩的键：
 
@@ -176,7 +176,7 @@ HTTP 端点：`/`（提示）、`/jpg`（单帧 JPEG）、`/stream`（MJPEG，�
 
 **只保留真机 + 喝水联动（2026-12-12）**：本机后台已删除 `sim-dock-01` / `sim-base-01` / `e2e-app-01` / `e2e-run-01` / `wokwi-dock-01`，只保留 `s3cam-posture-01`（显示名「智能水杯真机」）；清空该设备的占位水质字段、32 条假 `water_readings` 和旧 retained app state。2026-12-12 当时 App 显示「水质未测」，不再显示 138 ppm；`--no-water` 让 heartbeat 的水质键保持 `null`，`measure_water` 回 `water_sensor_unavailable`。**2026-12-13 接上 TDS 后已去掉 `--no-water`，App 显示真实 TDS（实测 668 ppm）。**
 
-**TDS/ADS1115 → bridge → App（2026-12-13 实测）**：当前单块摄像头板加 ADS1115，I2C **SDA=GPIO21 / SCL=GPIO38**（不是产品瓶底板的 GPIO4/5），ADDR→GND=**0x48**；TDS Board V1.0 的 `A/AOUT`→**AIN1**、`+`→5V、`-`→GND、`T1` 悬空。`camera-stream-s3` 的 `GET /tds`（80/81 口都有）在清水中返回 `raw=2512/mv=314.00`（连续 5 次一致），同一杯水加盐后 `raw=19200/mv=2400.00`（2 次 2398–2400），前端响应正常；盐水超过模块 0–2.3V 标称上限，只做响应验证。启动串口打印 `# i2c device 0x48`。bridge 新增 `--tds-url http://<ip>:81`，按 DFRobot 曲线（25°C 参考，未标定）把 `mv` 换算为 `tds_ppm`，只发布 `tds_ppm`，不带模拟水温/浊度/电量。实测 `2400 mV → 668 ppm`，后端 `devices.tds_ppm=668`、`water_readings` 落 heartbeat/measure 两类记录，App 首页显示「水质 668 ppm / 偏高」。`--tds-url` 与 `--no-water` 互斥。
+**TDS/ADS1115 → bridge → App（2026-12-13 实测）**：当前单块摄像头板加 ADS1115，I2C **SDA=GPIO21 / SCL=GPIO38**（不是产品瓶底板的 GPIO4/5），ADDR→GND=**0x48**；TDS Board V1.0 的 `A/AOUT`→**AIN1**、`+`→5V、`-`→GND、`T1` 悬空。`smart-bottle-s3` 的 `GET /tds`（80/81 口都有）在清水中返回 `raw=2512/mv=314.00`（连续 5 次一致），同一杯水加盐后 `raw=19200/mv=2400.00`（2 次 2398–2400），前端响应正常；盐水超过模块 0–2.3V 标称上限，只做响应验证。启动串口打印 `# i2c device 0x48`。bridge 新增 `--tds-url http://<ip>:81`，按 DFRobot 曲线（25°C 参考，未标定）把 `mv` 换算为 `tds_ppm`，只发布 `tds_ppm`，不带模拟水温/浊度/电量。实测 `2400 mV → 668 ppm`，后端 `devices.tds_ppm=668`、`water_readings` 落 heartbeat/measure 两类记录，App 首页显示「水质 668 ppm / 偏高」。`--tds-url` 与 `--no-water` 互斥。
 
 `--drink-detect` 用同一份 HX711 样本做状态机。默认模式：稳定载重 ≥10 g 持续 3 s → 记基线；重量掉到 10 g 以下 → `lifted`；放回后比基线少 ≥15 g → `drank`（1 g≈1 ml），多 ≥15 g → `refill`，差 ≤5 g → 不记（端起没喝）；持续离开 ≥20 min → `away` 并重置。**本机实际用法是不端起、直接在秤上喝/倒**，因此真机 bridge 固定加 `--drink-on-scale`：纯按稳定重量差记账，减少 ≥15 g → `drank`，增加 ≥15 g → `refill`，**不套用 10 g 端起阈值，重量可降到 10 g 以下或 0**。此模式下加减砝码也等同加水/喝水，符合当前产品规则。事件发到 `smartbottle/v1/devices/s3cam-posture-01/drink`，后端写 `drink_events`，App 首页“今天喝水”/喝水页读取。物理验证：空载去皮为 0 → 放水/砝码等 3 s 记基线 → 稳定减少 ≥15 g 等 3 s（日志 `drink drank N ml`）→ 后台新增 `drink_events`，App 今日次数/毫升数增加。状态机已有 47 个单测覆盖端起/放回、逐步卸砝码、秤上纯差值、补水、久离和阈值。
 

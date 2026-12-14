@@ -39,7 +39,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--sn", help="单台 device_id")
     source.add_argument("--batch", help="批次清单 CSV/TXT：每行 device_id[,model[,wifi_ssid[,wifi_pass]]]")
-    parser.add_argument("--model", default="camera-stream-s3")
+    parser.add_argument("--model", default="smart-bottle-s3")
     parser.add_argument("--wifi-ssid")
     parser.add_argument("--wifi-pass")
     parser.add_argument("--firmware-version")

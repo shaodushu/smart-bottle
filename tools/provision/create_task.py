@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Create a provisioning task and export its identity to a local task file.
 
-    python tools/provision/create_task.py --device-id cam-0001 --model camera-stream-s3
+    python tools/provision/create_task.py --device-id cam-0001 --model smart-bottle-s3
 
 The task file contains the device's MQTT password and activation token. It is
 written with mode 0600 under ~/.config/smart-bottle/tasks/ by default and must
@@ -33,7 +33,7 @@ from common import (
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="创建后台烧录任务并导出本地任务文件")
     parser.add_argument("--device-id", required=True, help="设备 ID / SN，如 cam-0001")
-    parser.add_argument("--model", default="camera-stream-s3", help="设备型号")
+    parser.add_argument("--model", default="smart-bottle-s3", help="设备型号")
     parser.add_argument("--name", help="设备显示名")
     parser.add_argument("--wifi-ssid", help="可选：写入设备的 Wi-Fi SSID（工位/实验室）")
     parser.add_argument("--wifi-pass", help="可选：写入设备的 Wi-Fi 密码")

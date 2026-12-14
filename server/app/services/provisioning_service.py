@@ -30,7 +30,7 @@ from app.services.mqtt_admin import DynsecAdmin
 
 logger = logging.getLogger(__name__)
 
-PROVISIONING_MODELS = {"camera-stream-s3", "desk-dock-s3", "bottle-base-c3"}
+PROVISIONING_MODELS = {"smart-bottle-s3", "desk-dock-s3", "bottle-base-c3"}
 
 
 def _normalize_model(raw: str | None) -> str:

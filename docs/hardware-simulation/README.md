@@ -22,7 +22,7 @@
 | 固件/GPIO 仿真 | Wokwi 网页 + `sb-sim bridge`；VS Code 固件可直连云 MQTT | 固件编译/运行、GPIO/I2C/ADC、OLED、串口 JSON 上报、Wi-Fi 出站 | ADS1115 时序、OV2640/音频、RF/功耗、入站连接 |
 | 实物面包板 | 同一份 Arduino sketch | 真实 TDS/浊度/称重/温度、ADS1115、Wi-Fi | （需硬件） |
 | Mac 摄像头姿态 | `tools/posture_lab` | MediaPipe 关键点、坐姿分类、CSV/统计 | 立板摄像头几何、端侧 S3 推理 |
-| 真板 OV2640 取流 | `firmware/camera-stream-s3` + `posture_lab --stream-url` | OV2640 初始化/JPEG/MJPEG（640×480）、Wi-Fi 出图、Mac 侧识别 | 端侧 S3 推理、Wokwi 仿真 |
+| 真板 OV2640 取流 | `firmware/smart-bottle-s3` + `posture_lab --stream-url` | OV2640 初始化/JPEG/MJPEG（640×480）、Wi-Fi 出图、Mac 侧识别 | 端侧 S3 推理、Wokwi 仿真 |
 
 ## 能模拟的型号
 
@@ -30,7 +30,7 @@
 | --- | --- | --- | --- | --- |
 | `desk-dock-s3` | ✅ `lab.sh sim dock` | ✅ [S3 项目](https://wokwi.com/projects/482635302091211777) | ✅ | HX711/OLED/DS18B20/电位器/HC-SR04 |
 | `bottle-base-c3` | ✅ `lab.sh sim base` | legacy | ✅ | C3 仅 legacy；真实瓶底用 `bottle-base-s3` |
-| ESP32-CAM / OV2640 | ❌ | ❌ | 需模组 | 真板走 `camera-stream-s3`（Wi-Fi MJPEG）+ `posture_lab --stream-url`；Wokwi 无此器件 |
+| ESP32-CAM / OV2640 | ❌ | ❌ | 需模组 | 真板走 `smart-bottle-s3`（Wi-Fi MJPEG）+ `posture_lab --stream-url`；Wokwi 无此器件 |
 
 ## 快速开始
 
@@ -108,14 +108,14 @@ flowchart LR
 - 业务事件：`drink`（喝水）、`posture`（坐姿）、`water`（水质测量）、`reminder`（提醒回执）；后端入库并通过 `smartbottle/v1/app/u/{user_id}/{device_id}/state` 推给 App。
 - `sb-sim run --demo-events` 周期产生喝水/坐姿事件，并响应 `measure_water`/`posture_check`/`reminder/command`。
 - 传感器原始流/高频读数：`.../lab/telemetry`（后端仍不订阅，仅供 `mosquitto_sub`/JSONL 观察）。
-- 坐姿：`posture_lab` 的 `round_captured`/`round_labeled` 由 `sb-sim bridge --format posture-events` 转成正式 `posture` 事件（带该轮 score）；无人值守用 `posture_lab --auto-rounds N`，摄像头可以是 Mac 内置或真板 `camera-stream-s3` 的 `/stream`。
+- 坐姿：`posture_lab` 的 `round_captured`/`round_labeled` 由 `sb-sim bridge --format posture-events` 转成正式 `posture` 事件（带该轮 score）；无人值守用 `posture_lab --auto-rounds N`，摄像头可以是 Mac 内置或真板 `smart-bottle-s3` 的 `/stream`。
 - App：REST `/api/v1/app` 取历史/设置/语音，MQTT over WebSocket 用登录返回的每用户凭证订阅 `smartbottle/v1/app/u/{user_id}/#` 实时刷新；不订阅设备 topic。
 
 ## 当前限制
 
 - **无真机**：面包板部分交付固件/接线/标定清单，验收状态为「未验证」。
 - **Wokwi 网页不能访问本机 MQTT**：串口日志回放是快照/延迟链路，不是实时设备。VS Code 模拟器里固件可直连云 broker（方案 B），但那要求 `secrets.h`；网页项目文件公开，不能放凭证。
-- **Wokwi 无 OV2640/音频/ADS1115**：摄像头用真板 `camera-stream-s3` 或 Mac 摄像头 + `posture_lab`；ADS1115 用 ESP32 ADC + 电位器替代。
+- **Wokwi 无 OV2640/音频/ADS1115**：摄像头用真板 `smart-bottle-s3` 或 Mac 摄像头 + `posture_lab`；ADS1115 用 ESP32 ADC + 电位器替代。
 - **BLE 未实现**：真实瓶底 S3 先用串口/MQTT 直连；BLE→基座仍无桥接固件。C3 仅 legacy。
 - **App 已接入真实数据**：邮箱验证码登录（未注册自动建号）后走 `/api/v1/app` + 每用户 MQTT state（`smartbottle/v1/app/u/{user_id}/…`），没有 Mock 数据模式。
 - **固件编译**：Wokwi 网页在线编译；真板按 Arduino CLI/PlatformIO 编译。

@@ -2,7 +2,7 @@ import 'dart:convert';
 
 /// 设备与 App 之间的 BLE 配网约定。
 ///
-/// 设备端实现见 `tools/hardware_lab/firmware/camera-stream-s3/sketch.ino`：
+/// 设备端实现见 `tools/hardware_lab/firmware/smart-bottle-s3/sketch.ino`：
 /// App 分片写入 ASCII 行（`SSID:<ssid>\nPASS:<password>\n`），设备保存到 NVS
 /// 后把状态特征值置为 `saved` 并重启。
 class ProvisioningProtocol {

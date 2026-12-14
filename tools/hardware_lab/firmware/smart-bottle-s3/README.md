@@ -1,4 +1,4 @@
-# camera-stream-s3 · OV2640 over WiFi for Mac-side posture inference
+# 喝一杯水（smart-bottle-s3）· OV2640 over WiFi for Mac-side posture inference
 
 真板：**ESP32-S3-N16R8-CAM**（16 MB flash / 8 MB PSRAM），OV2640 排线已插。
 
@@ -220,13 +220,13 @@ security find-generic-password -s AirPort -a "<SSID>" -w > /tmp/.wp   # 用完�
 `sketch.ino` 是唯一源码；`src/` 由 `build.sh` 生成且被 gitignore（PlatformIO 只认 `src/main.cpp`）。本机没有 `pio` 时：
 
 ```bash
-cd tools/hardware_lab/firmware/camera-stream-s3
+cd tools/hardware_lab/firmware/smart-bottle-s3
 mkdir -p src && cp sketch.ino src/main.cpp
 cd /Users/baymax/Code/smart-bottle
-uvx --from platformio pio run -d tools/hardware_lab/firmware/camera-stream-s3 -e camera-stream-s3
+uvx --from platformio pio run -d tools/hardware_lab/firmware/smart-bottle-s3 -e smart-bottle-s3
 ```
 
-产物：`.pio/build/camera-stream-s3/{bootloader,partitions,firmware}.bin`。
+产物：`.pio/build/smart-bottle-s3/{bootloader,partitions,firmware}.bin`。
 
 `platformio.ini` 的关键点：
 
@@ -258,7 +258,7 @@ $ESPTOOL --chip esp32s3 -p $PORT -b 460800 \
 备份完芯片还停在下载模式，直接烧（**一次调用写四个镜像**；拆开会复位到还没生效的 app）：
 
 ```bash
-B=tools/hardware_lab/firmware/camera-stream-s3/.pio/build/camera-stream-s3
+B=tools/hardware_lab/firmware/smart-bottle-s3/.pio/build/smart-bottle-s3
 BOOT_APP0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
 $ESPTOOL --chip esp32s3 -p $PORT -b 460800 \
   --before no-reset --after watchdog-reset \

@@ -6,7 +6,7 @@ user-invocable: true
 
 # 烧录设备（后台任务 → 本地脚本 → 硬件）
 
-方案：`plans/005-device-provisioning-standard.md` §4.3 / §6.2。首批型号 **camera-stream-s3**（ESP32-S3-N16R8-CAM，16 MB）。
+方案：`plans/005-device-provisioning-standard.md` §4.3 / §6.2。首批型号 **smart-bottle-s3**（喝一杯水，ESP32-S3-N16R8-CAM，16 MB）。
 
 **认领码不随设备出厂**：任务与 NVS 里没有认领码。设备连上 Wi-Fi 并 `active` 后，用户在 App 申请，后台把 6 位码发到账号邮箱。
 
@@ -44,7 +44,7 @@ station_id = "lab-01"
 
 ```bash
 python3 tools/provision/create_task.py \
-  --device-id cam-0001 --model camera-stream-s3 \
+  --device-id cam-0001 --model smart-bottle-s3 \
   --wifi-ssid <lab-ssid> --wifi-pass <lab-pass> \
   --admin-password "$SB_ADMIN_PASSWORD" --station-key "$SB_STATION_KEY"
 ```
@@ -98,8 +98,8 @@ python3 tools/provision/flash_station.py \
 
 ```csv
 device_id,model,wifi_ssid,wifi_pass,firmware_version
-cam-0101,camera-stream-s3,line-wifi,line-pass,1.0.0
-cam-0102,camera-stream-s3,,,
+cam-0101,smart-bottle-s3,line-wifi,line-pass,1.0.0
+cam-0102,smart-bottle-s3,,,
 ```
 
 - 逐台串行，每台一个后台任务；单台失败默认停止，`--keep-going` 继续。
@@ -130,8 +130,8 @@ cam-0102,camera-stream-s3,,,
 
 ## 关键文件
 
-- `tools/provision/manifests/camera-stream-s3.json`：16 MB 布局、偏移、构建命令、NVS size `0x5000`。
+- `tools/provision/manifests/smart-bottle-s3.json`：16 MB 布局、偏移、构建命令、NVS size `0x5000`。
 - `tools/provision/common.py`：任务拉取/回传、NVS 生成、esptool 封装、读回校验。
 - `tools/provision/flash_device.py` / `dev_flash.py` / `flash_station.py` / `create_task.py`。
-- 固件 `tools/hardware_lab/firmware/camera-stream-s3/sketch.ino`（`prov` NVS + activation task）。
+- 固件 `tools/hardware_lab/firmware/smart-bottle-s3/sketch.ino`（`prov` NVS + activation task）。
 - 后端：`server/app/api/admin/provisioning.py`、`server/app/api/station.py`、`server/app/api/device/activate.py`。

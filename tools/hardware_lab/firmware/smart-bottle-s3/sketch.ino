@@ -1,4 +1,4 @@
-// camera-stream-s3 — OV2640 over WiFi for Mac-side posture inference.
+// smart-bottle-s3 — OV2640 over WiFi for Mac-side posture inference.
 //
 // The board is an ESP32-S3-N16R8-CAM (16 MB flash, 8 MB PSRAM) with the OV2640
 // FPC cable plugged in. This firmware only serves JPEG frames:
@@ -308,7 +308,7 @@ static bool activateDeviceOnce() {
   String url = base + "/api/v1/device/activate";
   String body = "{\"device_id\":\"" + provDeviceId +
                 "\",\"activation_token\":\"" + provActivationToken +
-                "\",\"fw_version\":\"" FW_VERSION "\",\"model\":\"camera-stream-s3\"}";
+                "\",\"fw_version\":\"" FW_VERSION "\",\"model\":\"smart-bottle-s3\"}";
 
   esp_http_client_config_t config = {};
   config.url = url.c_str();
@@ -378,7 +378,7 @@ static void setProvStatus(const String &value) {
 static String provInfoJson() {
   String info = "{\"name\":\"";
   info += bleDeviceName;
-  info += "\",\"fw\":\"camera-stream-s3\",\"fw_version\":\"" FW_VERSION "\",\"state\":\"";
+  info += "\",\"fw\":\"smart-bottle-s3\",\"fw_version\":\"" FW_VERSION "\",\"state\":\"";
   info += wifiStaConnected ? "sta" : "ap";
   if (provDeviceId.length() > 0) {
     info += "\",\"device_id\":\"";
@@ -611,7 +611,7 @@ static esp_err_t indexHandler(httpd_req_t *req) {
   httpd_resp_set_type(req, "text/plain");
   return httpd_resp_send(
       req,
-      "camera-stream-s3\n/jpg  one frame\n/stream  MJPEG\n/status  JSON\n"
+      "smart-bottle-s3\n/jpg  one frame\n/stream  MJPEG\n/status  JSON\n"
       "/tone  I2S test tone\n/play?scene=drink|posture&volume=0-100  reminder prompt\n"
       "/playurl?url=http://host/clip.wav&volume=0-100  stream WAV\n"
       "/weight  HX711 raw/grams; ?tare=1 zeroes, ?scale=<counts/g> calibrates\n"

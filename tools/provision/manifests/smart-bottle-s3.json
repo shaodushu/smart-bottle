@@ -1,7 +1,7 @@
 {
-  "model": "camera-stream-s3",
+  "model": "smart-bottle-s3",
   "chip": "esp32s3",
-  "description": "ESP32-S3-N16R8-CAM (16MB flash, OV2640). Camera-only board; no MQTT client.",
+  "description": "喝一杯水（ESP32-S3-N16R8-CAM，16MB flash，OV2640）。摄像头板，不连 MQTT。",
   "flash": {
     "baud": 460800,
     "mode": "dio",
@@ -9,12 +9,12 @@
     "size": "16MB",
     "backup_bytes": "0x1000000"
   },
-  "project_dir": "tools/hardware_lab/firmware/camera-stream-s3",
+  "project_dir": "tools/hardware_lab/firmware/smart-bottle-s3",
   "build_cmd": ["bash", "build.sh"],
   "artifacts": {
-    "bootloader": ".pio/build/camera-stream-s3/bootloader.bin",
-    "partition_table": ".pio/build/camera-stream-s3/partitions.bin",
-    "app": ".pio/build/camera-stream-s3/firmware.bin",
+    "bootloader": ".pio/build/smart-bottle-s3/bootloader.bin",
+    "partition_table": ".pio/build/smart-bottle-s3/partitions.bin",
+    "app": ".pio/build/smart-bottle-s3/firmware.bin",
     "boot_app0": "~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
   },
   "offsets": {

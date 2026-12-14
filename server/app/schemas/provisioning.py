@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 class ProvisioningTaskCreate(BaseModel):
     device_id: str = Field(min_length=3, max_length=64)
-    model: str = Field(default="camera-stream-s3", max_length=32)
+    model: str = Field(default="smart-bottle-s3", max_length=32)
     name: str | None = Field(default=None, max_length=128)
     wifi_ssid: str | None = Field(default=None, max_length=64)
     wifi_pass: str | None = Field(default=None, max_length=64)

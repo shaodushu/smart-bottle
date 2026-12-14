@@ -92,8 +92,8 @@ uv run python -m unittest discover -s tests -v
 分工：OV2640 → HTTP MJPEG → Mac `posture_lab`（MediaPipe）→ `bridge --format posture-events` → 后端 `posture_records` → App。板子只出图，端侧 S3 推理未做。详见 [`real-hardware-guide.md`](real-hardware-guide.md) §5「摄像头 S3」。
 
 ```bash
-# 1) 固件：tools/hardware_lab/firmware/camera-stream-s3
-uvx --from platformio pio run -d tools/hardware_lab/firmware/camera-stream-s3 -e camera-stream-s3
+# 1) 固件：tools/hardware_lab/firmware/smart-bottle-s3
+uvx --from platformio pio run -d tools/hardware_lab/firmware/smart-bottle-s3 -e smart-bottle-s3
 # 2) 手动 BOOT+RST → 16MB 备份 → 单次 write-flash 四镜像（命令见 guide）
 # 3) 取流
 curl -s -o /tmp/s3cam.jpg "http://<ip>/jpg" && file /tmp/s3cam.jpg
@@ -165,15 +165,15 @@ cd tools/posture_lab && .venv/bin/python posture_lab.py --stream-url "http://<ip
 
 - [ ] ❌ 供电：Type-C 插电脑 USB；面包板已就位；板子 5V 脚 → 面包板 5V 轨；MB-102 未接；5V3A 充电头未同时插入。
 - [ ] ❌ 断电通断：GND 全通；5 V 未串到 3V3/GPIO。
-- [x] ✅ 上电 I2C 扫描（2026-12-13）：`camera-stream-s3` 用 I2C SDA=GPIO21 / SCL=GPIO38，启动串口打印 `# i2c device 0x48`（ADS1115）；OLED `0x3C` 当前阶段不接，扫不到属正常。
+- [x] ✅ 上电 I2C 扫描（2026-12-13）：`smart-bottle-s3` 用 I2C SDA=GPIO21 / SCL=GPIO38，启动串口打印 `# i2c device 0x48`（ADS1115）；OLED `0x3C` 当前阶段不接，扫不到属正常。
 - [ ] ❌ 本期不接项：DS18B20（当前板走 TDS 模块 T1，悬空）、浊度 SEN0189（AIN2）、超声 JSN-SR04T（GPIO9/10）均未接线；1413 µS/cm 标液未采购。
 - [ ] ❌ 蜂鸣器：GPIO12 经 1 kΩ + NPN 驱动，鸣叫可控（器件已有）。
 - [x] ✅ ADS1115/TDS 原始值（2026-12-13）：TDS Board V1.0 的 `A/AOUT` 直连 AIN1，`+`→5V、`-`→GND、`T1` 悬空；`/tds` 清水 `raw=2512/mv=314.00`（连续 5 次一致），同一杯水加盐后 `raw=19200/mv=2400.00`（2 次 2398–2400），前端响应正常；盐水超过模块 0–2.3V 标称上限，只做响应验证。ppm 换算、1413 µS/cm 标定与温补仍未做。
 - [x] ✅ TDS→bridge→后端/App（2026-12-13）：bridge 新增 `--tds-url http://192.168.2.174:81 --tds-interval 5`，按 DFRobot 曲线（25°C 参考，未标定）把 `mv` 换算为 `tds_ppm`；实测 `2400 mV → 668 ppm`，后端 `devices.tds_ppm=668`、`water_readings` id 1（`source=heartbeat`）与 id 2（MQTT `measure_water`，`source=measure`）均为 668 ppm；heartbeat 只带 `tds_ppm`，不带模拟水温/浊度/电量；App 首页显示「水质 668 ppm / 偏高」。`--tds-url` 与 `--no-water` 互斥，接 TDS 后已去掉 `--no-water`。
-- [ ] ❌ 称重：HX711 去皮 + 200 g 砝码或已知重物线性与回零。（摄像头板 `camera-stream-s3` 已用 GPIO1/2 + `/weight` 实测读取、去皮与 200 g 单点标定，2026-12-12：`scale=401.39`，读数 199.9–200.0 g；卸载零漂约 -3 g，空载重新去皮后 -0.1~+0.1 g；100g/500g 多点线性待补）
+- [ ] ❌ 称重：HX711 去皮 + 200 g 砝码或已知重物线性与回零。（摄像头板 `smart-bottle-s3` 已用 GPIO1/2 + `/weight` 实测读取、去皮与 200 g 单点标定，2026-12-12：`scale=401.39`，读数 199.9–200.0 g；卸载零漂约 -3 g，空载重新去皮后 -0.1~+0.1 g；100g/500g 多点线性待补）
 - [x] ✅ 喝水联动：真机不端起、直接在秤上喝/倒（`--drink-on-scale`），稳定减少 ≥15 g 记 `drank`，增加 ≥15 g 记 `refill`；2026-12-12 实测 20 ml + 50 ml 落库，App 3 次/90 ml；空载去皮后剩余=秤重，容量 500 ml。
 - [ ] ❌ Wi-Fi/MQTT：设备在管理后台上线；心跳/重量正确。
-- [ ] ❌ 摄像头：Mac 摄像头或真板 `camera-stream-s3` 的 `/stream` → `posture_lab` MediaPipe；先跑 10 人误报 ≤1 次/小时。真板烧录与出图未验证（固件已编译、无硬件链路已跑通，见 §1.7）。
+- [ ] ❌ 摄像头：Mac 摄像头或真板 `smart-bottle-s3` 的 `/stream` → `posture_lab` MediaPipe；先跑 10 人误报 ≤1 次/小时。真板烧录与出图未验证（固件已编译、无硬件链路已跑通，见 §1.7）。
 - [ ] ❌ 固件 OTA：真实 flash 写入/回滚（本期未实现，仅 sb-sim 验证后端状态机）。
 
 ## 4. 明确未验证项

@@ -99,7 +99,7 @@ uv run python -m unittest discover -s tests -v
 
 - [ ] ❌ 供电：Type-C 插电脑 USB；板子 5V 脚 → 面包板 5V 轨；MB-102 未接；5V3A 充电头未同时插入。
 - [ ] ❌ 断电通断：GND 全通；5 V 未串到 3V3/GPIO。
-- [x] ✅ 2026-12-13 上电 I2C 扫描：`camera-stream-s3` 用 SDA=GPIO21 / SCL=GPIO38，启动串口打印 `# i2c device 0x48`（ADS1115）；OLED `0x3C` 当前阶段不接，扫不到属正常。
+- [x] ✅ 2026-12-13 上电 I2C 扫描：`smart-bottle-s3` 用 SDA=GPIO21 / SCL=GPIO38，启动串口打印 `# i2c device 0x48`（ADS1115）；OLED `0x3C` 当前阶段不接，扫不到属正常。
 - [ ] ❌ 本期不接项：DS18B20（当前板走 TDS 模块 T1，悬空）、浊度 SEN0189（AIN2）、超声 JSN-SR04T（GPIO9/10）均未接线；1413 µS/cm 标液未采购。
 - [ ] ❌ 蜂鸣器：GPIO12 经 1 kΩ + NPN 驱动，鸣叫可控（器件已有）。
 - [x] ✅ 2026-12-13 ADS1115/TDS 原始值：TDS Board V1.0 `A/AOUT`→AIN1、`+`→5V、`-`→GND、`T1` 悬空；`/tds` 清水 `raw=2512/mv=314.00`（连续 5 次一致），同一杯水加盐后 `raw=19200/mv=2400.00`（2 次 2398–2400），前端响应正常；盐水超过模块 0–2.3V 标称上限，只做响应验证。ppm 换算、标定与温补仍未做。
@@ -107,7 +107,7 @@ uv run python -m unittest discover -s tests -v
 - [ ] ❌ 称重：HX711 去皮 + 200 g 砝码或已知重物线性与回零。
 - [ ] ❌ Wi-Fi/MQTT：设备在管理后台上线；心跳/重量正确。
 - [ ] ❌ 摄像头：Mac `posture_lab` 先跑 10 人误报 ≤1 次/小时；S3-CAM OV2640 MJPEG 到 App 留到真机。
-- [x] ✅ 2026-12-11 真板链路（无硬件复测）：`firmware/camera-stream-s3` 编译通过（RAM 12.5%/Flash 7.7%，16MB/DIO 镜像头）；假 MJPEG 服务器 → `posture_lab --stream-url --auto-rounds` 产出带 `score` 的 `round_captured`；合成事件经 `s3cam-posture-01` 入库 `posture_records`（upright 96 / slouch 58），设备 `online=1`，心跳线程在 `--follow` 下持续刷新 `last_seen_at`（停 100 s 仍在线）。
+- [x] ✅ 2026-12-11 真板链路（无硬件复测）：`firmware/smart-bottle-s3` 编译通过（RAM 12.5%/Flash 7.7%，16MB/DIO 镜像头）；假 MJPEG 服务器 → `posture_lab --stream-url --auto-rounds` 产出带 `score` 的 `round_captured`；合成事件经 `s3cam-posture-01` 入库 `posture_records`（upright 96 / slouch 58），设备 `online=1`，心跳线程在 `--follow` 下持续刷新 `last_seen_at`（停 100 s 仍在线）。
 - [x] ✅ 2026-12-11 真板烧录与出图（实测）：`usb-reset` 直接进 ROM，四镜像单次写入并校验；串口 `psram: found=1 size=8388608` → `# cam init rc=0` → `sensor: pid=0x26` → `# wifi sta ip=192.168.2.174 rssi=-53` → `# http ready`。`curl /jpg` 200 / 7890 B / 640×480；`/stream` OpenCV 5 s 读 69 帧（≈14 fps）；`posture_lab --stream-url` 跑 30 s 处理 349 帧（镜头对天花板，rounds=0）。**坐姿准确率仍未验**。
 - [x] ✅ 2026-12-12 MAX98357A 测试音：I2S BCLK=GPIO40 / LRC=GPIO41 / DIN=GPIO42，SD→3V3、Vin→5V；`curl /tone` 返回 `{"ok":true}` 且喇叭出声；`/jpg` 同时正常。
 - [x] ✅ 2026-12-12 提醒播放闭环：调度器 `reminder/command` → bridge `--audio-url` → 真板 `/play` 出声 → `reminder spoken`；DB 同一 `request_id` 由 `sent` 更新为 `spoken`，App 今日提醒计数 +1。

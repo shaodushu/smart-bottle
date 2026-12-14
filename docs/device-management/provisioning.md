@@ -1,6 +1,6 @@
 # 设备接入、WiFi 配网与认领
 
-本文覆盖 `camera-stream-s3` 的完整接入链路：工厂写入一机一密 → 用户 BLE 配网 →
+本文覆盖 `smart-bottle-s3`（喝一杯水）的完整接入链路：工厂写入一机一密 → 用户 BLE 配网 →
 设备联网激活 → App 申请邮件认领码 → 绑定账号。方案背景见
 `plans/005-device-provisioning-standard.md`。
 
@@ -53,13 +53,13 @@
 
 ## 激活回调
 
-`camera-stream-s3` 不连 MQTT，因此固件在 WiFi 连上后调用：
+`smart-bottle-s3` 不连 MQTT，因此固件在 WiFi 连上后调用：
 
 ```http
 POST /api/v1/device/activate
 Content-Type: application/json
 
-{"device_id":"cam-0001","activation_token":"<NVS prov/activation>","fw_version":"1.0.0","model":"camera-stream-s3"}
+{"device_id":"cam-0001","activation_token":"<NVS prov/activation>","fw_version":"1.0.0","model":"smart-bottle-s3"}
 ```
 
 - 后台只存 token 的 HMAC-SHA256，不存明文；校验通过后 `pending → active`。
@@ -127,7 +127,7 @@ NVS key 最长 15 字符，故 token 键名是 `activation` 而不是 `activatio
 
 ## 固件行为
 
-实现见 `tools/hardware_lab/firmware/camera-stream-s3/sketch.ino`：
+实现见 `tools/hardware_lab/firmware/smart-bottle-s3/sketch.ino`：
 
 - 启动读 NVS `wifi`、`prov`；`wifi` 为空才回落 `secrets.h`（原型兜底），再没有则
   SoftAP `s3cam-posture` / `posture1234` / `192.168.4.1`。
@@ -153,7 +153,7 @@ NVS key 最长 15 字符，故 token 键名是 `activation` 而不是 `activatio
 
 ```bash
 # 后台建任务 + 导出本地任务文件
-python3 tools/provision/create_task.py --device-id cam-0001 --model camera-stream-s3
+python3 tools/provision/create_task.py --device-id cam-0001 --model smart-bottle-s3
 
 # 整片烧录 + 读回校验 + 回传结果
 python3 tools/provision/flash_device.py --task-file ~/.config/smart-bottle/tasks/<id>.json \
@@ -167,13 +167,13 @@ python3 tools/provision/dev_flash.py --device-id dev-mac-01 --port /dev/cu.usbmo
 ```
 
 产线批量、技能边界与排障见 `.claude/skills/flash-device/SKILL.md`。型号参数在
-`tools/provision/manifests/camera-stream-s3.json`：16 MB、`default_16MB.csv`、NVS
+`tools/provision/manifests/smart-bottle-s3.json`：16 MB、`default_16MB.csv`、NVS
 `0x9000/0x5000`、app `0x10000`。
 
 固件单独编译：
 
 ```bash
-cd tools/hardware_lab/firmware/camera-stream-s3 && bash build.sh
+cd tools/hardware_lab/firmware/smart-bottle-s3 && bash build.sh
 ```
 
 ## App 侧

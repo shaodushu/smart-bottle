@@ -79,7 +79,7 @@ class Device(Base):
     name: Mapped[str] = mapped_column(String(128))
     model: Mapped[str] = mapped_column(String(32), default=DeviceModel.UNKNOWN.value, index=True)
     # Raw hardware model from provisioning/activation. `model` stays inside the
-    # legacy CHECK constraint; this column lets camera-stream-s3 show correctly
+    # legacy CHECK constraint; this column lets smart-bottle-s3 show correctly
     # without rebuilding the SQLite table.
     hardware_model: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     fw_version: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)

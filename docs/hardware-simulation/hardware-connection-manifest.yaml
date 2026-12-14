@@ -10,7 +10,7 @@
 # 不买 1413µS/cm 标液；下表这些器件的针脚属产品级预留，本期不启用，也不做温补与 TDS 绝对值标定。
 # 2026-12-11 实测定案：本轮只做 OV2640 → Wi-Fi MJPEG → Mac 端 MediaPipe 坐姿识别；
 # 摄像头独占 GPIO4–18，与下列 dock 外设二选一，本轮 dock 侧一项都不接。
-# 2026-12-12 实测：MAX98357A I2S 接 GPIO40/41/42，SD→3V3、Vin→5V，camera-stream-s3 的 /tone
+# 2026-12-12 实测：MAX98357A I2S 接 GPIO40/41/42，SD→3V3、Vin→5V，smart-bottle-s3 的 /tone
 # 测试音已出声；摄像头（GPIO4–18）与 I2S 可同时工作（同一块 N16R8-CAM 板）。
 # 2026-12-13 实测：同一块 N16R8-CAM 再叠 HX711（GPIO1/2）+ ADS1115/TDS（I2C GPIO21/38，
 # ADDR=GND → 0x48，AIN1←TDS AOUT 0–2.3V 直连，T1 悬空不做温补）；/tds 清水 raw=2512/mv=314.00，
@@ -191,7 +191,7 @@ real_dock_s3:
       pin: GPIO40/41/42
       connector: LS1/J3
       voltage: 5V
-      notes: BCLK=40 / LRC=41 / DIN=42；SD→3V3（悬空=静音）、GAIN 悬空 9dB；2026-12-12 camera-stream-s3 /tone 测试音实测出声；喇叭接蓝色端子 +/−，BTL 输出任一端不得接 GND
+      notes: BCLK=40 / LRC=41 / DIN=42；SD→3V3（悬空=静音）、GAIN 悬空 9dB；2026-12-12 smart-bottle-s3 /tone 测试音实测出声；喇叭接蓝色端子 +/−，BTL 输出任一端不得接 GND
 
 real_base_s3:
   device_id: real-base-01

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the camera-stream-s3 firmware with PlatformIO.
+# Build the smart-bottle-s3 firmware with PlatformIO.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"
@@ -22,4 +22,4 @@ else
   exit 1
 fi
 
-"${PIO[@]}" run -e camera-stream-s3
+"${PIO[@]}" run -e smart-bottle-s3

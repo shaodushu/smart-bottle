@@ -54,7 +54,7 @@ async def create_task_via_api(
     admin_headers: dict[str, str],
     *,
     device_id: str = "cam-0001",
-    model: str = "camera-stream-s3",
+    model: str = "smart-bottle-s3",
     wifi_ssid: str | None = "lab-wifi",
     wifi_pass: str | None = "lab-pass",
 ) -> dict:
@@ -87,7 +87,7 @@ async def activate(client, device_id: str, token: str) -> None:
             "device_id": device_id,
             "activation_token": token,
             "fw_version": "1.2.0",
-            "model": "camera-stream-s3",
+            "model": "smart-bottle-s3",
         },
     )
     assert response.status_code == 200, response.text
@@ -104,7 +104,7 @@ async def test_admin_creates_task_and_station_fetches_identity(
     assert device is not None
     assert device.status == DeviceStatus.PENDING.value
     assert device.claim_required is True
-    assert device.hardware_model == "camera-stream-s3"
+    assert device.hardware_model == "smart-bottle-s3"
     assert device.activation_token_hash
     assert task is not None and task.mqtt_password
 
@@ -120,7 +120,7 @@ async def test_admin_creates_task_and_station_fetches_identity(
 
     identity = await task_identity(client, created["task_id"])
     assert identity["device_id"] == "cam-0001"
-    assert identity["model"] == "camera-stream-s3"
+    assert identity["model"] == "smart-bottle-s3"
     assert identity["mqtt_username"] == "cam-0001"
     assert len(identity["mqtt_password"]) == 32
     assert identity["activation_token"] == identity["mqtt_password"]
@@ -461,7 +461,7 @@ async def test_mqtt_allowlist_drops_unknown_devices(client, app, settings) -> No
         {
             "v": 1,
             "device_id": "cam-0007",
-            "model": "camera-stream-s3",
+            "model": "smart-bottle-s3",
             "fw_version": "1.2.0",
         },
     )

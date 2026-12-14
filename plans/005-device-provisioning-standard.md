@@ -5,11 +5,12 @@
 - **范围**: `server/`、`admin/`、`tools/provision/`（新增）、固件 `tools/hardware_lab/firmware/`、`deploy/`、`.claude/skills/`（烧录技能）
 - **执行记录（2026-12-14）**:
   - 后端：`ProvisioningTask` + admin/station/activate 接口、dynsec 一机一密、MQTT allowlist、邮件认领码（TTL/冷却/小时上限/尝试上限）、App 认领与绑定/解绑改造、管理端状态/重发/吊销。
-  - 工具：`create_task.py` / `flash_device.py` / `dev_flash.py` / `flash_station.py` + `camera-stream-s3` manifest；NVS `prov` 镜像生成与读回校验。
-  - 固件：`camera-stream-s3` 读取 `prov` NVS，WiFi 连上后异步调用 `/api/v1/device/activate`。
+  - 工具：`create_task.py` / `flash_device.py` / `dev_flash.py` / `flash_station.py` + `smart-bottle-s3` manifest；NVS `prov` 镜像生成与读回校验。
+  - 固件：`smart-bottle-s3` 读取 `prov` NVS，WiFi 连上后异步调用 `/api/v1/device/activate`。
   - App：添加设备改为「配网 → 激活 → 邮件认领码绑定」，旧绑定码保留。
   - 测试：后端 58 项、Flutter 64 项通过；固件编译通过；真机烧录/激活待实测。
   - 部署（2026-12-14）：main `6c01a3d` 已部署腾讯云 175.24.165.179；服务器 `.env` 增加 `DEVICE_AUTO_REGISTER=false`、`STATION_API_KEYS`、`CLAIM_CODE_*`；`provisioning_tasks` 表与新列自动迁移；公网冒烟通过（station 无 Key 401 / 有效 Key 404、activate 422、admin provisioning 401）；Android release APK 重建（57.5 MB）。
+  - 型号命名（2026-12-14）：`camera-stream-s3` → `smart-bottle-s3`（项目名 smart-bottle + S3），App/管理端显示「喝一杯水」；生产无该型号存量，无需数据迁移。
   - 未做：批次包/批次表、管理端 UI 改版、desk-dock-s3 manifest、签名 OTA、TLS/安全启动。
 - **依据**: 2026-12-14 现状代码审计；业界通用做法（AWS IoT Core Fleet Provisioning、Azure IoT DPS、Matter commissioning、ESP-IDF 安全与量产指南）；用户决策「产线批量 + 研发自用」
 - **目标**: 把「设备先接入、后台后发码」改为业界标准的「工厂注入身份 → 云端预登记 → 用户认领 → 配网 → 签名 OTA」，同时保留研发快速迭代体验
@@ -70,7 +71,7 @@ pending（后台预建，未上线）
 
 - 设备/包装只印 `device_id`（SN）或指向 `device_id` 的二维码；**不含认领码**
 - 流程：
-  1. 设备连上 Wi-Fi 并让后台确认在线（直连 MQTT 的设备看首条 `status`/`hello`；camera-stream-s3 见 §6.3 激活回调）
+  1. 设备连上 Wi-Fi 并让后台确认在线（直连 MQTT 的设备看首条 `status`/`hello`；smart-bottle-s3 见 §6.3 激活回调）
   2. 用户在 App 输入/扫描 `device_id`，点击"获取认领码"
   3. 后台校验：设备存在、已激活/在线、未被绑定；生成一次性认领码
   4. 后台把认领码发到**当前登录账户的邮箱**（复用邮件服务）
@@ -181,7 +182,7 @@ python tools/provision/dev_flash.py --device-id dev-mac-01 --port /dev/cu.usbmod
   - 后台不可达时降级读本地任务文件（由管理员导出），不自动编造身份
 - 产物：串口日志、临时 NVS 镜像（烧后删除）、结果记录；不提交任何密钥
 
-camera-stream-s3 首版行为（2026-12-14 确认目标）：
+smart-bottle-s3 首版行为（2026-12-14 确认目标）：
 
 - 整片烧录 bootloader + 分区表 + boot_app0 + app + NVS（16MB 布局）
 - NVS 写入两个命名空间：`wifi`（SSID/PASS，任务可选携带，用于工位/实验室联网）与 `prov`（device_id / mqtt_uri / mqtt_user / mqtt_pass / api_base / activation，身份与激活回调）
@@ -265,7 +266,7 @@ camera-stream-s3 首版行为（2026-12-14 确认目标）：
 
 ### 6.2 NVS 布局与烧录参数（按型号 manifest）
 
-首批目标 **camera-stream-s3**（2026-12-14 确认）：
+首批目标 **smart-bottle-s3**（2026-12-14 确认）：
 
 | 项 | 值 |
 | --- | --- |
@@ -273,7 +274,7 @@ camera-stream-s3 首版行为（2026-12-14 确认目标）：
 | bootloader / 分区表 / boot_app0 | `0x0` / `0x8000` / `0xe000` |
 | app | `0x10000`（日常只写这一块） |
 | NVS | `0x9000`，大小 `0x5000`（`default_16MB.csv` 实测；`0x6000` 会覆盖 `otadata`） |
-| 构建 | `cp sketch.ino src/main.cpp` 后 `uvx --from platformio pio run -d tools/hardware_lab/firmware/camera-stream-s3 -e camera-stream-s3` |
+| 构建 | `cp sketch.ino src/main.cpp` 后 `uvx --from platformio pio run -d tools/hardware_lab/firmware/smart-bottle-s3 -e smart-bottle-s3` |
 | 首次烧录 | 手动下载模式 + 16 MB 备份；四个镜像一次 `write-flash`；`--after watchdog-reset` |
 | 日常 app 烧录 | `--before usb-reset`，只写 `0x10000` |
 
@@ -285,7 +286,7 @@ camera-stream-s3 首版行为（2026-12-14 确认目标）：
 
 ### 6.3 板型覆盖说明
 
-- `camera-stream-s3`（首批）：本身不连 MQTT（走 `sb-sim bridge`）；固件使用 `wifi` NVS，`prov` 身份预留（见 4.3 / 6.2）
+- `smart-bottle-s3`（首批）：本身不连 MQTT（走 `sb-sim bridge`）；固件使用 `wifi` NVS，`prov` 身份预留（见 4.3 / 6.2）
 - camera 的"已连 Wi-Fi"判定：后台目前看不到（不连 MQTT）。推荐新增最小激活回调 `POST /api/v1/device/activate`（device_id + 一机一密签名/HMAC，HTTPS），设备连上 Wi-Fi 后调用并置 `active`；备选：App BLE 配网成功后上报 / `sb-sim bridge`。认领码申请依赖该状态
 - `bottle-base-c3/s3`：`USE_WIFI_MQTT` 未实现，暂不涉及
 
@@ -306,7 +307,7 @@ tools/provision/
 ├── dev_flash.py             # 研发一条龙
 ├── flash_station.py         # 产线工位
 └── manifests/
-    ├── camera-stream-s3.json   # 首批（16MB 布局）
+    ├── smart-bottle-s3.json   # 首批（16MB 布局）
     └── desk-dock-s3.json       # 后续型号（参数待实机确认）
 ```
 
@@ -324,7 +325,7 @@ tools/provision/
 改动：
 
 - 后端：`devices` 加 `status`/claim 字段；`POST /admin/devices` 预建（含 dynsec client）；`handlers.py` allowlist（`DEVICE_AUTO_REGISTER=false`）；App 认领码申请 + 邮件下发接口（§5.4）
-- 固件：desk-dock-s3 读取 NVS `prov`（保留 `secrets.h` 回退）；camera-stream-s3 支持写入 `wifi` + `prov`（身份预留）与 Wi-Fi 连接后的激活回调（§6.3）
+- 固件：desk-dock-s3 读取 NVS `prov`（保留 `secrets.h` 回退）；smart-bottle-s3 支持写入 `wifi` + `prov`（身份预留）与 Wi-Fi 连接后的激活回调（§6.3）
 - 工具：`dev_flash.py`、`flash_device.py`（先支持 `--task-file` 本地任务文件）、`.claude/skills/flash-device/`
 - 迁移：现有 5 台设备标记 `active`，保留共享账号兼容期
 
@@ -351,11 +352,11 @@ tools/provision/
 - 标签只有 device_id/SN；App 申请认领码（邮件）→ 输入绑定成功，码一次性作废
 - 拔网/重复烧录/失败重试幂等；结果可在管理端查询
 
-### 首批范围裁剪（camera-stream-s3，2026-12-14 确认）
+### 首批范围裁剪（smart-bottle-s3，2026-12-14 确认）
 
-- 首批产线只烧 `camera-stream-s3`；desk-dock-s3 的一机一密 NVS 作为后续型号接入
+- 首批产线只烧 `smart-bottle-s3`；desk-dock-s3 的一机一密 NVS 作为后续型号接入
 - camera 固件不连 MQTT：烧录只保证固件/NVS/WiFi；`prov` 身份预留，`devices.active` 由激活回调（推荐）或 `sb-sim bridge` 触发；认领码必须等 `active` 后才能申请
-- 技能与脚本首版只实现 camera-stream-s3 manifest；desk-dock-s3 manifest 留接口，待实机确认 Flash/分区参数
+- 技能与脚本首版只实现 smart-bottle-s3 manifest；desk-dock-s3 manifest 留接口，待实机确认 Flash/分区参数
 
 ### P3 安全加固（2–3 天，含试点）
 
@@ -387,7 +388,7 @@ tools/provision/
 
 | 项 | 说明 | 处理 |
 | --- | --- | --- |
-| 首批板型/型号 | 已确认 camera-stream-s3（不连 MQTT，`prov` 身份预留） | desk-dock 量产前补 manifest 与固件 NVS |
+| 首批板型/型号 | 已确认 smart-bottle-s3（不连 MQTT，`prov` 身份预留） | desk-dock 量产前补 manifest 与固件 NVS |
 | 标签形式 | 标签打印机 / CSV | 待确认；先输出 CSV，QR 后续 |
 | 工位系统 | Mac / Windows | 脚本需兼容串口枚举差异 |
 | TLS 域名 | 当前公网 HTTP 8080 | P3 前置；否则批次包必须加密 |
@@ -425,7 +426,7 @@ tools/provision/
 
 ## 13. 待确认项（开工前）
 
-已确认：首批目标硬件为 `camera-stream-s3`（2026-12-14）。
+已确认：首批目标硬件为 `smart-bottle-s3`（2026-12-14）。
 
 1. 认领码发给谁：当前登录账户邮箱（简单）还是下单/购买邮箱（防抢注更强）
 2. 认领码 TTL / 重发冷却 / 尝试上限（默认 10 分钟 / 60 秒 / 5 次）

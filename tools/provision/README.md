@@ -8,7 +8,7 @@
 ```bash
 # 1. 后台创建任务并导出 identity 到 ~/.config/smart-bottle/tasks/<id>.json (0600)
 python3 tools/provision/create_task.py \
-  --device-id cam-0001 --model camera-stream-s3 \
+  --device-id cam-0001 --model smart-bottle-s3 \
   --wifi-ssid lab-wifi --wifi-pass lab-pass \
   --admin-password "$SB_ADMIN_PASSWORD" --station-key "$SB_STATION_KEY"
 
