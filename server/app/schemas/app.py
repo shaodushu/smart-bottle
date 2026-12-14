@@ -24,6 +24,9 @@ class AppSettingsIn(BaseModel):
     drink_goal: int = Field(default=8, ge=1, le=24)
     drink_reminder_minutes: int = Field(default=60, ge=1, le=1440)
     posture_reminder_rounds: int = Field(default=2, ge=1, le=10)
+    # 每日提醒上限：现场测试可从 App 直接改（1–50 次）。
+    drink_daily_cap: int = Field(default=8, ge=1, le=50)
+    posture_daily_cap: int = Field(default=10, ge=1, le=50)
     drink_reminder_enabled: bool = True
     posture_reminder_enabled: bool = True
     drink_windows: list[AppTimeRange] = Field(
@@ -59,6 +62,10 @@ class AppDeviceOut(BaseModel):
     ssid: str = ""
     water_temp_c: float | None = None
     tds_ppm: int | None = None
+    # TDS 探头状态：False = 没在水中（暂未开启检测）；tds_last_* = 最近一次有效读数。
+    tds_active: bool = True
+    tds_last_ppm: int | None = None
+    tds_last_at: datetime | None = None
     turbidity_ntu: float | None = None
     battery_pct: int | None = None
     distance_cm: float | None = None
@@ -103,6 +110,16 @@ class PostureRecordOut(BaseModel):
     result: Literal["upright", "slouch"]
     score: int
     confidence: float
+    # 该条记录对应的抓拍画面（PostureRecord 主键）；没有截图时为 null。
+    frame_id: int | None = None
+
+
+class PostureFrameOut(BaseModel):
+    id: int
+    time: datetime
+    result: Literal["upright", "slouch"]
+    score: int
+    confidence: float
 
 
 class PostureDayOut(BaseModel):
@@ -124,6 +141,12 @@ class VoiceClipOut(BaseModel):
     duration_seconds: float
     subtitle: str | None = None
     created_at: datetime | None = None
+    has_audio: bool = False
+
+
+class VoiceRenameIn(BaseModel):
+    device_id: str = Field(min_length=3, max_length=64)
+    name: str = Field(min_length=1, max_length=20)
 
 
 class VoiceLibraryOut(BaseModel):

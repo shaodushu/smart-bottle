@@ -13,17 +13,31 @@ class PostureState {
     required this.day,
     required this.checking,
     required this.nextAt,
+    this.lastCheckAt,
+    this.lastCheckText,
   });
 
   final PostureDay day;
   final bool checking;
   final DateTime nextAt;
 
-  PostureState copyWith({PostureDay? day, bool? checking, DateTime? nextAt}) {
+  /// 上一次点「现在抽查」的时间与结果（用于页面反馈，避免点了没反应）。
+  final DateTime? lastCheckAt;
+  final String? lastCheckText;
+
+  PostureState copyWith({
+    PostureDay? day,
+    bool? checking,
+    DateTime? nextAt,
+    DateTime? lastCheckAt,
+    String? lastCheckText,
+  }) {
     return PostureState(
       day: day ?? this.day,
       checking: checking ?? this.checking,
       nextAt: nextAt ?? this.nextAt,
+      lastCheckAt: lastCheckAt ?? this.lastCheckAt,
+      lastCheckText: lastCheckText ?? this.lastCheckText,
     );
   }
 }
@@ -45,24 +59,35 @@ class PostureNotifier extends StateNotifier<PostureState> {
   final Clock _clock;
 
   Future<String?> checkNow() async {
-    if (state.checking) return null;
+    if (state.checking) return '正在抽查…';
     state = state.copyWith(checking: true);
     try {
       final record = await _repository.requestPostureCheck();
-      final now = _clock.now();
-      final next = now.add(const Duration(minutes: 30));
+      // 抽查不设冷却：不推进 nextAt，随时可以再点「现在抽查」。
+      // 规则：抽查 = bridge 让 posture_lab 当场抓拍一轮并判定（约 2 秒），
+      // 返回这一轮的新结果（新记录 + 新截图）；没人时返回 null。
       if (record == null) {
-        state = state.copyWith(checking: false, nextAt: next);
-        return '这一轮没人，10 分钟后再看';
+        state = state.copyWith(
+          checking: false,
+          lastCheckAt: _clock.now(),
+          lastCheckText: '没检测到人',
+        );
+        return '没检测到人';
       }
+      final label = '${record.result.label} · ${record.score} 分';
       state = state.copyWith(
         day: state.day.addRecord(record),
         checking: false,
-        nextAt: next,
+        lastCheckAt: _clock.now(),
+        lastCheckText: label,
       );
-      return null;
+      return record.result == PostureResult.slouch ? '$label，已语音提醒' : label;
     } catch (_) {
-      state = state.copyWith(checking: false);
+      state = state.copyWith(
+        checking: false,
+        lastCheckAt: _clock.now(),
+        lastCheckText: '抽查失败',
+      );
       return '抽查失败，稍后再试';
     }
   }

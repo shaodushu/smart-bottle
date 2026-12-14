@@ -9,6 +9,10 @@ from pydantic import ValidationError
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import hashlib
+from pathlib import Path
+
+from app.core.config import Settings, get_settings
 from app.core.time import utcnow
 from app.db.models import (
     Device,
@@ -20,6 +24,7 @@ from app.db.models import (
     VoiceClip,
     VoiceSelection,
     WaterReading,
+    new_id,
 )
 from app.schemas.app import (
     AppDeviceOut,
@@ -45,37 +50,61 @@ SCENE_LABELS = {"drink": "喝水", "posture": "坐姿"}
 BUILTIN_VOICES: dict[str, list[dict[str, Any]]] = {
     "drink": [
         {
-            "name": "毒舌女声",
+            "name": "默认·喝水喝水 1",
             "source": "builtin",
-            "duration_seconds": 8.2,
+            "duration_seconds": 1.87,
             "subtitle": "内置",
             "builtin": True,
+            "preset": "drink.wav",
         },
         {
-            "name": "冷淡男声",
+            "name": "默认·喝水喝水 2",
             "source": "builtin",
-            "duration_seconds": 7.1,
+            "duration_seconds": 1.87,
             "subtitle": "内置",
             "builtin": True,
+            "preset": "drink.wav",
+        },
+        {
+            "name": "默认·喝水喝水 3",
+            "source": "builtin",
+            "duration_seconds": 1.87,
+            "subtitle": "内置",
+            "builtin": True,
+            "preset": "drink.wav",
         },
     ],
     "posture": [
         {
-            "name": "坐直啦",
+            "name": "默认·坐姿良好 1",
             "source": "builtin",
-            "duration_seconds": 6.8,
+            "duration_seconds": 2.58,
             "subtitle": "内置",
             "builtin": True,
+            "preset": "posture.wav",
         },
         {
-            "name": "别跟屏幕道歉",
+            "name": "默认·坐姿良好 2",
             "source": "builtin",
-            "duration_seconds": 7.6,
+            "duration_seconds": 2.58,
             "subtitle": "内置",
             "builtin": True,
+            "preset": "posture.wav",
+        },
+        {
+            "name": "默认·坐姿良好 3",
+            "source": "builtin",
+            "duration_seconds": 2.58,
+            "subtitle": "内置",
+            "builtin": True,
+            "preset": "posture.wav",
         },
     ],
 }
+
+# 出厂预设 WAV（随仓库一起分发，seed 时复制到 voice_audio_dir）
+PRESET_VOICE_DIR = Path(__file__).resolve().parents[1] / "assets" / "voices"
+_PRESET_DURATION = {"drink.wav": 1.87, "posture.wav": 2.58}
 
 
 def default_settings_dict() -> dict[str, Any]:
@@ -181,6 +210,9 @@ def app_device(device: Device, now: datetime) -> AppDeviceOut:
         ssid=device.ssid or "",
         water_temp_c=device.water_temp_c,
         tds_ppm=device.tds_ppm,
+        tds_active=bool(getattr(device, "tds_active", True)),
+        tds_last_ppm=getattr(device, "tds_last_ppm", None),
+        tds_last_at=getattr(device, "tds_last_at", None),
         turbidity_ntu=device.turbidity_ntu,
         battery_pct=device.battery_pct,
         distance_cm=device.distance_cm,
@@ -270,7 +302,69 @@ async def update_settings(
 LEGACY_DEMO_VOICES = ("录音 12-03 14:20", "你昨天让我温柔点")
 
 
-async def ensure_voice_seed(session: AsyncSession, device_id: str) -> None:
+def preset_voice_path(name: str) -> Path:
+    return PRESET_VOICE_DIR / name
+
+
+def store_clip_audio(settings: Settings, clip_id: str, data: bytes) -> tuple[str, str, int]:
+    """Write a WAV for a clip; returns (relative path, sha256, size)."""
+    target_dir = Path(settings.voice_audio_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{clip_id}.wav"
+    (target_dir / filename).write_bytes(data)
+    return filename, hashlib.sha256(data).hexdigest(), len(data)
+
+
+def clip_audio_file(settings: Settings, clip: VoiceClip) -> Path | None:
+    if not clip.audio_path:
+        return None
+    path = Path(settings.voice_audio_dir) / clip.audio_path
+    return path if path.exists() else None
+
+
+async def _attach_builtin_audio(
+    session: AsyncSession, device_id: str, settings: Settings
+) -> None:
+    """Every builtin clip gets a private copy of its preset WAV (idempotent)."""
+    rows = list(
+        (
+            await session.execute(
+                select(VoiceClip).where(
+                    VoiceClip.device_id == device_id,
+                    VoiceClip.builtin.is_(True),
+                )
+            )
+        ).scalars()
+    )
+    changed = False
+    for row in rows:
+        if row.audio_path:
+            continue
+        preset = next(
+            (
+                item["preset"]
+                for item in BUILTIN_VOICES.get(row.scene, [])
+                if item["name"] == row.name
+            ),
+            "drink.wav" if row.scene == "drink" else "posture.wav",
+        )
+        src = preset_voice_path(preset)
+        if not src.exists():
+            continue
+        rel, digest, size = store_clip_audio(settings, row.id, src.read_bytes())
+        row.audio_path, row.audio_sha256, row.audio_bytes = rel, digest, size
+        row.duration_seconds = _PRESET_DURATION.get(preset, row.duration_seconds)
+        changed = True
+    if changed:
+        await session.flush()
+
+
+async def ensure_voice_seed(
+    session: AsyncSession,
+    device_id: str,
+    settings: Settings | None = None,
+) -> None:
+    settings = settings or get_settings()
     # 清理早期版本预置在产品库里的示例录音/示例文字语音。
     legacy_ids = list(
         (
@@ -314,6 +408,8 @@ async def ensure_voice_seed(session: AsyncSession, device_id: str) -> None:
                 )
         await session.flush()
 
+    await _attach_builtin_audio(session, device_id, settings)
+
     selected = {
         row.scene: row.clip_id
         for row in (
@@ -325,22 +421,22 @@ async def ensure_voice_seed(session: AsyncSession, device_id: str) -> None:
     for scene in SCENES:
         if scene in selected:
             continue
-        first_builtin = (
-            await session.execute(
-                select(VoiceClip)
-                .where(
-                    VoiceClip.device_id == device_id,
-                    VoiceClip.scene == scene,
-                    VoiceClip.builtin.is_(True),
-                )
-                .order_by(VoiceClip.created_at.asc())
+        first = await session.scalar(
+            select(VoiceClip.id)
+            .where(
+                VoiceClip.device_id == device_id,
+                VoiceClip.scene == scene,
+                VoiceClip.builtin.is_(True),
             )
-        ).scalars().first()
-        if first_builtin is not None:
+            .order_by(VoiceClip.created_at.asc())
+            .limit(1)
+        )
+        if first:
             session.add(
-                VoiceSelection(device_id=device_id, scene=scene, clip_id=first_builtin.id)
+                VoiceSelection(device_id=device_id, scene=scene, clip_id=first)
             )
     await session.flush()
+
 
 
 async def voice_library(session: AsyncSession, device_id: str) -> VoiceLibraryOut:
@@ -365,6 +461,7 @@ async def voice_library(session: AsyncSession, device_id: str) -> VoiceLibraryOu
                     duration_seconds=row.duration_seconds,
                     subtitle=row.subtitle,
                     created_at=row.created_at,
+                    has_audio=bool(row.audio_path),
                 )
             )
     selections = {
@@ -416,8 +513,12 @@ async def add_voice(
     device_id: str,
     payload: VoiceAddIn,
     now: datetime | None = None,
+    *,
+    audio: bytes | None = None,
+    settings: Settings | None = None,
 ) -> VoiceClipOut:
-    await ensure_voice_seed(session, device_id)
+    settings = settings or get_settings()
+    await ensure_voice_seed(session, device_id, settings)
     count = (
         await session.scalar(
             select(func.count(VoiceClip.id)).where(
@@ -441,6 +542,7 @@ async def add_voice(
         name = "上传音频"
     else:
         name = "新语音"
+
     clip = VoiceClip(
         device_id=device_id,
         scene=payload.scene,
@@ -454,6 +556,11 @@ async def add_voice(
     )
     session.add(clip)
     await session.flush()
+
+    if audio:
+        rel, digest, size = store_clip_audio(settings, clip.id, audio)
+        clip.audio_path, clip.audio_sha256, clip.audio_bytes = rel, digest, size
+
     await _set_selection(session, device_id, payload.scene, clip.id)
     return VoiceClipOut(
         id=clip.id,
@@ -462,7 +569,9 @@ async def add_voice(
         duration_seconds=clip.duration_seconds,
         subtitle=clip.subtitle,
         created_at=clip.created_at,
+        has_audio=bool(clip.audio_path),
     )
+
 
 
 async def _set_selection(session: AsyncSession, device_id: str, scene: str, clip_id: str) -> None:
@@ -497,6 +606,34 @@ async def reset_voice(session: AsyncSession, device_id: str, scene: str) -> None
     if row is None:
         raise HTTPException(status_code=404, detail="没有可用的内置语音")
     await _set_selection(session, device_id, scene, row.id)
+
+
+async def rename_voice(
+    session: AsyncSession,
+    device_id: str,
+    clip_id: str,
+    name: str,
+) -> VoiceClipOut:
+    """给语音改名（录音/自定义语音）。内置语音也可以改显示名。"""
+    clip = await session.get(VoiceClip, clip_id)
+    if clip is None or clip.device_id != device_id:
+        raise HTTPException(status_code=404, detail="语音不存在")
+    clean = (name or "").strip()
+    if not clean:
+        raise HTTPException(status_code=422, detail="名称不能为空")
+    if len(clean) > 20:
+        raise HTTPException(status_code=422, detail="名称最多 20 个字")
+    clip.name = clean
+    await session.flush()
+    return VoiceClipOut(
+        id=clip.id,
+        name=clip.name,
+        source=clip.source,
+        duration_seconds=clip.duration_seconds,
+        subtitle=clip.subtitle,
+        created_at=clip.created_at,
+        has_audio=bool(clip.audio_path),
+    )
 
 
 async def delete_voice(session: AsyncSession, device_id: str, clip_id: str) -> None:
@@ -558,6 +695,83 @@ async def record_drink(
     return True
 
 
+def store_posture_frame(settings: Settings, data: bytes) -> str:
+    """Save a posture snapshot JPEG; returns the stored filename."""
+    target_dir = Path(settings.posture_frame_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{new_id()}.jpg"
+    (target_dir / filename).write_bytes(data)
+    return filename
+
+
+def posture_frame_file(settings: Settings, row: PostureRecord) -> Path | None:
+    if not row.image_path:
+        return None
+    path = Path(settings.posture_frame_dir) / Path(row.image_path).name
+    return path if path.exists() else None
+
+
+async def attach_posture_image(
+    session: AsyncSession,
+    device_id: str,
+    record_id: str,
+    kind: str,
+    score: int,
+    confidence: float,
+    occurred_at: datetime,
+    image_name: str,
+) -> None:
+    """Attach a snapshot to a posture record (upsert; race with the MQTT handler)."""
+    from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+    kind = posture_kind(kind, score)
+    stmt = (
+        sqlite_insert(PostureRecord)
+        .values(
+            device_id=device_id,
+            record_id=record_id,
+            kind=kind,
+            score=score,
+            confidence=confidence,
+            occurred_at=occurred_at,
+            received_at=utcnow(),
+            image_path=image_name,
+        )
+        .on_conflict_do_update(
+            index_elements=["device_id", "record_id"],
+            set_={"image_path": image_name},
+        )
+    )
+    await session.execute(stmt)
+    await session.flush()
+
+
+async def posture_frames(
+    session: AsyncSession, device_id: str, limit: int = 10
+) -> list[PostureRecord]:
+    """Latest posture records that have a snapshot, newest first."""
+    rows = await session.execute(
+        select(PostureRecord)
+        .where(
+            PostureRecord.device_id == device_id,
+            PostureRecord.image_path.is_not(None),
+        )
+        .order_by(PostureRecord.occurred_at.desc())
+        .limit(max(1, min(limit, 20)))
+    )
+    return list(rows.scalars())
+
+
+POSTURE_UPRIGHT_MIN_SCORE = 80
+
+
+def posture_kind(kind: str, score: int) -> str:
+    """坐姿结果归一化：80 分以下一律记为「不够直」(slouch)。"""
+    if str(kind) == "upright" and int(score) < POSTURE_UPRIGHT_MIN_SCORE:
+        return "slouch"
+    return str(kind)
+
+
 async def record_posture(
     session: AsyncSession,
     device_id: str,
@@ -580,7 +794,7 @@ async def record_posture(
         PostureRecord(
             device_id=device_id,
             record_id=record_id,
-            kind=kind,
+            kind=posture_kind(kind, score),
             score=score,
             confidence=confidence,
             occurred_at=occurred_at,
@@ -633,6 +847,9 @@ async def sample_heartbeat_water(
     delta_ppm: int = 10,
 ) -> bool:
     if device.tds_ppm is None:
+        return False
+    if getattr(device, "tds_active", True) is False:
+        # TDS 探头不在水里：暂停记录，保留最近一次有效数据。
         return False
     last = (
         await session.execute(
@@ -832,9 +1049,10 @@ async def posture_today(
         records=[
             PostureRecordOut(
                 time=row.occurred_at,
-                result=row.kind,  # type: ignore[arg-type]
+                result=posture_kind(row.kind, row.score),  # type: ignore[arg-type]
                 score=row.score,
                 confidence=row.confidence,
+                frame_id=row.id if row.image_path else None,
             )
             for row in rows
         ],

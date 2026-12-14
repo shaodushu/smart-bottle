@@ -80,7 +80,7 @@ void main() {
     }, settingsFallback: const AppSettings(onboardingCompleted: true));
     expect(snapshot.device.weightG, 412);
     expect(snapshot.drinkDays.single.events.single.amountMl, 120);
-    expect(snapshot.postureToday.records.single.result.label, '坐直');
+    expect(snapshot.postureToday.records.single.result.label, '坐姿良好');
     expect(snapshot.waterReadings.single.grade.label, '优');
     expect(snapshot.voices.currentIds.keys, contains(VoiceScene.drink));
     expect(snapshot.reminder.todayCount, 2);

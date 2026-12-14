@@ -250,10 +250,15 @@ class MessageHandler:
                     elif payload_model.ok and payload_model.type == "posture_check":
                         kind = str(body.get("result") or "")
                         if kind in {"upright", "slouch"}:
+                            # 抽查复用最近一轮识别那条记录（record_id 相同 → 幂等不重复）；
+                            # 旧固件/旧 bridge 不带 record_id 时退回 request_id。
                             await record_posture(
                                 session,
                                 device_id=device_id,
-                                record_id=payload_model.request_id,
+                                record_id=str(
+                                    body.get("record_id")
+                                    or payload_model.request_id
+                                ),
                                 kind=kind,
                                 score=_clamp_int(body.get("score"), 0, 100),
                                 confidence=_clamp_float(body.get("confidence"), 0, 1),

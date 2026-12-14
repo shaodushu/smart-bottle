@@ -103,6 +103,10 @@ class Device(Base):
     turbidity_ntu: Mapped[float | None] = mapped_column(Float, nullable=True)
     battery_pct: Mapped[int | None] = mapped_column(Integer, nullable=True)
     distance_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # TDS 探头状态：False = 没在水中（暂未开启检测）；最近一次有效读数单存一份。
+    tds_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    tds_last_ppm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tds_last_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     chip: Mapped[str | None] = mapped_column(String(32), nullable=True)
     mac: Mapped[str | None] = mapped_column(String(32), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -342,6 +346,7 @@ class PostureRecord(Base):
     confidence: Mapped[float] = mapped_column(Float, default=0.0)
     occurred_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     received_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    image_path: Mapped[str | None] = mapped_column(String(256), nullable=True)
 
 
 class WaterReading(Base):
@@ -414,6 +419,10 @@ class VoiceClip(Base):
     subtitle: Mapped[str | None] = mapped_column(String(128), nullable=True)
     text: Mapped[str | None] = mapped_column(String(512), nullable=True)
     builtin: Mapped[bool] = mapped_column(Boolean, default=False)
+    # 音频文件（WAV）。builtin 预设也会落一份文件，便于设备/App 直接播放。
+    audio_path: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    audio_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    audio_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 

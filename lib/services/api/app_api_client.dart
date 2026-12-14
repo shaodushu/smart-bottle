@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -116,6 +117,12 @@ class AppApiClient {
       return decoded['message'] as String;
     }
     return '认领码已发送到账号邮箱';
+  }
+
+  /// 配网后自动绑定：设备联网激活且未被绑定 → 直接归属当前账号（免认领码）。
+  Future<Device> claimAuto(String deviceId) async {
+    final decoded = await _send('POST', '/app/devices/$deviceId/claim-auto');
+    return Device.fromApiJson(decoded as Map<String, dynamic>);
   }
 
   Future<void> unbindDevice(String deviceId) async {
@@ -257,6 +264,57 @@ class AppApiClient {
     return PostureRecord.fromApiJson(record);
   }
 
+  /// 最近识别到人时的画面（最多 10 张，新的在前）。
+  Future<List<PostureFrame>> loadPostureFrames(
+    String deviceId, {
+    int limit = 10,
+  }) async {
+    final decoded = await _send(
+      'GET',
+      '/app/posture/frames',
+      query: {'device_id': deviceId, 'limit': '$limit'},
+    );
+    final items = decoded as List<dynamic>? ?? const [];
+    return items
+        .whereType<Map<String, dynamic>>()
+        .map(PostureFrame.fromApiJson)
+        .toList();
+  }
+
+  /// 实时画面 JPEG 字节（后端代拉设备摄像头 /jpg，约 1 秒一帧）。
+  Future<Uint8List?> fetchPostureLive(String deviceId) async {
+    final request = http.Request(
+      'GET',
+      _uri('/app/posture/live', {'device_id': deviceId}),
+    );
+    if (token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    final streamed = await _client.send(request).timeout(
+      ApiConfig.requestTimeout,
+    );
+    final response = await http.Response.fromStream(streamed);
+    if (response.statusCode != 200) return null;
+    return response.bodyBytes;
+  }
+
+  /// 抓拍画面 JPEG 字节。
+  Future<Uint8List?> fetchPostureFrameImage(String deviceId, int frameId) async {
+    final request = http.Request(
+      'GET',
+      _uri('/app/posture/frames/$frameId/image', {'device_id': deviceId}),
+    );
+    if (token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    final streamed = await _client.send(request).timeout(
+      ApiConfig.requestTimeout,
+    );
+    final response = await http.Response.fromStream(streamed);
+    if (response.statusCode != 200) return null;
+    return response.bodyBytes;
+  }
+
   Future<ReminderSummary> loadReminder(String deviceId) async {
     final decoded = await _send(
       'GET',
@@ -289,6 +347,74 @@ class AppApiClient {
       },
     );
     return VoiceClip.fromApiJson(decoded as Map<String, dynamic>);
+  }
+
+  /// 上传录音（multipart），后端落盘并自动选中。
+  Future<VoiceClip> uploadVoice(
+    String deviceId,
+    VoiceScene scene,
+    Uint8List wav, {
+    String name = '',
+    double durationSeconds = 0,
+  }) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$_baseUrl/app/voices/upload'),
+    );
+    if (token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    request.fields['device_id'] = deviceId;
+    request.fields['scene'] = scene.name;
+    request.fields['clip_name'] = name;
+    request.fields['source'] = 'recording';
+    request.fields['duration_seconds'] = durationSeconds.toStringAsFixed(2);
+    request.files.add(
+      http.MultipartFile.fromBytes('file', wav, filename: 'voice.wav'),
+    );
+    final streamed = await request.send().timeout(ApiConfig.requestTimeout);
+    final response = await http.Response.fromStream(streamed);
+    final bodyText = utf8.decode(response.bodyBytes, allowMalformed: true);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw AppApiException(
+        '上传语音失败（${response.statusCode}）',
+        statusCode: response.statusCode,
+      );
+    }
+    return VoiceClip.fromApiJson(
+      jsonDecode(bodyText) as Map<String, dynamic>,
+    );
+  }
+
+  /// 下载某条语音的 WAV 用于试听；没有音频返回 null。
+  /// 修改语音显示名（录音/自定义语音）。
+  Future<VoiceClip> renameVoice(
+    String deviceId,
+    String clipId,
+    String name,
+  ) async {
+    final decoded = await _send(
+      'PATCH',
+      '/app/voices/$clipId',
+      body: {'device_id': deviceId, 'name': name},
+    );
+    return VoiceClip.fromApiJson(decoded as Map<String, dynamic>);
+  }
+
+  Future<Uint8List?> fetchVoiceAudio(String deviceId, String clipId) async {
+    final request = http.Request(
+      'GET',
+      _uri('/app/voices/$clipId/audio', {'device_id': deviceId}),
+    );
+    if (token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    final streamed = await _client.send(request).timeout(
+      ApiConfig.requestTimeout,
+    );
+    final response = await http.Response.fromStream(streamed);
+    if (response.statusCode != 200) return null;
+    return response.bodyBytes;
   }
 
   Future<VoiceLibrary> selectVoice(

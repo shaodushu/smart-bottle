@@ -52,6 +52,7 @@ class VoiceClip {
     required this.durationSeconds,
     this.subtitle,
     this.createdAt,
+    this.hasAudio = false,
   });
 
   final String id;
@@ -60,6 +61,9 @@ class VoiceClip {
   final double durationSeconds;
   final String? subtitle;
   final DateTime? createdAt;
+
+  /// 后端是否真的存了音频文件（内置预设与录音都有）。
+  final bool hasAudio;
 
   bool get isBuiltin => source == VoiceSource.builtin;
 
@@ -70,6 +74,7 @@ class VoiceClip {
     double? durationSeconds,
     String? subtitle,
     DateTime? createdAt,
+    bool? hasAudio,
   }) {
     return VoiceClip(
       id: id ?? this.id,
@@ -78,6 +83,7 @@ class VoiceClip {
       durationSeconds: durationSeconds ?? this.durationSeconds,
       subtitle: subtitle ?? this.subtitle,
       createdAt: createdAt ?? this.createdAt,
+      hasAudio: hasAudio ?? this.hasAudio,
     );
   }
 
@@ -88,6 +94,7 @@ class VoiceClip {
     'durationSeconds': durationSeconds,
     'subtitle': subtitle,
     'createdAt': createdAt?.toIso8601String(),
+    'hasAudio': hasAudio,
   };
 
   factory VoiceClip.fromJson(Map<String, dynamic> json) {
@@ -98,6 +105,7 @@ class VoiceClip {
       durationSeconds: (json['durationSeconds'] as num?)?.toDouble() ?? 8.2,
       subtitle: json['subtitle'] as String?,
       createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+      hasAudio: json['hasAudio'] as bool? ?? false,
     );
   }
 
@@ -109,6 +117,7 @@ class VoiceClip {
       durationSeconds: (json['duration_seconds'] as num?)?.toDouble() ?? 8.2,
       subtitle: json['subtitle'] as String?,
       createdAt: DateTime.tryParse(json['created_at'] as String? ?? ''),
+      hasAudio: json['has_audio'] as bool? ?? false,
     );
   }
 }
@@ -177,6 +186,26 @@ class VoiceLibrary {
     final nextIds = {...currentIds};
     if (nextCurrent != null) nextIds[scene] = nextCurrent;
     return VoiceLibrary(clips: {...clips, scene: list}, currentIds: nextIds);
+  }
+
+  /// 按 clipId 改显示名（找不到则原样返回）。
+  VoiceLibrary renameClip(String clipId, String name) {
+    var changed = false;
+    final next = <VoiceScene, List<VoiceClip>>{};
+    for (final entry in clips.entries) {
+      final list = <VoiceClip>[];
+      for (final clip in entry.value) {
+        if (clip.id == clipId) {
+          changed = true;
+          list.add(clip.copyWith(name: name));
+        } else {
+          list.add(clip);
+        }
+      }
+      next[entry.key] = list;
+    }
+    if (!changed) return this;
+    return copyWith(clips: next);
   }
 
   VoiceLibrary copyWith({
@@ -248,6 +277,7 @@ class VoiceDraft {
     this.clipName = '',
     this.durationSeconds = 8.2,
     this.selectedBuiltinId,
+    this.audioBytes,
   });
 
   final VoiceScene scene;
@@ -257,6 +287,11 @@ class VoiceDraft {
   final double durationSeconds;
   final String? selectedBuiltinId;
 
+  /// 刚录好的 WAV（保存时上传到后端）。
+  final Uint8List? audioBytes;
+
+  bool get hasRecording => audioBytes != null && audioBytes!.isNotEmpty;
+
   VoiceDraft copyWith({
     VoiceScene? scene,
     VoiceSource? source,
@@ -264,6 +299,7 @@ class VoiceDraft {
     String? clipName,
     double? durationSeconds,
     String? selectedBuiltinId,
+    Uint8List? audioBytes,
   }) {
     return VoiceDraft(
       scene: scene ?? this.scene,
@@ -272,6 +308,7 @@ class VoiceDraft {
       clipName: clipName ?? this.clipName,
       durationSeconds: durationSeconds ?? this.durationSeconds,
       selectedBuiltinId: selectedBuiltinId ?? this.selectedBuiltinId,
+      audioBytes: audioBytes ?? this.audioBytes,
     );
   }
 }

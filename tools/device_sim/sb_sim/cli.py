@@ -777,6 +777,31 @@ def build_parser() -> argparse.ArgumentParser:
         help="bridge 音频服务器的对外地址；默认按板子地址自动探测本机 LAN IP",
     )
     bridge.add_argument(
+        "--snapshot-url",
+        default="",
+        help=(
+            "后端地址（如 http://127.0.0.1:8080）：posture-events 收到带截图的轮次时"
+            "把画面传到 /api/v1/app/posture/snapshot"
+        ),
+    )
+    bridge.add_argument(
+        "--tds-air-mv",
+        type=float,
+        default=2800.0,
+        help=(
+            "TDS 探头判定阈值（mV）：高于它视为没在水中（空气读数会饱和到约 3.8V），"
+            "暂停检测、只保留最近一次数据"
+        ),
+    )
+    bridge.add_argument(
+        "--check-trigger-file",
+        default="",
+        help=(
+            "posture_lab 的抽查触发文件：抽查时写入它，让 posture_lab 立刻抓拍一轮再回结果"
+        ),
+    )
+    bridge.add_argument("--check-timeout", type=float, default=8.0)
+    bridge.add_argument(
         "--slouch-remind",
         action="store_true",
         help="posture-events 收到 slouch 立即播报 posture 语音（本地联动，需 --audio-url）",

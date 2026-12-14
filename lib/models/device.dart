@@ -12,6 +12,9 @@ class Device {
     required this.calibrationErrorG,
     required this.ssid,
     required this.paired,
+    this.tdsActive = true,
+    this.tdsLastPpm,
+    this.tdsLastAt,
   });
 
   final String id;
@@ -23,6 +26,11 @@ class Device {
   final double calibrationErrorG;
   final String ssid;
   final bool paired;
+
+  /// TDS 探头是否在水中；false = 暂未开启检测（页面显示最近一次数据）。
+  final bool tdsActive;
+  final int? tdsLastPpm;
+  final DateTime? tdsLastAt;
 
   /// 产品约定：满水容量 500 ml。秤已按空瓶去皮，weightG 即剩余水的克数。
   static const int defaultBottleCapacityMl = 500;
@@ -48,6 +56,7 @@ class Device {
     calibrationErrorG: 0,
     ssid: '',
     paired: false,
+    tdsActive: true,
   );
 
   Device copyWith({
@@ -60,6 +69,9 @@ class Device {
     double? calibrationErrorG,
     String? ssid,
     bool? paired,
+    bool? tdsActive,
+    int? tdsLastPpm,
+    DateTime? tdsLastAt,
   }) {
     return Device(
       id: id ?? this.id,
@@ -71,6 +83,9 @@ class Device {
       calibrationErrorG: calibrationErrorG ?? this.calibrationErrorG,
       ssid: ssid ?? this.ssid,
       paired: paired ?? this.paired,
+      tdsActive: tdsActive ?? this.tdsActive,
+      tdsLastPpm: tdsLastPpm ?? this.tdsLastPpm,
+      tdsLastAt: tdsLastAt ?? this.tdsLastAt,
     );
   }
 
@@ -84,6 +99,9 @@ class Device {
     'calibrationErrorG': calibrationErrorG,
     'ssid': ssid,
     'paired': paired,
+    'tdsActive': tdsActive,
+    'tdsLastPpm': tdsLastPpm,
+    'tdsLastAt': tdsLastAt?.toIso8601String(),
   };
 
   factory Device.fromJson(Map<String, dynamic> json) {
@@ -99,6 +117,10 @@ class Device {
           (json['calibrationErrorG'] as num?)?.toDouble() ?? 0,
       ssid: json['ssid'] as String? ?? '',
       paired: json['paired'] as bool? ?? id.isNotEmpty,
+      tdsActive: json['tdsActive'] as bool? ?? true,
+      tdsLastPpm: (json['tdsLastPpm'] as num?)?.toInt(),
+      tdsLastAt: DateTime.tryParse(json['tdsLastAt'] as String? ?? '')
+          ?.toLocal(),
     );
   }
 
@@ -115,6 +137,10 @@ class Device {
       calibrationErrorG: (json['calibration_error_g'] as num?)?.toDouble() ?? 0,
       ssid: json['ssid'] as String? ?? '',
       paired: json['paired'] as bool? ?? id.isNotEmpty,
+      tdsActive: json['tds_active'] as bool? ?? true,
+      tdsLastPpm: (json['tds_last_ppm'] as num?)?.toInt(),
+      tdsLastAt: DateTime.tryParse(json['tds_last_at'] as String? ?? '')
+          ?.toLocal(),
     );
   }
 }

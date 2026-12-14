@@ -4,7 +4,7 @@ enum PostureResult {
   upright,
   slouch;
 
-  String get label => this == PostureResult.upright ? '坐直' : '含胸';
+  String get label => this == PostureResult.upright ? '坐姿良好' : '不够直';
 }
 
 @immutable
@@ -14,12 +14,16 @@ class PostureRecord {
     required this.result,
     required this.score,
     required this.confidence,
+    this.frameId,
   });
 
   final DateTime time;
   final PostureResult result;
   final int score;
   final double confidence;
+
+  /// 这条记录对应的抓拍画面（后端 PostureRecord 主键）；没有截图时为 null。
+  final int? frameId;
 
   bool get isReliable => confidence >= 0.6;
 
@@ -33,12 +37,14 @@ class PostureRecord {
     PostureResult? result,
     int? score,
     double? confidence,
+    int? frameId,
   }) {
     return PostureRecord(
       time: time ?? this.time,
       result: result ?? this.result,
       score: score ?? this.score,
       confidence: confidence ?? this.confidence,
+      frameId: frameId ?? this.frameId,
     );
   }
 
@@ -49,6 +55,42 @@ class PostureRecord {
           DateTime.tryParse(json['time'] as String? ?? '')?.toLocal() ??
           DateTime.now(),
       result: rawResult == 'slouch'
+          ? PostureResult.slouch
+          : PostureResult.upright,
+      score: (json['score'] as num?)?.toInt() ?? 0,
+      confidence: (json['confidence'] as num?)?.toDouble() ?? 0,
+      frameId: (json['frame_id'] as num?)?.toInt(),
+    );
+  }
+}
+
+/// 识别到人时保存的一帧画面（App「最近画面」用）。
+@immutable
+class PostureFrame {
+  const PostureFrame({
+    required this.id,
+    required this.time,
+    required this.result,
+    required this.score,
+    required this.confidence,
+  });
+
+  final int id;
+  final DateTime time;
+  final PostureResult result;
+  final int score;
+  final double confidence;
+
+  String get timeLabel =>
+      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+
+  factory PostureFrame.fromApiJson(Map<String, dynamic> json) {
+    return PostureFrame(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      time:
+          DateTime.tryParse(json['time'] as String? ?? '')?.toLocal() ??
+          DateTime.now(),
+      result: (json['result'] as String? ?? 'upright') == 'slouch'
           ? PostureResult.slouch
           : PostureResult.upright,
       score: (json['score'] as num?)?.toInt() ?? 0,
@@ -98,7 +140,11 @@ class PostureDay {
   }
 
   PostureDay addRecord(PostureRecord record) {
-    final list = [...records, record]..sort((a, b) => b.time.compareTo(a.time));
+    // 抽查复用「最近一轮识别」那条记录：同一时间戳的就替换，避免重复。
+    final list = [
+      ...records.where((item) => item.time != record.time),
+      record,
+    ]..sort((a, b) => b.time.compareTo(a.time));
     return PostureDay(date: date, records: list.take(10).toList());
   }
 

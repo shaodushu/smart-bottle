@@ -1,20 +1,98 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/voice.dart';
+import '../providers/dependency_providers.dart';
+import '../services/voice/voice_player.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
+import '../widgets/app_toast.dart';
 import 'app_card.dart';
-import 'waveform.dart';
 
-class VoicePreviewCard extends StatelessWidget {
+/// 「当前语音」卡片：右侧是「试听」按钮，点击后在 App 内播放当前语音。
+class VoicePreviewCard extends ConsumerStatefulWidget {
   const VoicePreviewCard({super.key, required this.clip});
 
   final VoiceClip? clip;
 
   @override
+  ConsumerState<VoicePreviewCard> createState() => _VoicePreviewCardState();
+}
+
+class _VoicePreviewCardState extends ConsumerState<VoicePreviewCard> {
+  final VoicePlayer _player = VoicePlayer();
+  StreamSubscription<void>? _completeSub;
+  bool _playing = false;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _completeSub = _player.onComplete.listen((_) {
+      if (mounted) setState(() => _playing = false);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant VoicePreviewCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.clip?.id != widget.clip?.id && _playing) {
+      _stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _completeSub?.cancel();
+    _player.dispose();
+    super.dispose();
+  }
+
+  Future<void> _stop() async {
+    try {
+      await _player.stop();
+    } catch (_) {
+      // ignore
+    }
+    if (mounted) setState(() => _playing = false);
+  }
+
+  Future<void> _togglePreview() async {
+    final clip = widget.clip;
+    if (clip == null) return;
+    if (_playing) {
+      await _stop();
+      return;
+    }
+    if (_loading) return;
+    if (!clip.hasAudio) {
+      showAppToast(context, '这条语音还没有音频文件');
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      final bytes = await ref.read(repositoryProvider).voiceAudio(clip.id);
+      if (!mounted) return;
+      if (bytes == null || bytes.isEmpty) {
+        showAppToast(context, '这条语音还没有音频文件');
+        return;
+      }
+      await _player.playBytes(bytes);
+      if (mounted) setState(() => _playing = true);
+    } catch (_) {
+      if (mounted) showAppToast(context, '试听失败，检查网络后再试');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final clip = widget.clip;
     final circleColor = tokens.accent;
 
     return AppCard(
@@ -57,14 +135,63 @@ class VoicePreviewCard extends StatelessWidget {
                 Text(
                   clip == null
                       ? '去新建一条'
-                      : '${clip!.source.label} · 16 kHz · 单声道',
+                      : '${clip.source.label} · 16 kHz · 单声道',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),
           ),
           const SizedBox(width: 10),
-          Waveform(height: 24, bars: 7),
+          Opacity(
+            opacity: clip == null ? 0.4 : 1,
+            child: Semantics(
+              button: true,
+              label: '试听当前语音',
+              child: GestureDetector(
+                onTap: clip == null ? null : _togglePreview,
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: _playing ? tokens.accent : tokens.accentSoft,
+                    borderRadius: BorderRadius.circular(17),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_loading)
+                        SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CupertinoActivityIndicator(
+                            radius: 7,
+                            color: tokens.accent,
+                          ),
+                        )
+                      else
+                        Icon(
+                          _playing
+                              ? CupertinoIcons.stop_fill
+                              : CupertinoIcons.play_fill,
+                          size: 13,
+                          color: _playing ? tokens.accentInk : tokens.accent,
+                        ),
+                      const SizedBox(width: 5),
+                      Text(
+                        _playing ? '停止' : '试听',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: _playing ? tokens.accentInk : tokens.accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

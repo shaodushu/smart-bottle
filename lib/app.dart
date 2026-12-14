@@ -10,11 +10,27 @@ import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
 
-class SmartBottleApp extends ConsumerWidget {
+class SmartBottleApp extends ConsumerStatefulWidget {
   const SmartBottleApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SmartBottleApp> createState() => _SmartBottleAppState();
+}
+
+class _SmartBottleAppState extends ConsumerState<SmartBottleApp> {
+  @override
+  void initState() {
+    super.initState();
+    // 启动时刷新一次登录态：旧缓存里的 MQTT 凭证可能为空（mqtt=null），
+    // 导致实时通道不连、页面不刷新；/app/auth/me 会下发最新 MQTT 凭证。
+    Future.microtask(() {
+      if (!mounted) return;
+      ref.read(authProvider.notifier).refreshMe();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     // 先建好登录态：router 的守卫与 API 客户端的 token 都依赖它。
     ref.watch(authProvider);
     ref.watch(bootstrapProvider);

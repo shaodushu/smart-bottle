@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:smart_bottle/models/app_settings.dart';
 import 'package:smart_bottle/models/app_snapshot.dart';
@@ -65,6 +66,11 @@ class FakeSmartBottleRepository implements SmartBottleRepository {
   }
 
   @override
+  Future<Device> claimAuto(String deviceId) async {
+    return FakeSeed.device.copyWith(id: deviceId, paired: true, online: true);
+  }
+
+  @override
   Future<Device> unbindDevice() async => Device.unpaired;
 
   @override
@@ -93,6 +99,15 @@ class FakeSmartBottleRepository implements SmartBottleRepository {
       confidence: 0.9,
     );
   }
+
+  @override
+  Future<List<PostureFrame>> loadPostureFrames({int limit = 10}) async => [];
+
+  @override
+  Future<Uint8List?> postureFrameImage(int frameId) async => null;
+
+  @override
+  Future<Uint8List?> postureLiveImage() async => null;
 
   @override
   Future<WaterReading> measureWater({int low = 300, int high = 500}) async {
@@ -129,6 +144,29 @@ class FakeSmartBottleRepository implements SmartBottleRepository {
       durationSeconds: draft.durationSeconds,
       subtitle: draft.source.label,
       createdAt: now,
+    );
+  }
+
+  @override
+  Future<VoiceClip> uploadRecordedVoice(VoiceDraft draft, Uint8List wav) {
+    return addVoice(draft);
+  }
+
+  @override
+  Future<Uint8List?> voiceAudio(String clipId) async => null;
+
+  @override
+  Future<VoiceClip> renameVoice(String clipId, String name) async {
+    for (final clips in FakeSeed.voices.clips.values) {
+      for (final clip in clips) {
+        if (clip.id == clipId) return clip.copyWith(name: name);
+      }
+    }
+    return VoiceClip(
+      id: clipId,
+      name: name,
+      source: VoiceSource.recording,
+      durationSeconds: 0,
     );
   }
 

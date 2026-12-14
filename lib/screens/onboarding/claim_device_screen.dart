@@ -146,6 +146,12 @@ class _ClaimDeviceScreenState extends ConsumerState<ClaimDeviceScreen> {
             child: const Text('设备还没联网？重新配网'),
           ),
         ),
+        Center(
+          child: TextButton(
+            onPressed: binding ? null : () => context.go(RoutePaths.home),
+            child: const Text('跳过，稍后认领'),
+          ),
+        ),
         const SizedBox(height: 8),
         Text(
           '认领码只用于确认设备归属，10 分钟内有效且只能使用一次；'

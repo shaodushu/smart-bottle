@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     """All runtime configuration comes from environment variables / .env."""
 
     app_name: str = "Smart Bottle Device API"
-    app_version: str = "0.1.0"
+    app_version: str = "0.2.0"
     app_env: str = "production"
     enable_docs: bool = True
     log_level: str = "INFO"
@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     # Storage
     database_url: str = "sqlite+aiosqlite:///./data/app.db"
     firmware_dir: Path = Path("./data/firmware")
+    voice_audio_dir: Path = Path("./data/voices")
+    posture_frame_dir: Path = Path("./data/posture_frames")
     max_firmware_bytes: int = 16 * 1024 * 1024
     require_esp_magic: bool = True
     public_base_url: str = "http://127.0.0.1:8080"
@@ -88,6 +90,9 @@ class Settings(BaseSettings):
     claim_code_cooldown_seconds: int = 60
     claim_code_hourly_limit: int = 5
     claim_code_max_attempts: int = 5
+    # 本地/演示可选：配网成功后设备联网激活即自动绑定到当前账号（免认领码）。
+    # 默认关闭，保持标准接入流程的邮件认领码归属校验；演示环境可显式设 true。
+    app_auto_bind_after_provision: bool = False
 
     # Device / OTA behavior
     device_offline_after_seconds: int = 90

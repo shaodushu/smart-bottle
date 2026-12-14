@@ -184,6 +184,9 @@ async def handle_heartbeat(
     calibration_error_g = _clamp_float(payload.get("calibration_error_g"), 0, 10000)
     water_temp_c = _clamp_float(payload.get("water_temp_c"), -55, 125)
     tds_ppm = _clamp_int(payload.get("tds_ppm"), 0, 5000)
+    tds_active_raw = payload.get("tds_active")
+    tds_active = None if tds_active_raw is None else bool(tds_active_raw)
+    tds_last_ppm = _clamp_int(payload.get("tds_last_ppm"), 0, 5000)
     turbidity_ntu = _clamp_float(payload.get("turbidity_ntu"), 0, 3000)
     battery_pct = _clamp_int(payload.get("battery_pct"), 0, 100)
     distance_cm = _clamp_float(payload.get("distance_cm"), 0, 500)
@@ -192,8 +195,14 @@ async def handle_heartbeat(
         device.calibration_error_g = calibration_error_g
     if water_temp_c is not None:
         device.water_temp_c = water_temp_c
-    if tds_ppm is not None:
+    if tds_active is not None:
+        device.tds_active = tds_active
+    if tds_ppm is not None and (tds_active is None or tds_active):
         device.tds_ppm = tds_ppm
+        device.tds_last_ppm = tds_ppm
+        device.tds_last_at = now
+    elif tds_last_ppm is not None:
+        device.tds_last_ppm = tds_last_ppm
     if turbidity_ntu is not None:
         device.turbidity_ntu = turbidity_ntu
     if battery_pct is not None:
@@ -221,7 +230,7 @@ async def handle_heartbeat(
             weight_g=device.weight_g,
             calibration_error_g=calibration_error_g,
             water_temp_c=water_temp_c,
-            tds_ppm=tds_ppm,
+            tds_ppm=tds_ppm if tds_active is not False else None,
             turbidity_ntu=turbidity_ntu,
             battery_pct=battery_pct,
             distance_cm=distance_cm,

@@ -189,7 +189,7 @@ async def _business_summary(
             )
         )
     for row in posture_rows[:10]:
-        label = "坐直" if row.kind == "upright" else "含胸"
+        label = "坐姿良好" if (row.kind == "upright" and row.score >= 80) else "不够直"
         activity.append(
             ActivityItemOut(
                 kind="posture",

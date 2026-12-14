@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/async_status.dart';
 import '../models/water.dart';
+import '../services/api/app_api_client.dart';
 import '../services/repositories/smart_bottle_repository.dart';
 import 'dependency_providers.dart';
 import 'device_provider.dart';
@@ -64,6 +65,10 @@ class WaterNotifier extends StateNotifier<WaterState> {
       state = state.copyWith(measureState: const WaterMeasureOffline());
       return '设备离线，测不了';
     }
+    if (!_ref.read(deviceProvider).tdsActive) {
+      state = state.copyWith(measureState: const WaterMeasureNotReady());
+      return 'TDS 暂未开启检测，先把探头放进水里';
+    }
 
     final requestId = ++_requestId;
     _timer?.cancel();
@@ -105,9 +110,14 @@ class WaterNotifier extends StateNotifier<WaterState> {
         totalMeasurements: state.totalMeasurements + 1,
       );
       return null;
-    } catch (_) {
+    } catch (error) {
       if (requestId != _requestId) return null;
       _timer?.cancel();
+      if (error is AppApiException && error.statusCode == 409) {
+        // 后端判定「TDS 探头不在水里」：切到暂停态，保留最近一次数据。
+        state = state.copyWith(measureState: const WaterMeasureNotReady());
+        return error.message;
+      }
       state = state.copyWith(measureState: const WaterMeasureTimeout());
       return '设备没有响应，靠近一点再试';
     }

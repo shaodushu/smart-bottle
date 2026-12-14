@@ -379,7 +379,7 @@ export default function DeviceDetailPage() {
               <Col xs={12} md={6}>
                 <Statistic title="坐姿抽查" value={data.business.posture_checks_today} suffix="次" />
                 <span className="muted" style={{ fontSize: 12 }}>
-                  坐直 {data.business.posture_upright_today} · 均分 {data.business.posture_avg_score_today}
+                  坐姿良好 {data.business.posture_upright_today} · 均分 {data.business.posture_avg_score_today}
                 </span>
               </Col>
               <Col xs={12} md={6}>

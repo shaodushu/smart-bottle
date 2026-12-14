@@ -152,6 +152,8 @@ static void logLine(const char *fmt, ...) {
   vsnprintf(buf, sizeof(buf), fmt, args);
   va_end(args);
   Serial.println(buf);
+  // Also mirror to UART0 so the CH343 USB-UART port shows the '#' logs.
+  Serial0.println(buf);
 }
 
 static bool initCamera() {
@@ -1482,15 +1484,43 @@ static bool playWavUrl(const char *url, uint32_t volumePct) {
   return ok;
 }
 
+// Percent-decode an application/x-www-form-urlencoded value in place.
+// The App / bridge URL-encode the `url` query value, so the raw query value
+// arrives as "http%3A%2F%2F..."; without decoding the http:// check fails.
+static int hexVal(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+
+static void urlDecodeInPlace(char *s) {
+  char *r = s;
+  char *w = s;
+  while (*r) {
+    if (*r == '%' && hexVal(r[1]) >= 0 && hexVal(r[2]) >= 0) {
+      *w++ = (char)((hexVal(r[1]) << 4) | hexVal(r[2]));
+      r += 3;
+    } else if (*r == '+') {
+      *w++ = ' ';
+      r++;
+    } else {
+      *w++ = *r++;
+    }
+  }
+  *w = '\0';
+}
+
 static esp_err_t playUrlHandler(httpd_req_t *req) {
-  char query[256] = "";
-  char url[192] = "";
+  char query[384] = "";
+  char url[256] = "";
   char volumeBuf[8] = "60";
   if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
       httpd_query_key_value(query, "url", url, sizeof(url)) != ESP_OK) {
     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "url required");
     return ESP_FAIL;
   }
+  urlDecodeInPlace(url);
   httpd_query_key_value(query, "volume", volumeBuf, sizeof(volumeBuf));
   long volume = atol(volumeBuf);
   if (volume < 0) {
@@ -1577,6 +1607,7 @@ static void startServer() {
 
 void setup() {
   Serial.begin(115200);
+  Serial0.begin(115200);
   delay(300);
   logLine("# cam boot");
 

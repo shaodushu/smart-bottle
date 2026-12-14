@@ -7,12 +7,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_bottle/app.dart';
 import 'package:smart_bottle/models/app_settings.dart';
 import 'package:smart_bottle/models/auth.dart';
+import 'package:smart_bottle/providers/bootstrap_provider.dart';
 import 'package:smart_bottle/providers/dependency_providers.dart';
+import 'package:smart_bottle/providers/realtime_provider.dart';
+import 'package:smart_bottle/models/device.dart';
 import 'package:smart_bottle/services/clock.dart';
 import 'package:smart_bottle/services/storage/local_store.dart';
 
 import 'fake_repository.dart';
 import 'fake_seed.dart';
+
+/// 测试中不连接 MQTT / 不启动兜底轮询定时器，避免挂起计时器导致 widget 测试失败。
+class _NoopRealtimeService extends RealtimeService {
+  _NoopRealtimeService(super.ref);
+
+  @override
+  void sync(Device device, BootstrapState bootstrap) {}
+}
 
 class TestHarness {
   TestHarness({required this.container, required this.prefs});
@@ -58,6 +69,7 @@ Future<TestHarness> createHarness({
           random: Random(7),
         ),
       ),
+      realtimeProvider.overrideWith(_NoopRealtimeService.new),
       ...extraOverrides,
     ],
   );

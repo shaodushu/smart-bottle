@@ -34,13 +34,20 @@ class RealtimeService {
     final credentials = _ref.read(authProvider).mqtt;
     if (!device.paired ||
         device.id.isEmpty ||
-        credentials == null ||
-        !credentials.isUsable ||
         (bootstrap.loading && bootstrap.serverTime == null)) {
-      if (!device.paired || credentials == null) _stop();
+      if (!device.paired || device.id.isEmpty) _stop();
       return;
     }
     _baseServerTime = bootstrap.serverTime ?? _baseServerTime;
+    if (credentials == null || !credentials.isUsable) {
+      // 没有 MQTT 凭证（旧缓存会话 / MQTT 未开启）：用轮询兜底，避免界面不刷新。
+      _stop();
+      _fallbackTimer = Timer.periodic(
+        const Duration(seconds: 8),
+        (_) => _fallbackTick(),
+      );
+      return;
+    }
     if (_client != null &&
         _deviceId == device.id &&
         _client!.topicPrefix == credentials.topicPrefix) {

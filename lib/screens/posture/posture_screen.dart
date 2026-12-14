@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,7 +34,6 @@ class PostureScreen extends ConsumerWidget {
     final checks = empty ? 0 : day.checks;
     final upright = empty ? 0 : day.uprightCount;
     final avg = empty ? 0 : day.avgScore;
-    final nextLabel = formatClock(state.nextAt);
 
     return AppPageScaffold(
       title: '坐姿记录',
@@ -43,10 +46,39 @@ class PostureScreen extends ConsumerWidget {
         SizedBox(
           height: 44,
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
             children: [
+              GestureDetector(
+                onTap: () => _openLiveView(context),
+                behavior: HitTestBehavior.opaque,
+                child: Semantics(
+                  button: true,
+                  label: '查看实时画面',
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(
+                      children: [
+                        Icon(
+                          CupertinoIcons.camera,
+                          size: 16,
+                          color: tokens.accent,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          '查看实时画面',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: tokens.accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const Spacer(),
               Text(
-                '下次 $nextLabel',
+                '随时可抽查',
                 style: TextStyle(fontSize: 13, color: tokens.sub),
               ),
               const SizedBox(width: 4),
@@ -57,9 +89,12 @@ class PostureScreen extends ConsumerWidget {
                   button: true,
                   enabled: !state.checking,
                   label: '现在抽查坐姿',
+                  // 固定宽度：抽查中/空闲切换时按钮宽度不变，整行不会左右跳。
                   child: SizedBox(
                     height: 44,
+                    width: 96,
                     child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         if (state.checking) ...[
                           SizedBox(
@@ -88,6 +123,15 @@ class PostureScreen extends ConsumerWidget {
             ],
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 6),
+          child: Text(
+            state.lastCheckAt == null
+                ? '抽查 = 当场抓拍一轮并判定（约 2 秒）；还没抽查过'
+                : '上次抽查 ${_fmtTime(state.lastCheckAt!)} · ${state.lastCheckText ?? ''}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
         const SizedBox(height: 4),
         AppCard(
           child: Row(
@@ -97,7 +141,7 @@ class PostureScreen extends ConsumerWidget {
               ),
               _Divider(tokens: tokens),
               Expanded(
-                child: _Stat(label: '坐直', value: '$upright', suffix: '次'),
+                child: _Stat(label: '坐姿良好', value: '$upright', suffix: '次'),
               ),
               _Divider(tokens: tokens),
               Expanded(
@@ -119,24 +163,14 @@ class PostureScreen extends ConsumerWidget {
           AppList(
             children: [
               for (var i = 0; i < recent.length; i++)
-                AppListRow(
-                  title: recent[i].result.label,
-                  subtitle: recent[i].timeLabel,
-                  isLast: i == recent.length - 1,
-                  trailing: AppChip(
-                    label: '${recent[i].score} 分',
-                    tone: recent[i].result == PostureResult.upright
-                        ? AppChipTone.good
-                        : AppChipTone.bad,
-                  ),
-                ),
+                _RecordRow(record: recent[i], isLast: i == recent.length - 1),
             ],
           ),
         const SizedBox(height: 16),
         _Roast(text: Copywriting.postureRoast),
         const SizedBox(height: 14),
         Text(
-          '只列有人在场的抽查；连续两轮含胸才会出声提醒。',
+          '规则：「现在抽查」= 当场抓拍一轮（约 2 秒）并判定，不设冷却、可随时点；有人才判定，没人显示「没检测到人」；平时每 15 秒自动识别一轮。80 分以下记为「不够直」；抽查到不够直会立刻播报坐姿提醒语音；点截图看大图。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
@@ -148,6 +182,14 @@ class PostureScreen extends ConsumerWidget {
     if (message != null && context.mounted) {
       showAppToast(context, message);
     }
+  }
+
+  Future<void> _openLiveView(BuildContext context) async {
+    await showCupertinoDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => const _LiveFrameDialog(),
+    );
   }
 }
 
@@ -224,4 +266,233 @@ class _Roast extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// 一条抽查记录（带截图的小缩略图）；点整行 → 大图；点大图关闭。
+class _RecordRow extends ConsumerStatefulWidget {
+  const _RecordRow({required this.record, required this.isLast});
+
+  final PostureRecord record;
+  final bool isLast;
+
+  @override
+  ConsumerState<_RecordRow> createState() => _RecordRowState();
+}
+
+class _RecordRowState extends ConsumerState<_RecordRow> {
+  Uint8List? _bytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RecordRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.record.frameId != widget.record.frameId && _bytes == null) {
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final frameId = widget.record.frameId;
+    if (frameId == null) return;
+    try {
+      final bytes = await ref.read(repositoryProvider).postureFrameImage(frameId);
+      if (mounted && bytes != null && bytes.isNotEmpty) {
+        setState(() => _bytes = bytes);
+      }
+    } catch (_) {
+      // 缩略图加载失败就先显示占位图标，不影响列表。
+    }
+  }
+
+  void _openBig() {
+    final bytes = _bytes;
+    if (bytes == null) return;
+    final record = widget.record;
+    showCupertinoDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return CupertinoAlertDialog(
+          title: Text(
+            '${record.result.label} · ${record.score} 分 · ${record.timeLabel}',
+          ),
+          content: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.of(dialogContext).pop(),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.memory(bytes, fit: BoxFit.contain),
+              ),
+            ),
+          ),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('关闭'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final record = widget.record;
+    final hasFrame = record.frameId != null;
+    return AppListRow(
+      title: record.result.label,
+      subtitle: record.timeLabel,
+      isLast: widget.isLast,
+      onTap: hasFrame ? _openBig : null,
+      leading: hasFrame
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                width: 46,
+                height: 46,
+                child: _bytes != null
+                    ? Image.memory(
+                        _bytes!,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                      )
+                    : Container(
+                        color: tokens.card,
+                        alignment: Alignment.center,
+                        child: Icon(
+                          CupertinoIcons.photo,
+                          size: 16,
+                          color: tokens.sub,
+                        ),
+                      ),
+              ),
+            )
+          : null,
+      trailing: AppChip(
+        label: '${record.score} 分',
+        tone: record.result == PostureResult.upright
+            ? AppChipTone.good
+            : AppChipTone.bad,
+      ),
+    );
+  }
+}
+
+/// 实时画面：约 1 秒刷新一帧；点「关闭」退出。
+class _LiveFrameDialog extends ConsumerStatefulWidget {
+  const _LiveFrameDialog();
+
+  @override
+  ConsumerState<_LiveFrameDialog> createState() => _LiveFrameDialogState();
+}
+
+class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
+  Uint8List? _bytes;
+  String? _error;
+  bool _loading = true;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final bytes = await ref.read(repositoryProvider).postureLiveImage();
+      if (!mounted) return;
+      setState(() {
+        if (bytes != null && bytes.isNotEmpty) {
+          _bytes = bytes;
+          _error = null;
+        } else if (_bytes == null) {
+          _error = '摄像头暂时没响应';
+        }
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        if (_bytes == null) _error = '实时画面获取失败';
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return CupertinoAlertDialog(
+      title: const Text('实时画面'),
+      content: Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: AspectRatio(
+                aspectRatio: 4 / 3,
+                child: _bytes != null
+                    ? Image.memory(
+                        _bytes!,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                      )
+                    : Container(
+                        color: tokens.card,
+                        alignment: Alignment.center,
+                        child: _loading
+                            ? const CupertinoActivityIndicator()
+                            : Text(
+                                _error ?? '暂无画面',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: tokens.sub,
+                                ),
+                              ),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _error ?? '约 1 秒刷新一次',
+              style: TextStyle(fontSize: 12, color: tokens.sub),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        CupertinoDialogAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('关闭'),
+        ),
+      ],
+    );
+  }
+}
+
+String _fmtTime(DateTime time) {
+  final h = time.hour.toString().padLeft(2, '0');
+  final m = time.minute.toString().padLeft(2, '0');
+  return '$h:$m';
 }

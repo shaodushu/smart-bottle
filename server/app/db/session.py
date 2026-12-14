@@ -63,6 +63,17 @@ def _ensure_sqlite_columns(sync_connection) -> None:  # noqa: ANN001
     if sync_connection.dialect.name != "sqlite":
         return
     additions: dict[str, dict[str, str]] = {
+        "app_users": {
+            "avatar": "VARCHAR(16) NOT NULL DEFAULT ''",
+        },
+        "voice_clips": {
+            "audio_path": "VARCHAR(256)",
+            "audio_sha256": "VARCHAR(64)",
+            "audio_bytes": "INTEGER",
+        },
+        "posture_records": {
+            "image_path": "VARCHAR(256)",
+        },
         "devices": {
             "water_temp_c": "FLOAT",
             "tds_ppm": "INTEGER",
@@ -81,9 +92,9 @@ def _ensure_sqlite_columns(sync_connection) -> None:  # noqa: ANN001
             "claim_code_sent_at": "DATETIME",
             "claim_code_attempts": "INTEGER NOT NULL DEFAULT 0",
             "claim_required": "BOOLEAN NOT NULL DEFAULT 0",
-        },
-        "app_users": {
-            "avatar": "VARCHAR(16) NOT NULL DEFAULT ''",
+            "tds_active": "BOOLEAN NOT NULL DEFAULT 1",
+            "tds_last_ppm": "INTEGER",
+            "tds_last_at": "DATETIME",
         },
         "device_heartbeats": {
             "calibration_error_g": "FLOAT",

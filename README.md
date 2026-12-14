@@ -245,7 +245,8 @@ cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:808
 
 ## 版本
 
-`App 0.1.0` · 单一 iOS 设计系统 · 真实设备数据 · 2026-12-13
-`设备管理后台 0.1.0` · FastAPI + Next.js + MQTT OTA + App 数据联通 · 2026-12-06
+`App 0.2.0`（合并 `yoki`）· 录音与语音改名 · WiFi 查询/配网 · 坐姿截图回看 · TDS 未入水暂停检测 · 2026-12-14
+`v0.1.0`（tag，`main`）· 单一 iOS 设计系统 · 真实设备数据 · 2026-12-13
+`设备管理后台 0.2.0` · FastAPI + Next.js + MQTT OTA + App 数据联通 · 2026-12-06
 
 内部资料，未授权公开。App 与材料默认仅本地/团队内部使用。

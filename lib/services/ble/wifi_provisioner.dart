@@ -62,22 +62,33 @@ class BleWifiProvisioner implements WifiProvisioner {
     _ensureAdapterOn(adapter);
 
     final found = <String, ProvisioningDevice>{};
+    final targetService = ProvisioningProtocol.serviceUuid.toLowerCase();
     final results = FlutterBluePlus.onScanResults.listen((batch) {
       for (final result in batch) {
-        final name = result.advertisementData.advName;
+        final adv = result.advertisementData;
+        final name = adv.advName.isNotEmpty
+            ? adv.advName
+            : result.device.platformName;
+        final uuids = adv.serviceUuids
+            .map((u) => u.toString().toLowerCase())
+            .toList();
+        final isBoard =
+            uuids.any((u) => u.contains(targetService)) ||
+            name.toUpperCase().startsWith('SB-S3');
+        if (!isBoard) continue;
         found[result.device.remoteId.str] = ProvisioningDevice(
           id: result.device.remoteId.str,
-          name: name.isEmpty ? '未命名设备' : name,
+          name: name.isEmpty ? 'SB-S3 设备' : name,
           rssi: result.rssi,
         );
       }
     });
 
     try {
-      await FlutterBluePlus.startScan(
-        withServices: [Guid(ProvisioningProtocol.serviceUuid)],
-        timeout: timeout,
-      );
+      // 不依赖 withServices：Windows(WinRT) 后端在名字位于 scan response
+      // 时过滤不稳定，导致「找不到设备」。改为全量扫描 + 本地按服务 UUID /
+      // SB-S3 前缀筛选。
+      await FlutterBluePlus.startScan(timeout: timeout);
       await FlutterBluePlus.isScanning
           .where((scanning) => !scanning)
           .first
