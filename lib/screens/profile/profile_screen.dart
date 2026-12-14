@@ -37,9 +37,11 @@ class ProfileScreen extends ConsumerWidget {
                   shape: BoxShape.circle,
                 ),
                 child: Text(
-                  _initial(user?.label ?? '?'),
+                  user?.avatar.isNotEmpty == true
+                      ? user!.avatar
+                      : _initial(user?.label ?? '?'),
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: user?.avatar.isNotEmpty == true ? 24 : 18,
                     fontWeight: FontWeight.w700,
                     color: tokens.accent,
                   ),
@@ -62,30 +64,6 @@ class ProfileScreen extends ConsumerWidget {
             ],
           ),
         ),
-        const AppSectionLabel('资料'),
-        AppList(
-          children: [
-            AppListRow(
-              title: '昵称',
-              subtitle: user?.label ?? '',
-              showChevron: true,
-              onTap: () => context.push(RoutePaths.nickname),
-              isLast: true,
-            ),
-          ],
-        ),
-        const AppSectionLabel('账号安全'),
-        AppList(
-          children: [
-            AppListRow(
-              title: '重置密码',
-              subtitle: email.isEmpty ? '通过邮箱验证码重置' : '验证码发送到 $email',
-              showChevron: true,
-              onTap: () => context.push(RoutePaths.resetPassword),
-              isLast: true,
-            ),
-          ],
-        ),
         const AppSectionLabel('账号'),
         AppList(
           children: [
@@ -101,6 +79,11 @@ class ProfileScreen extends ConsumerWidget {
               isLast: true,
             ),
           ],
+        ),
+        const SizedBox(height: 16),
+        Text(
+          '昵称和头像由系统随机分配，无需手动设置。',
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
     );

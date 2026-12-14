@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../router/route_paths.dart';
 
-/// 验证码 60 秒重发倒计时，注册/找回密码共用。
+/// 验证码 60 秒重发倒计时。
 mixin EmailCodeCountdown<T extends StatefulWidget> on State<T> {
   Timer? _codeTimer;
   int _secondsLeft = 0;
@@ -43,12 +43,6 @@ String? validateEmail(String value) {
   if (email.isEmpty) return '请填写邮箱';
   final match = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email);
   if (!match) return '邮箱格式不正确';
-  return null;
-}
-
-String? validatePassword(String value) {
-  if (value.length < 8) return '密码至少 8 位';
-  if (value.length > 128) return '密码最长 128 位';
   return null;
 }
 

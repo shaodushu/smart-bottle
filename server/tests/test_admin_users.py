@@ -1,8 +1,12 @@
 from __future__ import annotations
 
-import pytest
+from datetime import timedelta
 
-from app.db.models import AppUser, UserDevice
+import pytest
+from sqlalchemy import update
+
+from app.core.time import utcnow
+from app.db.models import AppUser, EmailCode, UserDevice
 from tests.conftest import (
     APP_USER_EMAIL,
     FakeDispatcher,
@@ -17,6 +21,36 @@ from tests.conftest import (
 @pytest.fixture
 async def admin_headers(client) -> dict[str, str]:
     return write_headers(await login(client))
+
+
+@pytest.fixture
+def captured_codes(monkeypatch) -> list[dict]:
+    sent: list[dict] = []
+
+    async def fake_send(settings, to_email, code, purpose):
+        sent.append({"email": to_email, "code": code, "purpose": purpose})
+        return True
+
+    monkeypatch.setattr("app.api.app.auth.send_code_email", fake_send)
+    return sent
+
+
+async def code_login(client, captured_codes, email: str):
+    await client.post("/api/v1/app/auth/email-code", json={"email": email})
+    code = captured_codes[-1]["code"]
+    return await client.post(
+        "/api/v1/app/auth/login", json={"email": email, "code": code}
+    )
+
+
+async def _backdate_codes(app, email: str) -> None:
+    async with app.state.session_factory() as session:
+        await session.execute(
+            update(EmailCode)
+            .where(EmailCode.email == email)
+            .values(created_at=utcnow() - timedelta(minutes=5))
+        )
+        await session.commit()
 
 
 @pytest.mark.asyncio
@@ -56,7 +90,9 @@ async def test_admin_user_detail_includes_bindings(client, app, admin_headers) -
 
 
 @pytest.mark.asyncio
-async def test_admin_disable_enable_and_revoke_sessions(client, app, admin_headers) -> None:
+async def test_admin_disable_enable_and_revoke_sessions(
+    client, app, admin_headers, captured_codes
+) -> None:
     user, token = await create_app_user(app)
     user_headers = {"Authorization": f"Bearer {token}"}
     assert (await client.get("/api/v1/app/auth/me", headers=user_headers)).status_code == 200
@@ -69,9 +105,7 @@ async def test_admin_disable_enable_and_revoke_sessions(client, app, admin_heade
     # The old session dies immediately and the account can no longer log in.
     assert (await client.get("/api/v1/app/auth/me", headers=user_headers)).status_code == 401
 
-    blocked = await client.post(
-        "/api/v1/app/auth/login", json={"email": APP_USER_EMAIL, "password": "app-password-123"}
-    )
+    blocked = await code_login(client, captured_codes, APP_USER_EMAIL)
     assert blocked.status_code == 403
 
     enabled = await client.post(
@@ -80,9 +114,8 @@ async def test_admin_disable_enable_and_revoke_sessions(client, app, admin_heade
     assert enabled.status_code == 200
     assert enabled.json()["is_active"] is True
 
-    allowed = await client.post(
-        "/api/v1/app/auth/login", json={"email": APP_USER_EMAIL, "password": "app-password-123"}
-    )
+    await _backdate_codes(app, APP_USER_EMAIL)
+    allowed = await code_login(client, captured_codes, APP_USER_EMAIL)
     assert allowed.status_code == 200, allowed.text
 
     revoked = await client.post(

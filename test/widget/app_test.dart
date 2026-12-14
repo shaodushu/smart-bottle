@@ -136,7 +136,7 @@ void main() {
     expect(find.text('水质与保留'), findsOneWidget);
   });
 
-  testWidgets('profile edits nickname and resets password by email', (
+  testWidgets('profile shows the assigned nickname and avatar only', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -146,20 +146,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('个人资料'), findsOneWidget);
+    expect(find.text('测试用户'), findsOneWidget);
+    expect(find.text('test@example.com'), findsOneWidget);
+    expect(find.text('🐳'), findsOneWidget);
+    expect(find.textContaining('昵称和头像由系统随机分配'), findsOneWidget);
+
+    // 昵称不可编辑，也不再提供密码相关入口。
+    expect(find.text('昵称'), findsNothing);
+    expect(find.text('重置密码'), findsNothing);
     expect(find.text('修改密码'), findsNothing);
-    expect(find.text('当前密码'), findsNothing);
-
-    await tester.tap(find.text('昵称'));
-    await tester.pumpAndSettle();
-    expect(find.text('保存'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('重置密码'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('test@example.com'), findsOneWidget);
-    expect(find.text('获取验证码'), findsOneWidget);
-    expect(find.text('当前密码'), findsNothing);
+    expect(find.text('获取验证码'), findsNothing);
   });
 
   testWidgets('home quick replies and info cards navigate', (tester) async {

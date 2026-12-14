@@ -185,7 +185,15 @@ curl http://<ip>/tds
 
 ## WiFi 凭证
 
-`secrets.h`（已 gitignore，**不要提交、不要贴日志**），放在**工程根目录**（与 `sketch.ino` 同级，和 `desk-dock-s3` 一致；`platformio.ini` 里 `-I${PROJECT_DIR}` 负责让它被 `__has_include` 看见——缺这个 flag 时根目录的 `secrets.h` 会被静默跳过，ELF 里查不到 SSID）：
+**正常路径是 BLE 配网**：App 绑定设备后搜索 `SB-S3-XXXX`，把 SSID/密码写到
+NVS（namespace `wifi`，键 `ssid`/`pass`），板子重启后连接。协议、App 流程和
+验证状态见 [docs/device-management/provisioning.md](../../../../docs/device-management/provisioning.md)。
+固件启动时 **NVS 优先**；只有 NVS 为空才读 `secrets.h`。
+
+`secrets.h` 是原型板的出厂兜底（已 gitignore，**不要提交、不要贴日志**），放在
+**工程根目录**（与 `sketch.ino` 同级，和 `desk-dock-s3` 一致；`platformio.ini` 里
+`-I${PROJECT_DIR}` 负责让它被 `__has_include` 看见——缺这个 flag 时根目录的
+`secrets.h` 会被静默跳过，ELF 里查不到 SSID）：
 
 ```bash
 cp ../desk-dock-s3/secrets.h.example secrets.h
@@ -203,7 +211,7 @@ macOS 已保存过的网络可以直接取密码（不会打印到终端；系�
 security find-generic-password -s AirPort -a "<SSID>" -w > /tmp/.wp   # 用完立刻删
 ```
 
-没有 `secrets.h`（或 STA 连不上）时固件**降级为本机 SoftAP**：SSID `s3cam-posture`、密码 `posture1234`、板子 IP `192.168.4.1`。串口会先打 `# wifi skipped (no secrets.h), using softAP`，再打印板子扫到的 2.4 GHz 网络（`# wifi scan: N networks` + SSID/信道/RSSI）。只验摄像头、或者不知道家里 Wi-Fi 密码时，让 Mac 直接连这个热点即可。
+没有 NVS 凭证且没有 `secrets.h`（或 STA 连不上）时固件**降级为本机 SoftAP**：SSID `s3cam-posture`、密码 `posture1234`、板子 IP `192.168.4.1`。串口会先打 `# wifi creds missing (waiting for BLE provisioning)` 或连接超时日志，再打印板子扫到的 2.4 GHz 网络（`# wifi scan: N networks` + SSID/信道/RSSI），同时保持 BLE 配网广播。只验摄像头、或者不知道家里 Wi-Fi 密码时，让 Mac 直接连这个热点即可。
 
 > 不能只是“跳过 Wi-Fi 直接起 HTTP”：`httpd_start()` 内部会 `socket()`，lwIP 未初始化时断言崩溃（实测 `assert failed: xQueueSemaphoreTake queue.c:1709 (( pxQueue ))`，栈在 `httpd_server_init` → `lwip_socket` → `sys_mutex_lock`）。`WiFi.mode(...)` 才会触发 `esp_netif_init()`，所以没凭证也必须先 `WiFi.mode(WIFI_STA)` 或 `WiFi.mode(WIFI_AP)`。
 

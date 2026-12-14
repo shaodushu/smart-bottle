@@ -33,6 +33,7 @@ class FakeSeed {
     id: 'test-user',
     email: 'test@example.com',
     displayName: '测试用户',
+    avatar: '🐳',
   );
 
   static const voices = VoiceLibrary(

@@ -54,97 +54,27 @@ class AuthNotifier extends StateNotifier<AuthState> {
     return AuthState(session: store.loadAuth());
   }
 
-  /// 返回错误文案；null 表示成功。
-  Future<String?> login(String email, String password) {
+  /// 验证码登录；账号不存在时后端自动注册。返回错误文案，null 表示成功。
+  Future<String?> login(String email, String code) {
     return _run(() async {
-      final session = await _client.login(email.trim(), password);
+      final session = await _client.login(email.trim(), code.trim());
       await _accept(session);
     });
   }
 
-  Future<String?> register({
-    required String email,
-    required String code,
-    required String password,
-    String displayName = '',
-  }) {
-    return _run(() async {
-      final session = await _client.register(
-        email: email.trim(),
-        code: code.trim(),
-        password: password,
-        displayName: displayName.trim(),
-      );
-      await _accept(session);
-    });
-  }
-
-  Future<String?> sendCode(String email, String purpose) async {
-    state = state.copyWith(busy: true, clearError: true);
+  /// 发码不占用登录的 busy 态，避免登录按钮显示“正在登录…”。
+  Future<String?> sendCode(String email) async {
+    state = state.copyWith(clearError: true);
     try {
-      await _client.requestEmailCode(email.trim(), purpose);
-      state = state.copyWith(busy: false);
+      await _client.requestEmailCode(email.trim());
       return null;
     } on AppApiException catch (error) {
-      state = state.copyWith(busy: false, error: error.message);
+      state = state.copyWith(error: error.message);
       return error.message;
     } catch (_) {
       const message = '验证码发送失败，检查网络后重试';
-      state = state.copyWith(busy: false, error: message);
+      state = state.copyWith(error: message);
       return message;
-    }
-  }
-
-  Future<String?> resetPassword({
-    required String email,
-    required String code,
-    required String newPassword,
-  }) async {
-    final error = await _run(() async {
-      await _client.resetPassword(
-        email: email.trim(),
-        code: code.trim(),
-        newPassword: newPassword,
-      );
-    });
-    if (error != null) return error;
-    // 重置成功后服务端撤销了全部会话，本地也一并退出。
-    await _clearLocalSession();
-    return null;
-  }
-
-  Future<String?> changePassword(String oldPassword, String newPassword) async {
-    final current = state.session;
-    if (current == null) return '请先登录';
-    state = state.copyWith(busy: true, clearError: true);
-    try {
-      final mqtt = await _client.changePassword(oldPassword, newPassword);
-      final next = current.copyWith(mqtt: mqtt);
-      await _accept(next);
-      return null;
-    } on AppApiException catch (error) {
-      state = state.copyWith(busy: false, error: error.message);
-      return error.message;
-    } catch (_) {
-      const message = '修改密码失败，检查网络后重试';
-      state = state.copyWith(busy: false, error: message);
-      return message;
-    }
-  }
-
-  Future<String?> updateProfile(String displayName) async {
-    final current = state.session;
-    if (current == null) return '请先登录';
-    try {
-      final refreshed = await _client.updateProfile(displayName.trim());
-      await _accept(
-        current.copyWith(user: refreshed.user, mqtt: refreshed.mqtt),
-      );
-      return null;
-    } on AppApiException catch (error) {
-      return error.message;
-    } catch (_) {
-      return '保存失败，检查网络后重试';
     }
   }
 

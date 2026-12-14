@@ -32,10 +32,9 @@ Future<TestHarness> createHarness({
   Duration measureDelay = Duration.zero,
   bool paired = true,
   bool loggedIn = true,
+  List<Override> extraOverrides = const [],
 }) async {
-  final initial =
-      settings ??
-      AppSettings(onboardingCompleted: paired);
+  final initial = settings ?? AppSettings(onboardingCompleted: paired);
   final auth = AuthSession(
     token: 'test-token',
     expiresAt: DateTime(2099),
@@ -59,6 +58,7 @@ Future<TestHarness> createHarness({
           random: Random(7),
         ),
       ),
+      ...extraOverrides,
     ],
   );
   return TestHarness(container: container, prefs: prefs);

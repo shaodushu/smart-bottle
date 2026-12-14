@@ -2,12 +2,9 @@ class RoutePaths {
   const RoutePaths._();
 
   static const String login = '/login';
-  static const String register = '/register';
-  static const String forgotPassword = '/forgot-password';
   static const String profile = '/profile';
-  static const String nickname = '/nickname';
-  static const String resetPassword = '/reset-password';
   static const String addDevice = '/add-device';
+  static const String wifiSetup = '/add-device/wifi';
   static const String home = '/home';
   static const String drink = '/drink';
   static const String posture = '/posture';

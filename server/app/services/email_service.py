@@ -9,7 +9,7 @@ from app.core.config import Settings
 
 logger = logging.getLogger(__name__)
 
-PURPOSE_LABELS = {"register": "注册", "reset": "重置密码"}
+PURPOSE_LABELS = {"login": "登录", "register": "注册", "reset": "重置密码"}
 
 
 def _send_smtp(settings: Settings, to_email: str, subject: str, body: str) -> None:

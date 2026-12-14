@@ -1,0 +1,225 @@
+import 'dart:async';
+
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+
+import 'provisioning_protocol.dart';
+
+/// 扫描到的、支持配网服务的 BLE 设备。
+class ProvisioningDevice {
+  const ProvisioningDevice({
+    required this.id,
+    required this.name,
+    required this.rssi,
+  });
+
+  final String id;
+  final String name;
+  final int rssi;
+}
+
+class WifiProvisionException implements Exception {
+  const WifiProvisionException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// 把家庭 WiFi 凭据写入设备。抽成接口便于 widget 测试注入假实现。
+abstract class WifiProvisioner {
+  Future<List<ProvisioningDevice>> scan({
+    Duration timeout = const Duration(seconds: 8),
+  });
+
+  Future<void> provision({
+    required ProvisioningDevice device,
+    required String ssid,
+    required String password,
+  });
+}
+
+class BleWifiProvisioner implements WifiProvisioner {
+  static const Duration _connectTimeout = Duration(seconds: 15);
+  static const Duration _statusTimeout = Duration(seconds: 12);
+
+  @override
+  Future<List<ProvisioningDevice>> scan({
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    if (!await FlutterBluePlus.isSupported) {
+      throw const WifiProvisionException('当前设备不支持蓝牙');
+    }
+    final adapter = await FlutterBluePlus.adapterState
+        .where((state) => state != BluetoothAdapterState.unknown)
+        .first
+        .timeout(
+          const Duration(seconds: 4),
+          onTimeout: () {
+            throw const WifiProvisionException('蓝牙状态未知，请检查系统权限');
+          },
+        );
+    _ensureAdapterOn(adapter);
+
+    final found = <String, ProvisioningDevice>{};
+    final results = FlutterBluePlus.onScanResults.listen((batch) {
+      for (final result in batch) {
+        final name = result.advertisementData.advName;
+        found[result.device.remoteId.str] = ProvisioningDevice(
+          id: result.device.remoteId.str,
+          name: name.isEmpty ? '未命名设备' : name,
+          rssi: result.rssi,
+        );
+      }
+    });
+
+    try {
+      await FlutterBluePlus.startScan(
+        withServices: [Guid(ProvisioningProtocol.serviceUuid)],
+        timeout: timeout,
+      );
+      await FlutterBluePlus.isScanning
+          .where((scanning) => !scanning)
+          .first
+          .timeout(timeout + const Duration(seconds: 4));
+    } on WifiProvisionException {
+      rethrow;
+    } on FlutterBluePlusException catch (error) {
+      throw WifiProvisionException(_mapError(error, '搜索设备失败'));
+    } on TimeoutException {
+      throw const WifiProvisionException('搜索设备超时，请靠近设备后重试');
+    } finally {
+      await results.cancel();
+      if (FlutterBluePlus.isScanningNow) {
+        await FlutterBluePlus.stopScan();
+      }
+    }
+
+    final devices = found.values.toList()
+      ..sort((a, b) => b.rssi.compareTo(a.rssi));
+    return devices;
+  }
+
+  @override
+  Future<void> provision({
+    required ProvisioningDevice device,
+    required String ssid,
+    required String password,
+  }) async {
+    final target = BluetoothDevice.fromId(device.id);
+    StreamSubscription<List<int>>? statusSub;
+    try {
+      await FlutterBluePlus.stopScan();
+      await target.connect(
+        license: License.nonprofit,
+        timeout: _connectTimeout,
+      );
+      final services = await target.discoverServices();
+      final service = _firstWhereOrNull(
+        services,
+        (item) => item.uuid == Guid(ProvisioningProtocol.serviceUuid),
+      );
+      if (service == null) {
+        throw const WifiProvisionException('设备未提供配网服务，请确认固件已更新');
+      }
+      final data = _firstWhereOrNull(
+        service.characteristics,
+        (item) => item.uuid == Guid(ProvisioningProtocol.dataUuid),
+      );
+      final status = _firstWhereOrNull(
+        service.characteristics,
+        (item) => item.uuid == Guid(ProvisioningProtocol.statusUuid),
+      );
+      if (data == null || status == null) {
+        throw const WifiProvisionException('配网特征值缺失，请确认固件已更新');
+      }
+
+      final saved = Completer<void>();
+      statusSub = status.onValueReceived.listen((value) {
+        if (saved.isCompleted) return;
+        final text = ProvisioningProtocol.decodeStatus(value);
+        if (text == ProvisioningProtocol.statusSaved) {
+          saved.complete();
+        } else if (text.startsWith(ProvisioningProtocol.statusErrorPrefix)) {
+          saved.completeError(WifiProvisionException(_statusMessage(text)));
+        }
+      });
+      await status.setNotifyValue(true);
+
+      final payload = ProvisioningProtocol.buildPayload(
+        ssid: ssid,
+        password: password,
+      );
+      for (final chunk in ProvisioningProtocol.chunkPayload(
+        payload,
+        mtu: target.mtuNow,
+      )) {
+        await data.write(chunk);
+      }
+
+      await saved.future.timeout(
+        _statusTimeout,
+        onTimeout: () =>
+            throw const WifiProvisionException('设备没有确认保存，请靠近设备后重试'),
+      );
+    } on WifiProvisionException {
+      rethrow;
+    } on FlutterBluePlusException catch (error) {
+      throw WifiProvisionException(_mapError(error, '写入 WiFi 失败'));
+    } on TimeoutException {
+      throw const WifiProvisionException('连接设备超时，请靠近设备后重试');
+    } finally {
+      await statusSub?.cancel();
+      try {
+        await target.disconnect();
+      } catch (_) {
+        // 设备保存后会自动重启，断开失败不影响配网结果。
+      }
+    }
+  }
+
+  void _ensureAdapterOn(BluetoothAdapterState state) {
+    switch (state) {
+      case BluetoothAdapterState.unauthorized:
+        throw const WifiProvisionException('没有蓝牙权限，请在系统设置里允许本 App 使用蓝牙');
+      case BluetoothAdapterState.off:
+      case BluetoothAdapterState.turningOff:
+        throw const WifiProvisionException('蓝牙未开启，请打开蓝牙后重试');
+      case BluetoothAdapterState.unavailable:
+        throw const WifiProvisionException('当前设备不支持蓝牙');
+      case BluetoothAdapterState.unknown:
+      case BluetoothAdapterState.turningOn:
+      case BluetoothAdapterState.on:
+        return;
+    }
+  }
+
+  String _statusMessage(String status) {
+    if (status == 'error:ssid empty') return 'WiFi 名称不能为空';
+    if (status == 'error:ssid too long') return 'WiFi 名称过长';
+    if (status == 'error:pass too long') return 'WiFi 密码过长';
+    if (status == 'error:unknown command') return '设备不支持这条配网指令';
+    return '设备拒绝了 WiFi 信息（$status）';
+  }
+
+  T? _firstWhereOrNull<T>(Iterable<T> items, bool Function(T item) test) {
+    for (final item in items) {
+      if (test(item)) return item;
+    }
+    return null;
+  }
+
+  String _mapError(FlutterBluePlusException error, String fallback) {
+    final text = '${error.description ?? ''} ${error.code ?? ''}'.toLowerCase();
+    if (text.contains('unauthorized') || text.contains('permission')) {
+      return '没有蓝牙权限，请在系统设置里允许本 App 使用蓝牙';
+    }
+    if (text.contains('turned off') || text.contains('bluetooth off')) {
+      return '蓝牙未开启，请打开蓝牙后重试';
+    }
+    if (text.contains('timeout') || text.contains('timed out')) {
+      return '蓝牙连接超时，请靠近设备后重试';
+    }
+    return fallback;
+  }
+}

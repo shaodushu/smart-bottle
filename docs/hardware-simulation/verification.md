@@ -69,7 +69,7 @@ cd ../tools/posture_lab && .venv/bin/python -m pytest -q
 ```bash
 ./tools/hardware_lab/scripts/lab.sh sim dock --demo-events
 cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 \
-  --email e2e-app@test.dev --password "$APP_PASSWORD" --email-code "$APP_EMAIL_CODE" \
+  --email e2e-app@test.dev --email-code "$APP_EMAIL_CODE" \
   --admin-password "$ADMIN_PASSWORD" --timeout 90
 ```
 

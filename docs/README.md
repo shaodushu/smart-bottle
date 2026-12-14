@@ -55,6 +55,6 @@
 ## 已知限制
 
 - 归档是静态快照；后续需求变更以 Obsidian 源目录为准，再同步到本目录。
-- 两份 HTML 原型中「配网」「小程序 / Flutter App」等旧口径与最新分工文档存在冲突；App 采用分工文档的新口径（SoftAP 配网、Flutter App）。
+- 两份 HTML 原型中「配网」「小程序 / Flutter App」等旧口径与最新分工文档存在冲突；App 采用分工文档的新口径（Flutter App；配网已从 SoftAP 改为 BLE，见 [`device-management/provisioning.md`](device-management/provisioning.md)）。
 - 可行性报告 HTML 依赖 ECharts CDN，离线打开时图表不显示，正文仍可读。
 - ZIP 内中文目录名有源文件自带的编码问题，保持原样，未解压重打包。

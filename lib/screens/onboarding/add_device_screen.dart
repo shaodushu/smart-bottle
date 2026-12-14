@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../../config/api_config.dart';
 import '../../models/async_status.dart';
 import '../../models/device.dart';
-import '../../providers/bootstrap_provider.dart';
 import '../../providers/pairing_provider.dart';
 import '../../router/route_paths.dart';
 import '../../theme/app_tokens.dart';
@@ -60,20 +59,12 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
     final connecting = pairing is ProvisioningConnecting;
     final failure = pairing is ProvisioningFailure ? pairing : null;
 
-    ref.listen(pairingProvider, (previous, next) {
-      if (next is ProvisioningSuccess && mounted) {
-        ref.read(bootstrapProvider.notifier).refresh();
-        showAppToast(context, '设备已连接', tone: AppToastTone.success);
-        context.go(RoutePaths.home);
-      }
-    });
-
     return AppPageScaffold(
       title: '添加设备',
       children: [
         Text(
           '设备 ID 和绑定码都在设备页/包装上；也可以在管理端设备详情里查看或轮换。'
-          '绑定成功后旧绑定码立即失效。',
+          '绑定成功后旧绑定码立即失效，下一步会用蓝牙把家里的 WiFi 写入设备。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 14),
@@ -158,8 +149,12 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
       ssid: '',
       paired: false,
     );
-    await ref
+    final bound = await ref
         .read(pairingProvider.notifier)
-        .bindExisting(device, bindCode: code);
+        .bindDraft(device, bindCode: code);
+    if (!mounted || !bound) return;
+    context.go(
+      '${RoutePaths.wifiSetup}?device=${Uri.encodeQueryComponent(id)}',
+    );
   }
 }

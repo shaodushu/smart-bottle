@@ -10,7 +10,7 @@ Flutter App 的真实数据接入面。Base：`/api/v1/app`。
 Authorization: Bearer <opaque-session-token>
 ```
 
-- token 由 `POST /auth/login`（或注册/重置后）签发，落库只存 sha256；有效期默认 30 天，服务端可随时撤销。
+- token 由 `POST /auth/login`（邮箱验证码，未注册自动建号）签发，落库只存 sha256；有效期默认 30 天，服务端可随时撤销。
 - 每个接口都校验 `device_id` 归属：只返回/操作当前账号绑定的设备；别人的设备一律 404「设备不存在或未绑定」。
 - 设备数据（喝水/坐姿/水质/提醒/设置/语音）按 `device_id` 存储，但读取时按 `bound_at` 过滤——设备换主后新主人看不到前任历史。
 - App 不直连设备 topic；实时数据订阅后端发布的**每用户** topic `smartbottle/v1/app/u/{user_id}/{device_id}/state`（MQTT over WebSocket，凭证随登录返回，dynsec `%u` 只放行本人前缀）。

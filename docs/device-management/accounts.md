@@ -1,67 +1,74 @@
 # App 账号体系
 
-邮箱 + 密码的账号模型，绑定用户与设备，并把实时通道收敛到每用户独立 MQTT 凭证。业务接口见 [app-api.md](app-api.md)，broker 侧规则见 [mqtt-contract.md](mqtt-contract.md)。
+邮箱验证码的免密账号模型：登录时邮箱未注册就自动创建账号，并随机分配昵称和头像；没有密码，也没有单独的注册流程。绑定用户与设备，并把实时通道收敛到每用户独立 MQTT 凭证。业务接口见 [app-api.md](app-api.md)，broker 侧规则见 [mqtt-contract.md](mqtt-contract.md)。
 
 ## 账号模型
 
 | 表 | 作用 | 关键字段 |
 | --- | --- | --- |
-| `app_users` | 账号 | `email`（小写唯一）、`password_hash`（Argon2id）、`display_name`、`is_active`、`failed_login_count`、`locked_until`、`last_login_at`、`mqtt_epoch` |
+| `app_users` | 账号 | `email`（小写唯一）、`display_name`（随机昵称）、`avatar`（随机 emoji）、`is_active`、`last_login_at`、`mqtt_epoch`；`password_hash` 为历史列，免密账号写入空串 |
 | `app_sessions` | 登录会话 | `token_hash`（sha256，唯一）、`created_at`、`last_seen_at`、`expires_at`、`revoked_at`、`ip_address`、`user_agent` |
 | `user_devices` | 设备归属 | 复合主键 (`user_id`,`device_id`)；`device_id` 唯一（一机一主）；`bound_at` |
-| `email_codes` | 邮箱验证码 | `email`、`purpose`（`register`/`reset`）、`code_hash`、`expires_at`、`attempts`、`consumed_at`、`requested_ip` |
+| `email_codes` | 邮箱验证码 | `email`、`purpose`（现固定 `login`）、`code_hash`、`expires_at`、`attempts`、`consumed_at`、`requested_ip` |
 
 - 邮箱统一 `strip().lower()` 后存储与比较；`@` 前后各至少一个非空白字符且含点。
-- 密码至少 8 位、最多 128；Argon2id 哈希，校验走 `asyncio.to_thread`，不阻塞事件循环。
-- `mqtt_epoch` 是 MQTT 密码的版本号：改密、重置、禁用、启用时 `+1`，登录响应里的 MQTT 密码按当前 epoch 重新派生。
+- 新账号的昵称由形容词 + 名词随机组合（如「爱喝水的小水獭」），头像从一组 emoji 中随机取；App 不提供编辑入口。
+- `mqtt_epoch` 是 MQTT 密码的版本号：禁用、启用时 `+1`，登录响应里的 MQTT 密码按当前 epoch 重新派生。
 
 ## 会话
 
 - 会话 token 是服务端生成的不透明随机串（`secrets.token_urlsafe(32)`），DB 只存 `sha256(token)`；明文只出现在登录响应，App 存本地。
 - 有效期 `APP_SESSION_TTL_DAYS`（默认 30 天），`expires_at` 固定、不滑动；`last_seen_at` 每分钟最多刷新一次。
-- 登出撤销当前会话；改密撤销**其他**会话；重置密码撤销**全部**会话；禁用账号撤销全部会话。
+- 登出撤销当前会话；禁用账号撤销全部会话。
 - 每小时 `RetentionWorker` 清理已过期或撤销超过 1 天的会话与验证码。
 
 ## 邮箱验证码
 
-`POST /api/v1/app/auth/email-code` `{"email","purpose"}`。
+`POST /api/v1/app/auth/email-code` `{"email"}`。
 
-- `register`：邮箱已注册 → 409「该邮箱已注册，请直接登录」；未注册 → 生成并发送。
-- `reset`：恒定 200，账号存在才真正发信；不泄露邮箱是否存在。
-- 频控：同一 `(email, purpose)` 60 秒冷却，1 小时最多 5 次，超出 429。
+- 恒定 200：无论邮箱是否已注册都会生成验证码并尝试发信，不泄露账号是否存在。
+- 频控：同一 `(email, login)` 60 秒冷却，1 小时最多 5 次，超出 429。
 - 验证码 6 位数字，`HMAC-SHA256(credential_secret, "email:<code>")` 落库，默认 10 分钟有效，最多尝试 5 次，成功后标记 `consumed_at`。
 - 发送通道：配置了 `SMTP_HOST` 走 SMTP（`SMTP_USE_SSL`/`SMTP_STARTTLS` 控制加密）；未配置或发送失败 → 写 `WARNING` 日志（含明文验证码），接口仍返回成功。演示环境直接在 `docker logs sb-backend` 里取码。
-- 注册顺序：**先校验并消费验证码，再检查邮箱冲突**——防止用注册接口探测验证码是否正确。
 
-## 登录与锁定
+## 验证码登录与自动注册
 
-`POST /api/v1/app/auth/login` `{"email","password"}`。
+`POST /api/v1/app/auth/login` `{"email","code"}`。
 
-- 成功：`failed_login_count` 清零、`locked_until` 置空、`last_login_at` 更新，返回 `AuthOut`。
-- 失败：统一 401「邮箱或密码错误」；存在该邮箱时计数 `+1`，达到 `LOGIN_MAX_FAILURES`（5）锁定 `LOGIN_LOCK_MINUTES`（15）分钟，期间返回 429「登录失败次数过多，请稍后再试」。
-- 禁用账号：密码正确也返回 403「账号已被禁用，请联系管理员」。
-- 锁定与失败计数对 app 账号和管理员共用 `LOGIN_MAX_FAILURES`/`LOGIN_LOCK_MINUTES` 配置。
+1. 校验并消费 `purpose=login` 的验证码；不匹配/过期/次数用尽 → 422「验证码无效或已过期」。
+2. 邮箱不存在 → **自动创建账号**，随机分配昵称与 `avatar`，响应 `is_new_user=true`。
+3. 邮箱已存在 → 直接登录同一账号（`is_new_user=false`）。
+4. 禁用账号 → 403「账号已被禁用，请联系管理员」。
+5. 成功时更新 `last_login_at`，签发 `AuthOut`。
+
+App 登录页只有邮箱 + 验证码两个输入；没有注册页、找回密码页或昵称编辑入口。`failed_login_count` / `locked_until` 字段保留但不再用于 App 验证码登录。
 
 ## 响应结构
 
-`POST /auth/login`、`POST /auth/register` 返回：
+`POST /auth/login` 返回：
 
 ```json
 {
   "token": "<opaque session token>",
   "expires_at": "2027-01-07T12:00:00Z",
-  "user": {"id": "uuid", "email": "a@b.com", "display_name": "小鱼", "created_at": "..."},
+  "user": {
+    "id": "uuid",
+    "email": "a@b.com",
+    "display_name": "爱喝水的小水獭",
+    "avatar": "🦦",
+    "created_at": "..."
+  },
   "mqtt": {
     "url": "ws://YOUR_PUBLIC_HOST:8080/mqtt",
     "username": "<user_id>",
     "password": "<derived>",
     "topic_prefix": "smartbottle/v1/app/u/<user_id>"
-  }
+  },
+  "is_new_user": true
 }
 ```
 
-- `GET /me`、`PATCH /me` 返回同一结构，但 `token` 为空串（仍然有效的是请求头里的 token）。
-- `POST /password`、`POST /password/reset` 只返回 `{"mqtt": {...}}`，用于刷新轮换后的 MQTT 密码。
+- `GET /me` 返回同一结构，但 `token` 为空串（仍然有效的是请求头里的 token）。
 - `MQTT_ENABLED=false` 或 dynsec 不可用时 `mqtt` 为 `null`，App 退回 REST 轮询；登录本身不失败。
 
 ## 每用户 MQTT 凭证
@@ -71,8 +78,8 @@
 - `credential_secret` 优先取 `MQTT_CREDENTIAL_SECRET`，为空回退 `SECRET_KEY`；轮换它会让所有 App 用户 MQTT 密码失效（重登即刷新）。
 - 角色 `app-user` 只允许 `subscribePattern`/`publishClientReceive` `smartbottle/v1/app/u/%u/#`；`%u` 必须是独占的 topic 层级，所以 `user_id` 直接作为一层路径。
 - 生命周期：
-  - 登录/注册 → `createClient` + `setClientPassword` + `enableClient`（`ensure_user`，幂等）；
-  - 改密/重置/启用 → epoch+1 后用新密码 `setClientPassword`（`ensure_user` 同时会 `enableClient`）；
+  - 登录 → `createClient` + `setClientPassword` + `enableClient`（`ensure_user`，幂等）；
+  - 启用 → epoch+1 后用新密码 `setClientPassword`（`ensure_user` 同时会 `enableClient`）；
   - 禁用 → `disableClient`（旧密码立即被 broker 拒绝，重新登录也会被 dynsec 拒绝直到启用）；
   - 登出**不**吊销 MQTT——密码是账号级的，不是会话级的。
 - dynsec 调用失败只记 `WARNING`，不影响账号操作（`DynsecUnavailable` 被吞掉，返回 `mqtt: null`）。
@@ -125,7 +132,7 @@
 | `EMAIL_CODE_TTL_SECONDS` | 600 | 验证码有效期 |
 | `EMAIL_CODE_COOLDOWN_SECONDS` | 60 | 同邮箱同用途发送间隔 |
 | `EMAIL_CODE_HOURLY_LIMIT` | 5 | 每小时发送上限 |
-| `LOGIN_MAX_FAILURES` / `LOGIN_LOCK_MINUTES` | 5 / 15 | 失败锁定（App 与管理员共用） |
+| `LOGIN_MAX_FAILURES` / `LOGIN_LOCK_MINUTES` | 5 / 15 | 管理员登录失败锁定（App 免密登录不使用） |
 | `MQTT_CREDENTIAL_SECRET` | 空 | MQTT 密码派生密钥，空则用 `SECRET_KEY` |
 | `MQTT_DYNSEC_ADMIN_USERNAME/PASSWORD` | `admin` / 空 | 后端操作 dynsec 的管理账号 |
 | `MOSQUITTO_DYNSEC_PASSWORD` | — | broker 首启生成 dynsec 配置用（≥12 字符，与上一项一致） |
