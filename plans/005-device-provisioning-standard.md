@@ -9,6 +9,7 @@
   - 固件：`camera-stream-s3` 读取 `prov` NVS，WiFi 连上后异步调用 `/api/v1/device/activate`。
   - App：添加设备改为「配网 → 激活 → 邮件认领码绑定」，旧绑定码保留。
   - 测试：后端 58 项、Flutter 64 项通过；固件编译通过；真机烧录/激活待实测。
+  - 部署（2026-12-14）：main `6c01a3d` 已部署腾讯云 175.24.165.179；服务器 `.env` 增加 `DEVICE_AUTO_REGISTER=false`、`STATION_API_KEYS`、`CLAIM_CODE_*`；`provisioning_tasks` 表与新列自动迁移；公网冒烟通过（station 无 Key 401 / 有效 Key 404、activate 422、admin provisioning 401）；Android release APK 重建（57.5 MB）。
   - 未做：批次包/批次表、管理端 UI 改版、desk-dock-s3 manifest、签名 OTA、TLS/安全启动。
 - **依据**: 2026-12-14 现状代码审计；业界通用做法（AWS IoT Core Fleet Provisioning、Azure IoT DPS、Matter commissioning、ESP-IDF 安全与量产指南）；用户决策「产线批量 + 研发自用」
 - **目标**: 把「设备先接入、后台后发码」改为业界标准的「工厂注入身份 → 云端预登记 → 用户认领 → 配网 → 签名 OTA」，同时保留研发快速迭代体验
