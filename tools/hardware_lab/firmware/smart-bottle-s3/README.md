@@ -2,7 +2,7 @@
 
 真板：**ESP32-S3-N16R8-CAM**（16 MB flash / 8 MB PSRAM），OV2640 排线已插。
 
-这块板做四件事：把摄像头画面变成 HTTP JPEG、用 I2S 驱动 MAX98357A 播报、用 HX711 读称重、用 ADS1115 读 TDS 原始电压。**坐姿识别跑在 Mac 上**
+这块板做五件事：把摄像头画面变成 HTTP JPEG、用 I2S 驱动 MAX98357A 播报、用 HX711 读称重、用 ADS1115 读 TDS 原始电压，以及**直连 MQTT 上报在线状态/心跳**（固件 1.0.1 起 `hello/status/heartbeat/LWT`；1.0.2 起心跳带上 HX711 重量 `weight_g` 与 ADS1115 TDS `tds_ppm`）。**坐姿识别跑在 Mac 上**
 （`tools/posture_lab`，MediaPipe PoseLandmarker），识别结果经
 `sb-sim bridge --format posture-events` 上云，最后到 App。
 
@@ -20,7 +20,7 @@
 | `/play` | `?scene=drink\|posture&volume=0-100`，播放提醒场景提示音 |
 | `/playurl` | `?url=http://...&volume=0-100`，从 HTTP 拉取 16-bit PCM WAV 并流式播放 |
 | `/weight` | HX711：`{"ok","ready","raw","weight_g","scale","offset"}`；`?tare=1` 去皮，`?scale=<counts/g>` 标定 |
-| `/tds` | ADS1115 AIN1：`{"ok","ready","addr","channel","raw","mv"}`（TDS 原始电压；bridge `--tds-url` 负责换算 ppm） |
+| `/tds` | ADS1115 AIN1：`{"ok","ready","addr","channel","raw","mv"}`（TDS 原始电压；固件心跳按 DFRobot 曲线换算 `tds_ppm`，bridge `--tds-url` 仍可换算） |
 | `/` | 一行纯文本说明 |
 
 **音频/称重/水质专用端口 81**：`/tone`、`/play`、`/playurl`、`/weight`、`/tds` 同时注册在第二个 `httpd` 实例的 **81 口**。板子每个 httpd 实例单客户端——posture_lab 占着 80 口 `/stream` 时，80 口 `/playurl` 会排队超时；81 口有独立任务与 socket，实测 `/stream` 保持连接时 `:81/play` 0.71 s 返回、`:81/playurl` 2.2 s 播完 2.28 s 的 `posture.wav` 并返回 `{"ok":true}`、`:81/weight` 正常返回样本，同时 80 口 `/play` 超时（http=000）。`sb-sim bridge --audio-url http://<ip>:81`。
@@ -124,6 +124,7 @@ curl 'http://<ip>/weight?tare=1'     # 当前载荷清零，offset 写入 NVS
 
 - **未标定时 `scale=1.0`，`weight_g` 等于原始计数，不是克。** 必须用已知重量标定一次。
 - 标定：空载 `?tare=1` 记下 `offset` → 放已知砝码（如 200 g）读 `raw` → `scale = (raw - offset) / 200` → `curl 'http://<ip>/weight?scale=<scale>'`。`scale` 与 `offset` 都存 NVS（namespace `hx711`），重启不丢。
+- **整片烧录会清掉 `hx711` NVS**（标准接入流程 `flash_device --mode full` 擦整片）：2026-12-15 `bottle-0001` 重烧后 `/weight` 读回 `scale=1.0000 offset=0`，若直接进心跳会把约 41 万原始计数当成 41 万克。固件 1.0.2 起心跳在 `scale=1`（未标定默认值）时省略 `weight_g`；真机已恢复 `?scale=401.39&tare=1`（新 `offset=414186`），`/weight` 读 0.2 g、心跳 `weight_g=0`。每次整片烧录后需要按上一条重新标定/去皮。
 - HX711 转换率约 10 Hz；接口用 `wait_ready_timeout(300 ms)` + `read_average(3)`，同一秒内连发三次都返回 `ready:true`。模块未接/接线松时 DOUT 一直为高，固件**不会卡在 `begin()/read()`**，只返回 `ready:false`（启动日志 `# hx711 not ready`）。
 - **2026-12-13 唤醒坑修复**：PD_SCK 被高电平保持 >60 µs 会让 HX711 进入掉电态，回到低电平后首次转换约需 400 ms。旧逻辑在 SCK 悬空/被拉高时直接放弃，或每次 `/weight` 用上拉探针反复拉高 SCK，会让模块每秒重新掉电、永远等不到 DOUT 变低。现在 `initHx711()` 第一次把 SCK 拉低并保持，轮询 DOUT 最多 500 ms，之后再 `begin()`；实测启动日志 `# hx711 ready dt=1 sck=2 scale=401.3900 offset=416004`，空载 `/weight` 返回 `ready:true raw≈415.6k weight≈-1.0 g`，bridge/后端/App 恢复真实重量。
 - 2026-12-12 实测：空载 raw ≈ 417.8k、计数噪声约 ±50；`?tare=1` 后 `weight_g` 归零；`/stream` 被占用时 `:81/weight` 仍能返回样本；`/jpg` 仍为 640×480，`/play` 照常 `ok:true`。**200 g 砝码标定结果：`scale=401.3900 counts/g`、`offset=417841`，连续 5 次读数为 199.9–200.0 g**（已写入本板 NVS）。卸载 200 g 后出现约 **-3 g 零漂**，空载重新 `?tare=1` 后 `offset=416628`，读数为 -0.1~+0.1 g；即砝码取下后建议重新去皮。**50 g 砝码实测 51.0–51.2 g（偏高约 1.1 g）；单点 200 g 标定在低载段有约 2% 误差，需要 50 g+200 g 双点重算 `scale`。**
@@ -161,12 +162,14 @@ curl http://<ip>/tds
 - 固件启动时扫描 I2C，实测串口打印 `# i2c sda=21 scl=38` / `# i2c device 0x48`；找不到时 `/tds` 返回
   `{"ok":false,"ready":false,...,"error":"ads1115_read_failed"}`。
 - 量程固定 **±4.096 V**（0.125 mV/LSB），TDS AOUT 最高 2.3 V，不会削顶。
-- **固件只输出原始值 `raw` / `mv`，不做 ppm 换算、不做温度补偿。** `sb-sim bridge --tds-url` 已按 DFRobot 曲线（25°C 参考）换算 `tds_ppm` 并上报；绝对值没有用标准液标定，先看趋势。
+- **`/tds` 端点只输出原始值 `raw` / `mv`，不做温度补偿。** 固件 1.0.2 起 MQTT 心跳用与 `sb-sim bridge --tds-url` 相同的 DFRobot 曲线（25°C 参考）把 `mv` 换算成 `tds_ppm`（`tdsPpmFromMv()`，与 `tools/device_sim/sb_sim/bridge.py::tds_ppm_from_mv()` 一致）；ADS1115 读失败或无应答时心跳省略 `tds_ppm`。绝对值没有用标准液标定，只能看趋势。2026-12-15 实测干探头/悬空时 `mv` 会在 362–1108 mV 漂移（对应 78–225 ppm），心跳换算值与 bridge 公式一致；入水测量仍需标准液验证。
 - T1 悬空不影响 AOUT；以后接 DS18B20 时确认 T1 对 VCC 是否有板载 4.7 kΩ 上拉。
 
 ### 接到 App / 后台
 
-固件本身不连 MQTT；由 `sb-sim bridge` 轮询 `/weight` 和 `/tds` 并写进 heartbeat（`--weight-url` / `--tds-url`，2026-12-12/13 实测）：
+固件 1.0.1 起自己连 MQTT 上报在线状态与心跳；1.0.2 起心跳直接带上 HX711 重量 `weight_g` 与 TDS `tds_ppm`（见下节「IoT MQTT 上报」），不再依赖 bridge 把重量/TDS 送到后台/App。
+
+> 注意：固件已占用 `client_id=device_id` 的 MQTT 会话；同一个 device_id 不要再同时运行 `sb-sim bridge`，否则两边同 client_id 会互踢。需要 `--drink-detect` / 坐姿事件时，bridge 必须使用另一个 device_id（例如旧实验室 `s3cam-posture-01`）；其 `--weight-url` / `--tds-url` 仍可轮询本板 HTTP 端点，但那是该 bridge 设备 ID 的数据，与真机自身 IoT 心跳分开。
 
 ```bash
 ./tools/hardware_lab/scripts/lab.sh bridge \
@@ -177,11 +180,29 @@ curl http://<ip>/tds
   --calibration-error-g 0.1 --drink-detect
 ```
 
-- bridge 每 1 s `GET :81/weight`，把克数四舍五入写入 `weight_g`；heartbeat → 后端 `devices.weight_g` / `device_heartbeats` → App 设备页「台面重量」。
+- bridge 每 1 s `GET :81/weight`，把克数四舍五入写入 `weight_g`；heartbeat → 后端 `devices.weight_g` / `device_heartbeats` → App 设备页「台面重量」。**1.0.2 起真机自身心跳已带 `weight_g`/`tds_ppm`；bridge 仅用于独立 device_id 的饮水/坐姿事件或实验室 HTTP 轮询。**
 - `--tds-url`：每 5 s `GET :81/tds`，用固件返回的 `mv` 按 DFRobot 曲线换算 `tds_ppm`（25°C 参考，未用标准液标定），只写 `tds_ppm`；**不再带模拟器的水温/浊度/电量占位**。2026-12-13 实测盐水 `2400 mV → 668 ppm`，后端 `devices.tds_ppm=668`、`water_readings` 落一行，App 首页显示「水质 668 ppm / 偏高」。`--tds-url` 与 `--no-water` 互斥，接 TDS 时不要带 `--no-water`。
 - 不接 TDS 时才带 `--no-water`：heartbeat 不带任何水质字段，`measure_water` 回 `water_sensor_unavailable`，App 显示「水质未测」。
 - `--drink-detect`：默认模式稳定载重先记基线；完全端起再放回，放回少 ≥15 g 发 `drank`（1 g≈1 ml），变重 ≥15 g 发 `refill`，差值 ≤5 g 不记；持续离开 ≥20 min 发 `away`。**本机实际用法是不端起、直接在秤上喝/倒，bridge 固定加 `--drink-on-scale`：纯稳定差值，减少 ≥15 g 记 `drank`、增加 ≥15 g 记 `refill`，不套用 10 g 端起阈值，重量可低于 10 g 或为 0；加减砝码也按水记账。** 事件走 `.../drink` → 后端 `drink_events` → App。bridge 日志会打印 `drink baseline/lifted/drank/refill/away`。2026-12-12 实测：79.9→59.5 g 记 20 ml；59.5→8.8 g 修复后补记 50 ml，App 今日 3 次/90 ml。空载 8.5 g 已 `?tare=1` 归零（offset 416004），容量按 500 ml，剩余=当前秤重。
-- 同 device_id 只能有一条 bridge（MQTT client_id 相同会互踢）。已有 `--format posture-events` 的坐姿 bridge 时，把 `--weight-url http://<ip>:81`、`--tds-url http://<ip>:81`、`--drink-detect` 加到同一条命令即可同时上报坐姿、重量、喝水和 TDS。
+- 同 device_id 只能有一个 MQTT 客户端（固件自身或 bridge 二选一；MQTT client_id 相同会互踢）。已有 `--format posture-events` 的坐姿 bridge 时，把 `--weight-url http://<ip>:81`、`--tds-url http://<ip>:81`、`--drink-detect` 加到同一条命令即可同时上报坐姿、重量、喝水和 TDS。
+
+## IoT MQTT 上报（固件 1.0.1 起；1.0.2 加入重量/TDS）
+
+烧录任务写入的 NVS `prov` 里有 `mqtt_uri` / `mqtt_user` / `mqtt_pass`。WiFi STA 连上且这些字段存在时，固件用 Arduino core 自带 esp-mqtt 直连（支持 `ws://host:8080/mqtt` 与 `mqtt://host:1883`），`client_id = device_id`（= `mqtt_user`）：
+
+- 发布前缀 `smartbottle/v1/devices/<device_id>/`：
+  - `hello`：`{v,type,device_id,model:"smart-bottle-s3",fw_version,chip:"esp32s3",mac}`
+  - `status`（retained）：`{online:true,model,fw_version,rssi_dbm,ip,ssid,uptime_s,free_heap_bytes}`
+  - `heartbeat`：每 30 s 发布，字段同 status 不含 online；可选 `weight_g`（HX711 有样本且已标定）、`tds_ppm`（ADS1115 读取成功，按 DFRobot 曲线 25°C 参考换算成 ppm）。传感器未接/未就绪/未标定（`scale=1` 默认值）或读失败时省略对应字段，不填假 0。
+- LWT：连接时注册 retained `status {"online":false,"reason":"lwt"}`；断线由 broker 代发，后端置离线。
+- 重连后自动重发 `hello/status/heartbeat`；`mqttTick()` 在 `loop()` 的 `streamActive` 早退前执行，MJPEG `/stream` 被占用时心跳继续。
+- 心跳采样与 HTTP 端点同款：`weight_g` 用 `wait_ready_timeout(300 ms)` + `read_average(3)`，四舍五入且不小于 0；`tds_ppm` 单次读 ADS1115 AIN1 后换算（不做温度补偿）。
+- 串口只打印 `mqtt_uri` 和 `mqtt_pass=set|missing`，不打印密码。
+- 如需在 `secrets.h` 配 MQTT 凭据本固件并不读取；请通过烧录任务/NVS `prov` 提供。`secrets.h` 仅作 WiFi 兜底。
+
+2026-12-15 实机验证：
+- 1.0.1（`bottle-0001`，NVS 来自标准烧录任务）：连接 `ws://192.168.2.165:8080/mqtt` 成功，日志/后端可见 `# mqtt connected device_id=bottle-0001`、`# mqtt start uri=...`；后端 `devices.online=1`、`fw_version=1.0.1`、`ip=192.168.2.174`、`ssid=ChinaUnicom-FADA`、`rssi_dbm=-60~-62`、`uptime_s`、`device_heartbeats` 每约 30 s 新增一条，事件出现「设备上线」。
+- 1.0.2（同板只刷 app 分区 `0x10000` 保留 NVS，Flash 22.9% / RAM 23.5%）：心跳实际携带 `weight_g=0`、`tds_ppm=106`（干探头漂移 78–225）→ 后端 `devices.fw_version=1.0.2`、`weight_g=0`、`tds_ppm` 随心跳更新，`device_heartbeats` 与 `water_readings(source=heartbeat)` 落库。恢复 `hx711` 标定前曾上报 `weight_g=414223`（未标定原始计数），已在固件 1.0.2 加 `scale=1` 未标定省略保护；恢复 `?scale=401.39&tare=1` 后 `/weight` 读 0.2 g。
 
 ## WiFi 凭证
 
@@ -203,7 +224,7 @@ cp ../desk-dock-s3/secrets.h.example secrets.h
 
 - `WIFI_SSID` / `WIFI_PASSWORD` → 你 Mac 当前所在的 **2.4 GHz** 网络（板子不支持 5 GHz）。
 - **删掉 `#define WIFI_CHANNEL 6`** —— 那是 Wokwi-GUEST 的固定信道，家用 AP 给错信道会连不上。
-- `MQTT_URI` / `MQTT_USER` / `MQTT_PASSWORD` / `DEVICE_ID` 本固件不用，保持占位即可。
+- `MQTT_URI` / `MQTT_USER` / `MQTT_PASSWORD` / `DEVICE_ID` 本固件不从 `secrets.h` 读取，保持占位即可；MQTT 使用 NVS `prov`（烧录任务写入）。
 
 macOS 已保存过的网络可以直接取密码（不会打印到终端；系统可能弹钥匙串授权框，点允许）：
 

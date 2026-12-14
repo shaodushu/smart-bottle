@@ -21,6 +21,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { StatusDot } from "@/components/StatusDot";
 import { apiGet } from "@/lib/api";
 import {
+  deviceProvisioningColor,
+  deviceProvisioningText,
   deviceStatusText,
   formatDateTime,
   formatRelative,
@@ -34,6 +36,7 @@ import type { Device, Page } from "@/lib/types";
 export default function DevicesPage() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"all" | "online" | "offline">("all");
+  const [provisioningStatus, setProvisioningStatus] = useState<string | undefined>();
   const [model, setModel] = useState<string | undefined>();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -46,10 +49,19 @@ export default function DevicesPage() {
   });
   if (q.trim()) params.set("q", q.trim());
   if (status !== "all") params.set("online", status === "online" ? "true" : "false");
+  if (provisioningStatus) params.set("status", provisioningStatus);
   if (model) params.set("model", model);
 
   const devices = useQuery({
-    queryKey: ["devices", q, status, model, page, pageSize],
+    queryKey: [
+      "devices",
+      q,
+      status,
+      provisioningStatus,
+      model,
+      page,
+      pageSize,
+    ],
     queryFn: () => apiGet<Page<Device>>(`/api/v1/admin/devices?${params.toString()}`),
     refetchInterval: 5000,
     placeholderData: (previous) => previous,
@@ -82,6 +94,16 @@ export default function DevicesPage() {
       render: (_, device) => (
         <Tag color={device.online ? "success" : "default"}>
           {deviceStatusText(device)}
+        </Tag>
+      ),
+    },
+    {
+      title: "接入状态",
+      dataIndex: "status",
+      width: 130,
+      render: (value: string) => (
+        <Tag color={deviceProvisioningColor(value)}>
+          {deviceProvisioningText(value)}
         </Tag>
       ),
     },
@@ -247,6 +269,23 @@ export default function DevicesPage() {
         />
         <Select
           allowClear
+          value={provisioningStatus}
+          placeholder="全部接入状态"
+          style={{ width: 150 }}
+          onChange={(value) => {
+            setProvisioningStatus(value);
+            setPage(1);
+          }}
+          options={[
+            { value: "pending", label: "待烧录/待激活" },
+            { value: "active", label: "已激活" },
+            { value: "bound", label: "已绑定" },
+            { value: "disabled", label: "已停用" },
+            { value: "retired", label: "已报废" },
+          ]}
+        />
+        <Select
+          allowClear
           value={model}
           placeholder="全部型号"
           style={{ width: 170 }}
@@ -255,6 +294,7 @@ export default function DevicesPage() {
             setPage(1);
           }}
           options={[
+            { value: "smart-bottle-s3", label: "喝一杯水" },
             { value: "desk-dock-s3", label: "桌面基座 S3" },
             { value: "bottle-base-c3", label: "检测底座 C3" },
             { value: "unknown", label: "未知型号" },
@@ -278,7 +318,7 @@ export default function DevicesPage() {
         columns={columns}
         dataSource={devices.data?.items ?? []}
         loading={devices.isLoading}
-        scroll={{ x: 1220 }}
+        scroll={{ x: 1350 }}
         pagination={{
           current: page,
           pageSize,

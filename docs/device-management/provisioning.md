@@ -51,21 +51,36 @@
 旧设备仍在「添加设备」页展开「旧设备：用绑定码绑定」，输入管理端/包装提供的
 `xxxx-xxxx-xxxx` 绑定码，绑定后再配网。
 
-## 激活回调
+## 激活回调与 IoT MQTT 上报
 
-`smart-bottle-s3` 不连 MQTT，因此固件在 WiFi 连上后调用：
+`smart-bottle-s3` 固件在 WiFi 连上后仍保留激活回调（幂等兜底）：
 
 ```http
 POST /api/v1/device/activate
 Content-Type: application/json
 
-{"device_id":"cam-0001","activation_token":"<NVS prov/activation>","fw_version":"1.0.0","model":"smart-bottle-s3"}
+{"device_id":"cam-0001","activation_token":"<NVS prov/activation>","fw_version":"1.0.2","model":"smart-bottle-s3"}
 ```
 
 - 后台只存 token 的 HMAC-SHA256，不存明文；校验通过后 `pending → active`。
 - 幂等：设备每次重启都可调用；`disabled/retired` 返回 403。
 - 激活失败重试 3 次（间隔 3 s），串口日志只打印 `device_id` 与状态，不打印 token。
-- 其他直连 MQTT 的型号也可由首条 `hello/status/heartbeat` 触发 `active`。
+- 首条 MQTT `hello/status/heartbeat` 同样可触发 `active`。
+
+固件同时作为 IoT 设备直连 MQTT（esp-mqtt；固件 1.0.1 起，1.0.2 起心跳并入重量/TDS）：
+
+- 连接参数来自 NVS `prov`：`mqtt_uri`（当前为 `ws://<LAN_IP>:8080/mqtt`）、
+  `mqtt_user`、`mqtt_pass`，MQTT `client_id = device_id`（dynsec ACL
+  按 `%c` 限到 `smartbottle/v1/devices/<device_id>/#`）。
+- 连接成功发布 `hello`、retained `status(online=true)`，之后每 30 s 发一条
+  `heartbeat`（model/fw_version/rssi/ip/ssid/uptime_s/free_heap_bytes；1.0.2 起
+  可选 `weight_g`（HX711 已标定且有样本）与 `tds_ppm`（ADS1115 读取成功，按
+  DFRobot 曲线 25°C 参考换算），传感器缺失/未标定/读失败时省略对应字段）；后端收到
+  任一消息即置 `online=true`，90 s 无心跳由后台判离线。
+- 连接时注册 retained LWT：断线后 broker 发布
+  `status {"online":false,"reason":"lwt"}`，后端随即置离线。
+- `loop()` 在 `streamActive` 早退之前调用 `mqttTick()`，MJPEG 推流期间心跳不中断。
+- 串口日志只打印 `device_id`/`mqtt_uri` 与 `mqtt_pass=set|missing`，不打印密码。
 
 ## BLE GATT 约定
 
@@ -118,7 +133,7 @@ MTU。
 | --- | --- | --- |
 | `wifi` | `ssid` / `pass` | 可选，工位/实验室 WiFi；用户 BLE 配网也会写这里 |
 | `prov` | `device_id` | 设备 ID |
-| `prov` | `mqtt_user` / `mqtt_pass` | 一机一密；camera 固件预留，不连 MQTT |
+| `prov` | `mqtt_user` / `mqtt_pass` | 一机一密；固件 1.0.1 起用于直连 MQTT（`client_id = device_id`），1.0.2 起心跳带 `weight_g`/`tds_ppm` |
 | `prov` | `mqtt_uri` | MQTT WebSocket 地址 |
 | `prov` | `api_base` | 激活回调的 HTTP 根地址 |
 | `prov` | `activation` | 激活 token（= 设备 MQTT 密码；NVS key 上限 15 字符） |
@@ -132,6 +147,9 @@ NVS key 最长 15 字符，故 token 键名是 `activation` 而不是 `activatio
 - 启动读 NVS `wifi`、`prov`；`wifi` 为空才回落 `secrets.h`（原型兜底），再没有则
   SoftAP `s3cam-posture` / `posture1234` / `192.168.4.1`。
 - WiFi 已连接且 `prov/device_id` 存在时，后台任务调用激活接口（不阻塞摄像头启动）。
+- WiFi 已连接且 `prov` 有 `mqtt_uri/mqtt_pass` 时，esp-mqtt 以 `device_id`
+  为 `client_id` 连接 broker，上报 `hello` / retained `status` / 30 s `heartbeat`
+  与 retained LWT 离线状态（见「激活回调与 IoT MQTT 上报」）。
 - STA 连接成功时仍保持 BLE 广播，便于已联网设备随时改 WiFi。
 - 保存 WiFi 后 `ESP.restart()`。
 
@@ -149,10 +167,22 @@ NVS key 最长 15 字符，故 token 键名是 `activation` 而不是 `activatio
 
 ## 构建与烧录
 
-统一走 `tools/provision`，不再手工拼 esptool：
+统一走 `tools/provision`，不再手工拼 esptool。
+
+管理端「设备接入」页也可以直接操作：
+
+- 「新建设备接入任务」填写 `device_id`（必填）与型号，可选填写名称、固件版本、预写 WiFi；
+  提交后后台生成一机一密、`ProvisioningTask` 与 dynsec 客户端。
+- 任务列表显示「待烧录 / 工位已拉取 / 烧录成功 / 烧录失败」、设备接入状态、工位与
+  固件 SHA-256；点「烧录命令」可复制 `flash_device.py --task-id ...`。
+- 工位首次运行烧录命令时若本地没有凭证，会自动在命令行显示配对码并发起配对请求；
+  管理端「设备接入 → 工位」点「同意」后，凭证自动写入 `~/.config/smart-bottle/station.toml`
+  （0600，server 只存令牌 SHA-256），无需手工配置 `STATION_API_KEYS` 或复制 key。
+  每个工位一把独立令牌，可在管理端随时吊销；旧的 `STATION_API_KEYS` 仍作为兼容方式保留。
+- 批次包、批次列表与标签打印仍未实现（见 `plans/005` P2/P3）。
 
 ```bash
-# 后台建任务 + 导出本地任务文件
+# 后台建任务 + 导出本地任务文件（命令行方式；管理端页面等价）
 python3 tools/provision/create_task.py --device-id cam-0001 --model smart-bottle-s3
 
 # 整片烧录 + 读回校验 + 回传结果
@@ -208,8 +238,33 @@ cd tools/hardware_lab/firmware/smart-bottle-s3 && bash build.sh
 | Android release APK | 已重建（2026-12-14，57.5 MB，含配网→认领流程） |
 | `flutter analyze` | No issues found |
 | `flutter test` | 64 项通过（含认领页发送/校验） |
-| 真机整片烧录 + 激活 | 待实测（需要在板子上执行，不自动跑） |
-| 手机 BLE 扫描 → 写入 → 设备重启 | 待真机实测（iOS 模拟器无 BLE 外设） |
+| 真机整片烧录 | 通过（2026-12-15，`bottle-0001`，本地 lab 整片写入 + 读回校验 + 回传 success；修复 NVS 校验前误启动固件的问题） |
+| 真机激活回调 | 通过（2026-12-15，`bottle-0001` 上电连 2.4G Wi-Fi 后自动 POST `/api/v1/device/activate` → `active`，`activated_at` 已写入） |
+| 手机 BLE 扫描 → 写入 → 设备重启 | 通过（2026-12-15，Android 实机 24129PN74C/Android 17）：扫描到 `SB-S3-EE68`（-46 dBm）→ 写入 2.4G SSID/密码 → 设备重启；回读 NVS 确认 `wifi/ssid/pass` 已落盘且与写入值一致 |
+| 手机邮件认领码绑定 | 通过（2026-12-15，同一 Android 实机）：App 申请认领码 → 邮件发送 → 输入 6 位码绑定成功，`devices.status=bound`、`user_devices` 已绑定、App 首页/我的显示设备、管理端设备详情显示归属账号 |
+| 真机 IoT MQTT 上报 | 通过（2026-12-15，`bottle-0001` 刷固件 1.0.1）：以 `client_id=bottle-0001` 连 `ws://192.168.2.165:8080/mqtt`，`hello/status/heartbeat` → `devices.online=1`、`fw_version=1.0.1`、`ip=192.168.2.174`、`ssid=ChinaUnicom-FADA`、`rssi_dbm`、`uptime_s` 写入；心跳约每 30 s 落 `device_heartbeats`；事件出现「设备上线」；LWT 保留离线消息已配置（未单独强制断线验证） |
+| 真机固件心跳重量/TDS | 通过（2026-12-15，`bottle-0001` 只刷 app 分区固件 1.0.2 保留 NVS）：心跳带 `weight_g=0`、`tds_ppm=106`（干探头漂移 78–225，换算与 bridge 公式一致）→ 后端 `devices.fw_version=1.0.2`、`weight_g=0`、`tds_ppm` 随心跳更新，`device_heartbeats` / `water_readings(source=heartbeat)` 落库。整片烧录会清 `hx711` 校准（曾上报未标定 414223 g），1.0.2 对未标定 `scale=1` 省略 `weight_g`；真机恢复 `?scale=401.39&tare=1`（offset=414186）后 `/weight` 读 0.2 g |
+
+### 局域网真机联调（手机 + ESP32 直连开发机）
+
+`deploy/compose.lab.yaml` 只把网关绑到 `127.0.0.1`（设备/手机无法访问）。需要真机联调时叠加
+`deploy/compose.lan.yaml` 仅把网关暴露到局域网，broker 与管理端仍只绑本机：
+
+```bash
+# deploy/.env: PUBLIC_BASE_URL=http://<开发机LAN IP>:8080
+#               MQTT_PUBLIC_HOST=<开发机LAN IP>
+#               MQTT_WS_PUBLIC_URL=ws://<开发机LAN IP>:8080/mqtt
+NGINX_IMAGE=docker.m.daocloud.io/library/nginx:alpine \
+  docker compose -f deploy/compose.yaml -f deploy/compose.lab.yaml -f deploy/compose.lan.yaml \
+  --env-file deploy/.env up -d backend gateway
+curl -fsS http://<开发机LAN IP>:8080/healthz
+```
+
+- 改了 `PUBLIC_BASE_URL` 后需要新建烧录任务并重烧（`api_base` 在拉取任务时写入 NVS）；
+  已有的 `station.toml` 中该服务器的工位令牌可继续使用。
+- Android 真机 App 构建：`flutter build apk --debug --dart-define=API_HOST=<开发机LAN IP> --dart-define=API_PORT=8080`，
+  再 `adb install -r`；真机需打开蓝牙并授予「附近设备」权限。
+- 实机验证补充：设备 NVS 中 `prov/api_base` 必须是手机和 ESP32 都能访问的 LAN 地址，不能是 `127.0.0.1`。
 
 ## 已知边界
 

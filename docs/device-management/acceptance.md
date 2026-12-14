@@ -72,7 +72,7 @@
 - [x] 去掉模拟设备与占位水质（后台仅真机 `s3cam-posture-01`；2026-12-12 当时 App 显示「水质未测」，2026-12-13 接 TDS 后显示 668 ppm）
 - [x] 喝水检测状态机（`--drink-detect`，47 tests OK（含 TDS bridge）；端起/放回、轻瓶、`--drink-on-scale` 纯差值、`refill`、`away`、`--no-water` 已单测；本机真机不端起，固定启用 `--drink-on-scale`）
 - [x] 真机物理喝水事件（2026-12-12：秤上 20 ml + 50 ml 落库，App 3 次/90 ml；空载 8.5 g 去皮为 0，容量 500 ml，剩余=当前秤重）
-- [ ] 真机固件直连 MQTT（设备身份仍由 sb-sim bridge 代理）
+- [x] 真机固件直连 MQTT（2026-12-15 `bottle-0001` 固件 1.0.1：NVS 一机一密、`client_id=device_id`、`hello/status/heartbeat/LWT`；1.0.2 起心跳并入 HX711 `weight_g` 与 ADS1115 `tds_ppm`，实测后端/心跳/water_readings 同步；水温/浊度当前板无传感器）
 - [ ] HTTPS / MQTT TLS / 每设备凭证（产品化）
 
 ## 复跑命令

@@ -29,7 +29,7 @@ python3 tools/provision/flash_device.py --help
 
 ```toml
 api_base = "http://127.0.0.1:8080"
-station_key = "..."        # 服务端 STATION_API_KEYS 之一
+station_key = "..."        # 首次配对自动写入；也可填旧版 STATION_API_KEYS 之一
 admin_user = "admin"
 admin_password = "..."     # 仅本地脚本用，不落盘到任务/标签
 port = "/dev/cu.usbmodem1101"
@@ -37,6 +37,8 @@ station_id = "lab-01"
 ```
 
 环境变量：`SB_API_BASE`、`SB_STATION_KEY`、`SB_ADMIN_USER`、`SB_ADMIN_PASSWORD`、`SB_PORT`、`SB_STATION_ID`。
+
+**工位配对（推荐）**：`station_key` 留空即可。首次运行 `flash_device.py` / `create_task.py` / `dev_flash.py` / `flash_station.py` 时，命令行显示配对码并发起请求；管理员在管理端「设备接入 → 工位」点「同意」后，凭证自动写入 `station.toml`（600），之后直接运行。每台工位独立令牌，可在管理端吊销。显式 `--station-key` / `SB_STATION_KEY` / 配置里的 key（含旧版共享 `STATION_API_KEYS`）优先于自动配对。
 
 ## 流程 A：单台正式烧录
 
@@ -71,6 +73,13 @@ python3 tools/provision/flash_device.py \
 ```
 
 4. App：登录同一账号 → 设备页输入 device_id / 扫码 → 申请认领码 → 查收邮箱 → 输入 6 位码绑定。后台管理端不再展示认领码。
+
+真机联调（手机 + ESP32 走局域网）：本地 lab compose 默认网关只绑 `127.0.0.1`。叠加
+`deploy/compose.lan.yaml` 并把 `.env` 的 `PUBLIC_BASE_URL` / `MQTT_WS_PUBLIC_URL` 改为开发机
+LAN IP 后重建 backend/gateway；随后**新建任务并重烧**，因为 `api_base` 是拉取任务时写入 NVS 的。
+Android 真机用 `flutter build apk --debug --dart-define=API_HOST=<LAN_IP> --dart-define=API_PORT=8080`
+构建后 `adb install -r`；需打开蓝牙并授予「附近设备」权限。实测通过：扫描 `SB-S3-EE68` →
+写 WiFi → 设备重启 → NVS 回读含 `wifi/ssid/pass` → 邮箱认领码绑定。
 
 ## 流程 B：研发只写 app
 

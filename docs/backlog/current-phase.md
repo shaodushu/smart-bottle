@@ -96,7 +96,7 @@
 
 - 喝水判定在设备，坐姿判定在云端，App 只展示；业务数据过服务器，App 不订阅设备 topic。
 - 本清单只列剩余功能；已完成基线不作为交付项。不做项不进入排期。
-- 关联文档：[App API](../device-management/app-api.md)、[MQTT 契约](../device-management/mqtt-contract.md)、[验收清单](../device-management/acceptance.md)。
+- 关联文档：[App API](../device-management/app-api.md)、[MQTT 契约](../device-management/mqtt-contract.md)、[验收清单](../device-management/acceptance.md)、[待验证与未完成 TODO](verification-todo.md)。
 
 ---
 

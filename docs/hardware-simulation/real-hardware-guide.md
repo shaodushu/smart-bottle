@@ -129,7 +129,7 @@
 - `board_upload.flash_size = 16MB`（`board_build.flash_size` 从不被读）。
 - `board_build.memory_type = qio_opi` + `-DBOARD_HAS_PSRAM`。N16R8 的 8 MB PSRAM 是八线（OPI），板 json 默认拼出 `qio_qspi` 会丢 PSRAM。**判 PSRAM 用 `esp_psram_get_size()`，不要用 `psramFound()`**：`qio_opi` 的 sdkconfig 有 `CONFIG_SPIRAM_BOOT_INIT`，此时 `psramInit()` 直接返回 true，`psramFound()` 恒真。
 
-`secrets.h`（gitignored，不要提交/打印）：放到**工程根目录**（与 `sketch.ino` 同级），从 `desk-dock-s3/secrets.h.example` 复制，把 `WIFI_SSID`/`WIFI_PASSWORD` 换成 Mac 所在真实 **2.4 GHz** Wi-Fi，并**删掉 `WIFI_CHANNEL 6`**（那是 Wokwi-GUEST 的固定信道）；`MQTT_*`/`DEVICE_ID` 本固件不用，留占位。
+`secrets.h`（gitignored，不要提交/打印）：放到**工程根目录**（与 `sketch.ino` 同级），从 `desk-dock-s3/secrets.h.example` 复制，把 `WIFI_SSID`/`WIFI_PASSWORD` 换成 Mac 所在真实 **2.4 GHz** Wi-Fi，并**删掉 `WIFI_CHANNEL 6`**（那是 Wokwi-GUEST 的固定信道）；`secrets.h` 只作 WiFi 兜底，MQTT 凭据从烧录任务写入的 NVS `prov`（`mqtt_uri/mqtt_user/mqtt_pass`）读取。
 
 两个实测坑：
 
@@ -158,9 +158,9 @@ JPEG: 640x480 len=7859 seq=1
 
 HTTP 端点：`/`（提示）、`/jpg`（单帧 JPEG）、`/stream`（MJPEG，给 Mac 用）、`/status`（JSON，含 psram/frames/fps）、`/tone`（I2S 测试音）、`/play`（内置提示音）、`/playurl`（HTTP 流式播放 PCM WAV）、`/weight`（HX711 称重，80/81 双端口）。
 
-**HX711 称重（2026-12-12 实测读取+标定）**：模块 7916042F（5 kg 秤架自带）接摄像头板空闲脚：DT→GPIO1、SCK→GPIO2、VCC→3V3、GND 共地；秤架红/黑→E+/E−、绿/白→A+/A−（以模块丝印为准）。`GET /weight` 返回 `{"ok","ready","raw","weight_g","scale","offset"}`；`?tare=1` 去皮、`?scale=<counts/g>` 标定，两者写 NVS。HX711 约 10 Hz，接口 `wait_ready_timeout(300 ms)+read_average(3)`，同一秒连发三次均 `ready:true`；DOUT 常高（模块未接）时只返回 `ready:false`，不会卡死 HTTP。实测空载 raw≈417.8k、噪声约 ±40；`/stream` 占用时 `:81/weight` 仍可读；`/jpg`/`/play` 不受影响。**200 g 砝码标定：`scale=(498119-417841)/200=401.39 counts/g`，写入后连续 5 次读数 199.9–200.0 g**；`scale` 存 NVS，重启保留。**卸载后出现约 -3.0 g 零漂，空载重新 `?tare=1`（offset=416628）后读数 -0.1~+0.1 g**；换载后先重新去皮即可，无需重标 `scale`。100 g/500 g 线性仍待补测。
+**HX711 称重（2026-12-12 实测读取+标定）**：模块 7916042F（5 kg 秤架自带）接摄像头板空闲脚：DT→GPIO1、SCK→GPIO2、VCC→3V3、GND 共地；秤架红/黑→E+/E−、绿/白→A+/A−（以模块丝印为准）。`GET /weight` 返回 `{"ok","ready","raw","weight_g","scale","offset"}`；`?tare=1` 去皮、`?scale=<counts/g>` 标定，两者写 NVS。HX711 约 10 Hz，接口 `wait_ready_timeout(300 ms)+read_average(3)`，同一秒连发三次均 `ready:true`；DOUT 常高（模块未接）时只返回 `ready:false`，不会卡死 HTTP。实测空载 raw≈417.8k、噪声约 ±40；`/stream` 占用时 `:81/weight` 仍可读；`/jpg`/`/play` 不受影响。**200 g 砝码标定：`scale=(498119-417841)/200=401.39 counts/g`，写入后连续 5 次读数 199.9–200.0 g**；`scale` 存 NVS，重启保留。**卸载后出现约 -3.0 g 零漂，空载重新 `?tare=1`（offset=416628）后读数 -0.1~+0.1 g**；换载后先重新去皮即可，无需重标 `scale`。100 g/500 g 线性仍待补测。**注意整片烧录（标准接入 `flash_device --mode full`）会擦掉 `hx711` NVS**：2026-12-15 重烧后 `bottle-0001` 读回 `scale=1/offset=0`，已恢复 `?scale=401.39&tare=1`（新 offset=414186，空载 0.2 g）；固件 1.0.2 起未标定（`scale=1`）时心跳省略 `weight_g`。
 
-**称重→后台/App（2026-12-12 实测）**：固件不连 MQTT；`sb-sim bridge` 加 `--weight-url http://<ip>:81` 每 1–2 s 拉 `/weight`，把克数写进 heartbeat（演示用 `--heartbeat-interval 3`）：
+**称重→后台/App（2026-12-12 实测）**：当时固件还不连 MQTT，由 `sb-sim bridge` 加 `--weight-url http://<ip>:81` 每 1–2 s 拉 `/weight`，把克数写进 heartbeat（演示用 `--heartbeat-interval 3`）。2026-12-15 固件 1.0.1 已支持按 NVS `prov` 直连 MQTT 上报 `hello/status/heartbeat/LWT`（`client_id=device_id`，占用心跳会话；同一 device_id 不要再并行跑 bridge，否则互踢）；1.0.2 起真机自身心跳直接带 `weight_g` 和 `tds_ppm`（实测后端/心跳/`water_readings` 同步），下列 bridge 命令仅用于独立 device_id 的饮水/坐姿事件或 HTTP 端点实验室采集：
 
 ```bash
 ./tools/hardware_lab/scripts/lab.sh bridge \
@@ -176,7 +176,7 @@ HTTP 端点：`/`（提示）、`/jpg`（单帧 JPEG）、`/stream`（MJPEG，�
 
 **只保留真机 + 喝水联动（2026-12-12）**：本机后台已删除 `sim-dock-01` / `sim-base-01` / `e2e-app-01` / `e2e-run-01` / `wokwi-dock-01`，只保留 `s3cam-posture-01`（显示名「智能水杯真机」）；清空该设备的占位水质字段、32 条假 `water_readings` 和旧 retained app state。2026-12-12 当时 App 显示「水质未测」，不再显示 138 ppm；`--no-water` 让 heartbeat 的水质键保持 `null`，`measure_water` 回 `water_sensor_unavailable`。**2026-12-13 接上 TDS 后已去掉 `--no-water`，App 显示真实 TDS（实测 668 ppm）。**
 
-**TDS/ADS1115 → bridge → App（2026-12-13 实测）**：当前单块摄像头板加 ADS1115，I2C **SDA=GPIO21 / SCL=GPIO38**（不是产品瓶底板的 GPIO4/5），ADDR→GND=**0x48**；TDS Board V1.0 的 `A/AOUT`→**AIN1**、`+`→5V、`-`→GND、`T1` 悬空。`smart-bottle-s3` 的 `GET /tds`（80/81 口都有）在清水中返回 `raw=2512/mv=314.00`（连续 5 次一致），同一杯水加盐后 `raw=19200/mv=2400.00`（2 次 2398–2400），前端响应正常；盐水超过模块 0–2.3V 标称上限，只做响应验证。启动串口打印 `# i2c device 0x48`。bridge 新增 `--tds-url http://<ip>:81`，按 DFRobot 曲线（25°C 参考，未标定）把 `mv` 换算为 `tds_ppm`，只发布 `tds_ppm`，不带模拟水温/浊度/电量。实测 `2400 mV → 668 ppm`，后端 `devices.tds_ppm=668`、`water_readings` 落 heartbeat/measure 两类记录，App 首页显示「水质 668 ppm / 偏高」。`--tds-url` 与 `--no-water` 互斥。
+**TDS/ADS1115 → bridge → App（2026-12-13 实测）**：当前单块摄像头板加 ADS1115，I2C **SDA=GPIO21 / SCL=GPIO38**（不是产品瓶底板的 GPIO4/5），ADDR→GND=**0x48**；TDS Board V1.0 的 `A/AOUT`→**AIN1**、`+`→5V、`-`→GND、`T1` 悬空。`smart-bottle-s3` 的 `GET /tds`（80/81 口都有）在清水中返回 `raw=2512/mv=314.00`（连续 5 次一致），同一杯水加盐后 `raw=19200/mv=2400.00`（2 次 2398–2400），前端响应正常；盐水超过模块 0–2.3V 标称上限，只做响应验证。启动串口打印 `# i2c device 0x48`。bridge 新增 `--tds-url http://<ip>:81`，按 DFRobot 曲线（25°C 参考，未标定）把 `mv` 换算为 `tds_ppm`，只发布 `tds_ppm`，不带模拟水温/浊度/电量。实测 `2400 mV → 668 ppm`，后端 `devices.tds_ppm=668`、`water_readings` 落 heartbeat/measure 两类记录，App 首页显示「水质 668 ppm / 偏高」。`--tds-url` 与 `--no-water` 互斥。**2026-12-15 固件 1.0.2 已把同样的 DFRobot 公式（25°C 参考）并入固件心跳 `tds_ppm`**，真机干探头悬空时 `mv` 会漂移（实测 362–1108 mV → 78–225 ppm），入水测量仍需标准液标定。
 
 `--drink-detect` 用同一份 HX711 样本做状态机。默认模式：稳定载重 ≥10 g 持续 3 s → 记基线；重量掉到 10 g 以下 → `lifted`；放回后比基线少 ≥15 g → `drank`（1 g≈1 ml），多 ≥15 g → `refill`，差 ≤5 g → 不记（端起没喝）；持续离开 ≥20 min → `away` 并重置。**本机实际用法是不端起、直接在秤上喝/倒**，因此真机 bridge 固定加 `--drink-on-scale`：纯按稳定重量差记账，减少 ≥15 g → `drank`，增加 ≥15 g → `refill`，**不套用 10 g 端起阈值，重量可降到 10 g 以下或 0**。此模式下加减砝码也等同加水/喝水，符合当前产品规则。事件发到 `smartbottle/v1/devices/s3cam-posture-01/drink`，后端写 `drink_events`，App 首页“今天喝水”/喝水页读取。物理验证：空载去皮为 0 → 放水/砝码等 3 s 记基线 → 稳定减少 ≥15 g 等 3 s（日志 `drink drank N ml`）→ 后台新增 `drink_events`，App 今日次数/毫升数增加。状态机已有 47 个单测覆盖端起/放回、逐步卸砝码、秤上纯差值、补水、久离和阈值。
 

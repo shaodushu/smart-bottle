@@ -20,6 +20,26 @@ docker compose ps
 - `MQTT_WS_PUBLIC_URL` 用于 1883 被拦截时的 WebSocket 入口，例如 `ws://<PUBLIC_HOST>:8080/mqtt`。
 - `ADMIN_ORIGINS` 要包含浏览器实际访问管理后台的 Origin，例如 `http://<PUBLIC_HOST>:8080`（本机调试再加 `http://localhost:3000`）。
 
+## 局域网真机联调
+
+`compose.lab.yaml` 只把 `mosquitto`、`admin`、`gateway` 绑到 `127.0.0.1`，适合本机模拟。
+需要真实手机/ESP32 通过局域网访问后端时，叠加 `compose.lan.yaml`（仅把网关暴露到
+`0.0.0.0:${PUBLIC_PORT:-8080}`，broker 和 admin 仍只绑本机）：
+
+```bash
+# deploy/.env 改为开发机 LAN IP
+# PUBLIC_BASE_URL=http://<LAN_IP>:8080
+# MQTT_PUBLIC_HOST=<LAN_IP>
+# MQTT_WS_PUBLIC_URL=ws://<LAN_IP>:8080/mqtt
+NGINX_IMAGE=docker.m.daocloud.io/library/nginx:alpine \
+  docker compose -f compose.yaml -f compose.lab.yaml -f compose.lan.yaml \
+  --env-file .env up -d backend gateway
+```
+
+说明：`PUBLIC_BASE_URL` / `MQTT_WS_PUBLIC_URL` 在 station 拉取任务时写入设备 NVS；修改后需重新创建
+烧录任务并烧录。若本机没有 `nginx:alpine` 标签而只有 `docker.m.daocloud.io/library/nginx:alpine`，
+请像上面一样显式设置 `NGINX_IMAGE`，避免 Compose 联网拉取失败。
+
 ## MQTT 账号与 dynsec
 
 broker 不再使用静态 `passwd`/`acl` 文件，改为 Mosquitto dynamic-security 插件：

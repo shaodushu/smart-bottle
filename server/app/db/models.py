@@ -159,6 +159,31 @@ class ProvisioningTask(Base):
     flashed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
+class Station(Base):
+    """A provisioning workstation paired through the admin UI.
+
+    A pending row holds a one-time pairing code until an admin approves it;
+    only the client knows the token, the server stores its SHA-256 hash.
+    """
+
+    __tablename__ = "stations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(128))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    user_code: Mapped[str | None] = mapped_column(String(16), nullable=True, index=True)
+    device_code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
 class DeviceHeartbeat(Base):
     __tablename__ = "device_heartbeats"
     __table_args__ = (Index("ix_heartbeats_device_time", "device_id", "received_at"),)

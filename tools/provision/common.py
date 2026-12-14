@@ -15,8 +15,10 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -25,6 +27,7 @@ import tomllib
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -120,6 +123,157 @@ def resolve(
     if key in config and config[key] not in (None, ""):
         return config[key]
     return default
+
+
+def hash_station_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def save_station_config(path: str | None, updates: dict[str, Any]) -> Path:
+    """Merge updates into station.toml (0600) without dropping other keys."""
+    target = Path(path).expanduser() if path else DEFAULT_CONFIG.expanduser()
+    data: dict[str, Any] = {}
+    if target.exists():
+        data.update(load_station_config(str(target)))
+    data.update(updates)
+    lines: list[str] = []
+    tables: dict[str, dict[str, Any]] = {}
+    for key, value in data.items():
+        if isinstance(value, dict):
+            tables[key] = value
+            continue
+        if isinstance(value, bool):
+            rendered = "true" if value else "false"
+        elif isinstance(value, (int, float)):
+            rendered = str(value)
+        else:
+            rendered = json.dumps(str(value), ensure_ascii=False)
+        lines.append(f"{key} = {rendered}")
+    for table, mapping in tables.items():
+        lines.append("")
+        lines.append(f"[{table}]")
+        for key, value in mapping.items():
+            rendered = json.dumps(str(value), ensure_ascii=False)
+            lines.append(f"{json.dumps(str(key), ensure_ascii=False)} = {rendered}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(target.suffix + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    os.replace(tmp, target)
+    os.chmod(target, 0o600)
+    return target
+
+
+def _parse_iso_timestamp(value: str) -> float | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def pair_station(
+    api_base: str,
+    *,
+    config_path: str | None = None,
+    station_name: str | None = None,
+) -> str:
+    """Pair this computer with the backend through an admin approval click.
+
+    The token never travels to the server: we send its SHA-256 hash and keep
+    the token locally, saving it to station.toml once the admin approves.
+    """
+    token = secrets.token_urlsafe(32)
+    register_secret(token)
+    name = (station_name or socket.gethostname() or "station").strip()[:128]
+    started = _http_json(
+        "POST",
+        f"{api_base}/api/v1/station/pair/start",
+        payload={"station_name": name, "token_hash": hash_station_token(token)},
+        timeout=30.0,
+    )
+    user_code = str(started.get("user_code") or "")
+    device_code = str(started.get("device_code") or "")
+    if not user_code or not device_code:
+        raise ToolError("配对接口返回不完整，请确认后台已升级")
+    register_secret(device_code)
+    poll_interval = float(started.get("poll_interval_seconds") or 2)
+    expires_ts = _parse_iso_timestamp(str(started.get("expires_at") or ""))
+
+    log(f"未配置工位凭证，已发起配对：配对码 {user_code}（工位 {name}）")
+    log("请在管理端「设备接入 → 工位」中点击「同意」，等待自动完成...")
+    while True:
+        if expires_ts is not None and time.time() > expires_ts + 5:
+            raise ToolError("配对已过期，请重新运行命令")
+        result = _http_json(
+            "POST",
+            f"{api_base}/api/v1/station/pair/poll",
+            payload={"device_code": device_code},
+            timeout=20.0,
+        )
+        status = str(result.get("status") or "")
+        if status == "approved":
+            current = load_station_config(config_path)
+            config_base = str(current.get("api_base") or "").rstrip("/")
+            updates: dict[str, Any] = {}
+            if not config_base or config_base == api_base:
+                updates["api_base"] = api_base
+                updates["station_key"] = token
+                if not current.get("station_id"):
+                    updates["station_id"] = name[:64]
+            else:
+                # station.toml already belongs to another server (e.g. prod);
+                # keep it intact and store this server's token separately.
+                keys = current.get("station_keys")
+                merged = dict(keys) if isinstance(keys, dict) else {}
+                merged[api_base] = token
+                updates["station_keys"] = merged
+            path = save_station_config(config_path, updates)
+            log(f"配对成功，工位凭证已保存到 {path} (0600)")
+            return token
+        if status in {"denied", "revoked"}:
+            raise ToolError("配对请求被拒绝")
+        if status == "expired":
+            raise ToolError("配对请求已过期，请重新运行命令")
+        time.sleep(max(1.0, poll_interval))
+
+
+def resolve_station_key(
+    explicit: Any,
+    api_base: str,
+    config: dict[str, Any],
+    config_path: str | None = None,
+    *,
+    auto_pair: bool = True,
+) -> str:
+    """Pick the token for this api_base, ignoring tokens bound to another server."""
+    explicit_base = str(api_base).rstrip("/")
+    key = ""
+    if explicit not in (None, ""):
+        key = str(explicit)
+    elif os.environ.get("SB_STATION_KEY"):
+        key = os.environ["SB_STATION_KEY"]
+    else:
+        config_base = str(config.get("api_base") or "").rstrip("/")
+        if config.get("station_key") and (
+            not config_base or config_base == explicit_base
+        ):
+            key = str(config["station_key"])
+        else:
+            keys = config.get("station_keys")
+            if isinstance(keys, dict):
+                for base, token in keys.items():
+                    if str(base).rstrip("/") == explicit_base and token:
+                        key = str(token)
+                        break
+    if key:
+        register_secret(key)
+        return key
+    if not auto_pair:
+        return ""
+    return pair_station(explicit_base, config_path=config_path)
 
 
 def load_manifest(model_or_path: str) -> dict[str, Any]:
@@ -521,7 +675,13 @@ def _flash_opts(manifest: dict[str, Any]) -> list[str]:
     ]
 
 
-def _base_cmd(manifest: dict[str, Any], port: str, before: str) -> list[str]:
+def _base_cmd(
+    manifest: dict[str, Any],
+    port: str,
+    before: str,
+    *,
+    after: str = "watchdog-reset",
+) -> list[str]:
     flash = manifest["flash"]
     cmd = esptool_cmd() + [
         "--chip",
@@ -533,7 +693,8 @@ def _base_cmd(manifest: dict[str, Any], port: str, before: str) -> list[str]:
     ]
     if before:
         cmd += ["--before", before]
-    cmd += ["--after", "watchdog-reset"]
+    if after:
+        cmd += ["--after", after]
     return cmd
 
 
@@ -581,7 +742,14 @@ def flash_full(
     add("nvs", nvs_image)
     add("boot_app0", artifacts["boot_app0"])
     add("app", artifacts["app"])
-    cmd = _base_cmd(manifest, port, before) + ["write-flash", "-z", *_flash_opts(manifest), *pairs]
+    # Keep the chip in the flasher stub: resetting here would boot the new
+    # firmware, whose Wi-Fi/NVS init rewrites the NVS partition before verify.
+    cmd = _base_cmd(manifest, port, before, after="no-reset") + [
+        "write-flash",
+        "-z",
+        *_flash_opts(manifest),
+        *pairs,
+    ]
     _run(cmd)
 
 
@@ -589,7 +757,7 @@ def flash_app(
     port: str, manifest: dict[str, Any], *, artifacts: dict[str, Path], before: str
 ) -> None:
     offset = str(manifest["offsets"]["app"])
-    cmd = _base_cmd(manifest, port, before) + [
+    cmd = _base_cmd(manifest, port, before, after="no-reset") + [
         "write-flash",
         "-z",
         *_flash_opts(manifest),
@@ -606,7 +774,6 @@ def verify_flash(
     artifacts: dict[str, Path],
     nvs_image: Path | None,
     mode: str,
-    before: str,
 ) -> None:
     offsets = manifest["offsets"]
     pairs: list[str] = []
@@ -631,7 +798,9 @@ def verify_flash(
         add("nvs", nvs_image)
     else:
         raise VerifyError(f"未知校验模式: {mode}")
-    cmd = _base_cmd(manifest, port, before) + [
+    # Connect to the still-running stub (write left it there) so the firmware
+    # never runs before verification; reset once at the end.
+    cmd = _base_cmd(manifest, port, "no-reset") + [
         "verify-flash",
         *_flash_opts(manifest),
         *pairs,

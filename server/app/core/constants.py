@@ -31,6 +31,14 @@ class ProvisioningTaskStatus(StrEnum):
     FAILED = "failed"
 
 
+class StationStatus(StrEnum):
+    PENDING = "pending"
+    ACTIVE = "active"
+    DENIED = "denied"
+    REVOKED = "revoked"
+    EXPIRED = "expired"
+
+
 class FirmwareStatus(StrEnum):
     ACTIVE = "active"
     DELETED = "deleted"

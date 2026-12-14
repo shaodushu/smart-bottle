@@ -23,8 +23,10 @@ from common import (
     load_station_config,
     load_task_file,
     log,
+    pair_station,
     register_secret,
     resolve,
+    resolve_station_key,
     warn,
 )
 from flash_device import run_flash
@@ -69,8 +71,8 @@ def main(argv: list[str] | None = None) -> int:
         api_base = str(
             resolve(args.api_base, "SB_API_BASE", config, "api_base", "http://127.0.0.1:8080")
         ).rstrip("/")
-        station_key = str(
-            resolve(args.station_key, "SB_STATION_KEY", config, "station_key", "") or ""
+        station_key = resolve_station_key(
+            args.station_key, api_base, config, args.config, auto_pair=False
         )
         admin_user = str(resolve(args.admin_user, "SB_ADMIN_USER", config, "admin_user", "admin"))
         admin_password = str(
@@ -89,8 +91,6 @@ def main(argv: list[str] | None = None) -> int:
                 warn("dev 设备建议使用 dev- 前缀，便于从生产设备中筛出")
             if not admin_password:
                 raise ToolError("需要管理员密码：--admin-password / SB_ADMIN_PASSWORD")
-            if not station_key:
-                raise ToolError("需要 --station-key 才能取回设备身份（或先用 create_task.py 导出任务文件）")
             payload = {
                 "device_id": args.device_id,
                 "model": args.model,
@@ -104,6 +104,8 @@ def main(argv: list[str] | None = None) -> int:
                 log(f"dry-run: POST {api_base}/api/v1/admin/provisioning/tasks payload={payload}")
                 log("dry-run: 未创建后台任务、未构建、未操作串口")
                 return EXIT_OK
+            if not station_key:
+                station_key = pair_station(api_base, config_path=args.config)
             created = create_admin_task(
                 api_base,
                 username=admin_user,

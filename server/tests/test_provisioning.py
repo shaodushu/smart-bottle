@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import secrets
 from datetime import timedelta
 
 import pytest
@@ -165,6 +167,70 @@ async def test_admin_creates_task_and_station_fetches_identity(
         headers=STATION_HEADERS,
     )
     assert closed.status_code == 409
+
+
+async def test_admin_lists_provisioning_tasks(client, app, admin_headers) -> None:
+    first = await create_task_via_api(client, admin_headers, device_id="cam-list-01")
+    second = await create_task_via_api(
+        client,
+        admin_headers,
+        device_id="cam-list-02",
+        model="desk-dock-s3",
+        wifi_ssid=None,
+        wifi_pass=None,
+    )
+
+    listing = await client.get(
+        "/api/v1/admin/provisioning/tasks", headers=admin_headers
+    )
+    assert listing.status_code == 200, listing.text
+    body = listing.json()
+    assert body["total"] == 2
+    assert {item["device_id"] for item in body["items"]} == {
+        "cam-list-01",
+        "cam-list-02",
+    }
+    item = next(
+        entry for entry in body["items"] if entry["device_id"] == "cam-list-01"
+    )
+    assert item["task_id"] == first["task_id"]
+    assert item["device_name"] == "cam-list-01"
+    assert item["device_status"] == DeviceStatus.PENDING.value
+    assert item["status"] == ProvisioningTaskStatus.PENDING.value
+    assert item["created_by"] == "admin"
+    # The task list never exposes MQTT or activation secrets.
+    assert "mqtt_password" not in item
+    assert "activation_token" not in item
+
+    detail = await client.get(
+        f"/api/v1/admin/provisioning/tasks/{second['task_id']}",
+        headers=admin_headers,
+    )
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["model"] == "desk-dock-s3"
+
+    await task_identity(client, first["task_id"])
+    filtered = await client.get(
+        f"/api/v1/admin/provisioning/tasks?status={ProvisioningTaskStatus.FETCHED.value}",
+        headers=admin_headers,
+    )
+    assert filtered.status_code == 200, filtered.text
+    assert filtered.json()["total"] == 1
+    assert filtered.json()["items"][0]["task_id"] == first["task_id"]
+
+    search = await client.get(
+        "/api/v1/admin/provisioning/tasks?q=list-02", headers=admin_headers
+    )
+    assert search.status_code == 200, search.text
+    assert search.json()["total"] == 1
+    assert search.json()["items"][0]["task_id"] == second["task_id"]
+
+    paged = await client.get(
+        "/api/v1/admin/provisioning/tasks?page=1&page_size=1", headers=admin_headers
+    )
+    assert paged.status_code == 200, paged.text
+    assert paged.json()["total"] == 2
+    assert len(paged.json()["items"]) == 1
 
 
 async def test_task_validation_and_failure_retry(client, app, admin_headers) -> None:
@@ -555,7 +621,118 @@ async def test_device_onboarding_describes_real_provisioning_flow(
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["provisioning_model"] == "smart-bottle-s3"
+    assert body["api_base"] == "http://test"
     assert body["activation_api"].endswith("/api/v1/device/activate")
     assert "mqtt_auth" in body
     assert "mqtt_username" not in body
     assert "simulator_command" not in body
+
+
+async def test_station_pairing_approval_and_revoke(client, admin_headers) -> None:
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    started = await client.post(
+        "/api/v1/station/pair/start",
+        json={"station_name": "lab-mac", "token_hash": token_hash},
+    )
+    assert started.status_code == 201, started.text
+    started_body = started.json()
+    station_id = started_body["pairing_id"]
+    device_code = started_body["device_code"]
+    user_code = started_body["user_code"]
+    assert len(user_code) == 9 and user_code[4] == "-"
+
+    created = await create_task_via_api(
+        client, admin_headers, device_id="pair-0001"
+    )
+
+    # Pending pair requests cannot use the station API yet.
+    blocked = await client.get(
+        f"/api/v1/station/provisioning/tasks/{created['task_id']}",
+        headers={"X-Station-Key": token},
+    )
+    assert blocked.status_code == 401
+
+    poll = await client.post(
+        "/api/v1/station/pair/poll", json={"device_code": device_code}
+    )
+    assert poll.status_code == 200
+    assert poll.json()["status"] == "pending"
+
+    listed = await client.get(
+        "/api/v1/admin/provisioning/stations", headers=admin_headers
+    )
+    assert listed.status_code == 200, listed.text
+    pending = [s for s in listed.json() if s["station_id"] == station_id]
+    assert pending and pending[0]["status"] == "pending"
+    assert pending[0]["user_code"] == user_code
+    assert "token_hash" not in pending[0]
+
+    approved = await client.post(
+        f"/api/v1/admin/provisioning/stations/{station_id}/approve",
+        headers=admin_headers,
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "active"
+    assert approved.json()["user_code"] is None
+
+    polled = await client.post(
+        "/api/v1/station/pair/poll", json={"device_code": device_code}
+    )
+    assert polled.status_code == 200
+    assert polled.json()["status"] == "approved"
+    assert polled.json()["station_id"] == station_id
+
+    allowed = await client.get(
+        f"/api/v1/station/provisioning/tasks/{created['task_id']}",
+        headers={"X-Station-Key": token},
+    )
+    assert allowed.status_code == 200, allowed.text
+
+    revoked = await client.post(
+        f"/api/v1/admin/provisioning/stations/{station_id}/revoke",
+        headers=admin_headers,
+    )
+    assert revoked.status_code == 200, revoked.text
+    assert revoked.json()["status"] == "revoked"
+
+    denied = await client.get(
+        f"/api/v1/station/provisioning/tasks/{created['task_id']}",
+        headers={"X-Station-Key": token},
+    )
+    assert denied.status_code == 401
+
+    again = await client.post(
+        f"/api/v1/admin/provisioning/stations/{station_id}/approve",
+        headers=admin_headers,
+    )
+    assert again.status_code == 409
+
+
+async def test_station_pairing_deny(client, admin_headers) -> None:
+    token_hash = hashlib.sha256(b"denied-station-token").hexdigest()
+    started = await client.post(
+        "/api/v1/station/pair/start",
+        json={"station_name": "temp-mac", "token_hash": token_hash},
+    )
+    assert started.status_code == 201, started.text
+    body = started.json()
+
+    denied = await client.post(
+        f"/api/v1/admin/provisioning/stations/{body['pairing_id']}/deny",
+        headers=admin_headers,
+    )
+    assert denied.status_code == 200, denied.text
+    assert denied.json()["status"] == "denied"
+
+    poll = await client.post(
+        "/api/v1/station/pair/poll", json={"device_code": body["device_code"]}
+    )
+    assert poll.status_code == 200
+    assert poll.json()["status"] == "denied"
+
+    listed = await client.get(
+        "/api/v1/admin/provisioning/stations", headers=admin_headers
+    )
+    ids = [station["station_id"] for station in listed.json()]
+    assert body["pairing_id"] not in ids

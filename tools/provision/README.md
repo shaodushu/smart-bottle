@@ -27,18 +27,27 @@ python3 tools/provision/flash_station.py --batch sn-list.csv --labels labels.csv
 所有脚本支持 `--dry-run`（解析/打印，不建任务、不构建、不碰串口）。退出码：
 `0` 成功、`2` 参数/配置、`3` 串口/烧录、`4` 校验、`5` 回传。
 
-## 配置
+## 配置与配对
+
+工位不需要手工配置密钥：首次运行 `flash_device.py` / `create_task.py` / `dev_flash.py` /
+`flash_station.py` 时，如果本地没有工位凭证，脚本会在命令行显示配对码并在管理端
+「设备接入 → 工位」生成一个待确认请求；管理员点「同意」后，脚本自动把
+`api_base`、`station_key`、`station_id` 写入 `~/.config/smart-bottle/station.toml`（600），
+之后直接运行即可。每台工位一把独立令牌，管理端可随时吊销。
 
 `~/.config/smart-bottle/station.toml`（600）：
 
 ```toml
 api_base = "http://127.0.0.1:8080"
-station_key = "..."
+station_key = "..."      # 首次配对成功后自动写入
 admin_user = "admin"
 admin_password = "..."
 port = "/dev/cu.usbmodem1101"
 station_id = "lab-01"
 ```
+
+旧版 `STATION_API_KEYS` 共享 Key 仍兼容（可写在 `station_key` / `SB_STATION_KEY` /
+`--station-key`）；显式提供的 key 优先于自动配对。
 
 环境变量：`SB_API_BASE`、`SB_STATION_KEY`、`SB_ADMIN_USER`、`SB_ADMIN_PASSWORD`、
 `SB_PORT`、`SB_STATION_ID`、`ESPTOOL`、`NVS_PARTITION_GEN`、`PIO_BIN`。

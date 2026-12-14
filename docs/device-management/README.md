@@ -132,7 +132,7 @@ docs/device-management/ 协议、App/管理端 API、安全、验收文档
 | `MQTT_USERNAME` / `MQTT_PASSWORD` | 后端 MQTT 账号（dynsec `backend` 角色，可读写全部设备 topic） |
 | `MQTT_DEVICE_USERNAME` / `MQTT_DEVICE_PASSWORD` | 旧共享设备账号，仅实验室/模拟器使用；生产留空，后端启动时会删除该 dynsec 客户端。新设备由后台写一机一密 |
 | `DEVICE_AUTO_REGISTER` | 是否允许未知设备首条消息自动注册；生产默认 `false` |
-| `STATION_API_KEYS` | `/api/v1/station/*` 的工位 Key，逗号分隔；为空时工位接口 503 |
+| `STATION_API_KEYS` | 旧版工位共享 Key（逗号分隔，可选）；新工位走管理端配对 + 独立令牌（令牌存 hash 于 `stations` 表） |
 | `CLAIM_CODE_TTL_SECONDS` / `CLAIM_CODE_COOLDOWN_SECONDS` / `CLAIM_CODE_HOURLY_LIMIT` / `CLAIM_CODE_MAX_ATTEMPTS` | 邮件认领码有效期 / 重发冷却 / 每小时上限 / 错误尝试上限 |
 | `MOSQUITTO_DYNSEC_PASSWORD` | 首启生成 dynsec 配置用，≥12 字符 |
 | `MQTT_DYNSEC_ADMIN_USERNAME` / `MQTT_DYNSEC_ADMIN_PASSWORD` | 后端调 `$CONTROL` 管理 dynsec 的账号 |

@@ -12,7 +12,9 @@
   - 部署（2026-12-14）：main `6c01a3d` 已部署腾讯云 175.24.165.179；服务器 `.env` 增加 `DEVICE_AUTO_REGISTER=false`、`STATION_API_KEYS`、`CLAIM_CODE_*`；`provisioning_tasks` 表与新列自动迁移；公网冒烟通过（station 无 Key 401 / 有效 Key 404、activate 422、admin provisioning 401）；Android release APK 重建（57.5 MB）。
   - 型号命名（2026-12-14）：`camera-stream-s3` → `smart-bottle-s3`（项目名 smart-bottle + S3），App/管理端显示「喝一杯水」；生产无该型号存量，无需数据迁移。
   - 生产清理（2026-12-14）：删除 5 台模拟设备及关联心跳/事件/OTA/固件/审计测试数据；生产 `MQTT_DEVICE_PASSWORD` 置空并删除共享 `device` dynsec 客户端；管理端「设备接入」页改为真机流程，移除模拟器入口。
-  - 未做：批次包/批次表、管理端 UI 改版、desk-dock-s3 manifest、签名 OTA、TLS/安全启动。
+  - 管理端接入流程（2026-12-14）：`GET /api/v1/admin/provisioning/tasks` 任务列表（状态/搜索/分页，不返回密钥）；「设备接入」页新增「新建设备接入任务」表单、任务状态表与工位烧录命令弹窗；设备列表新增接入状态列/筛选。Playwright 实测创建任务、列表刷新与命令弹窗，0 console 错误。
+  - 工位配对认证（2026-12-15）：新增 `stations` 表与 `/api/v1/station/pair/*`、`/api/v1/admin/provisioning/stations*`；管理端「设备接入」页新增「工位」卡片（同意/拒绝/吊销，4 秒轮询待确认请求）；CLI 无工位凭证时自动发起配对并在管理员同意后把 token 写入 `station.toml`（0600），服务端只存 SHA-256，令牌可吊销；旧 `STATION_API_KEYS` 保留兼容。
+  - 未做：批次包/批次表、批次列表与标签、desk-dock-s3 manifest、签名 OTA、TLS/安全启动。
 - **依据**: 2026-12-14 现状代码审计；业界通用做法（AWS IoT Core Fleet Provisioning、Azure IoT DPS、Matter commissioning、ESP-IDF 安全与量产指南）；用户决策「产线批量 + 研发自用」
 - **目标**: 把「设备先接入、后台后发码」改为业界标准的「工厂注入身份 → 云端预登记 → 用户认领 → 配网 → 签名 OTA」，同时保留研发快速迭代体验
 

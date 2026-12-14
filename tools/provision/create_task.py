@@ -23,8 +23,10 @@ from common import (
     fetch_task,
     load_station_config,
     log,
+    pair_station,
     register_secret,
     resolve,
+    resolve_station_key,
     save_task_file,
     warn,
 )
@@ -63,8 +65,8 @@ def main(argv: list[str] | None = None) -> int:
         admin_password = str(
             resolve(args.admin_password, "SB_ADMIN_PASSWORD", config, "admin_password", "") or ""
         )
-        station_key = str(
-            resolve(args.station_key, "SB_STATION_KEY", config, "station_key", "") or ""
+        station_key = resolve_station_key(
+            args.station_key, api_base, config, args.config, auto_pair=False
         )
         register_secret(admin_password)
         register_secret(station_key)
@@ -92,8 +94,6 @@ def main(argv: list[str] | None = None) -> int:
 
         if not admin_password:
             raise ToolError("需要管理员密码：--admin-password / SB_ADMIN_PASSWORD / station.toml")
-        if not args.no_task_file and not station_key:
-            raise ToolError("导出任务文件需要 --station-key；或加 --no-task-file 跳过")
 
         created = create_admin_task(
             api_base,
@@ -109,6 +109,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.no_task_file:
             return EXIT_OK
 
+        if not station_key:
+            station_key = pair_station(api_base, config_path=args.config)
         fetched = fetch_task(api_base, station_key, task_id)
         identity = Identity.from_dict(fetched["identity"], source=f"task:{task_id}")
         identity.task_id = task_id

@@ -44,6 +44,7 @@ from common import (
     log,
     report_result,
     resolve,
+    resolve_station_key,
     resolve_port,
     sha256_file,
     verify_flash,
@@ -83,7 +84,14 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
 
 def reconnect_connection(args, config) -> tuple[str, str]:
     api_base = str(resolve(args.api_base, "SB_API_BASE", config, "api_base", "http://127.0.0.1:8080")).rstrip("/")
-    station_key = str(resolve(args.station_key, "SB_STATION_KEY", config, "station_key", "") or "")
+    needs_station_auth = bool(args.task_id or (args.task_file and not args.no_report))
+    station_key = resolve_station_key(
+        args.station_key,
+        api_base,
+        config,
+        args.config,
+        auto_pair=needs_station_auth,
+    )
     return api_base, station_key
 
 
@@ -174,7 +182,6 @@ def run_flash(
                     artifacts=artifacts,
                     nvs_image=nvs_image if writes_nvs else None,
                     mode=mode if mode in ("full", "nvs") else "app",
-                    before=before,
                 )
                 last_error = None
                 break
@@ -218,7 +225,7 @@ def _flash_nvs(port: str, manifest, nvs_image: Path, before: str) -> None:
     from common import _base_cmd, _flash_opts, _run
 
     offset = str(manifest["offsets"]["nvs"])
-    cmd = _base_cmd(manifest, port, before) + [
+    cmd = _base_cmd(manifest, port, before, after="no-reset") + [
         "write-flash",
         "-z",
         *_flash_opts(manifest),

@@ -10,9 +10,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.security import constant_time_equals, hash_session_token
+from app.core.constants import StationStatus
+from app.core.security import constant_time_equals, hash_session_token, hash_station_token
 from app.core.time import utcnow
-from app.db.models import AdminSession, AdminUser, AppSession, AppUser, Device, UserDevice
+from app.db.models import (
+    AdminSession,
+    AdminUser,
+    AppSession,
+    AppUser,
+    Device,
+    Station,
+    UserDevice,
+)
 from app.services.device_service import normalize_device_id
 
 
@@ -161,12 +170,27 @@ async def require_csrf(
 async def require_station(
     request: Request,
     settings: Settings = Depends(get_settings_dep),
+    session: AsyncSession = Depends(get_session),
 ) -> Settings:
-    """Authenticate a production-line station via X-Station-Key."""
-    keys = settings.station_api_key_list
-    if not keys:
-        raise HTTPException(status_code=503, detail="工位接口未启用")
+    """Authenticate a station via an admin-approved per-station token.
+
+    Legacy shared keys from STATION_API_KEYS are still accepted for existing
+    deployments; new stations pair through /api/v1/station/pair/*.
+    """
     provided = request.headers.get("x-station-key", "")
-    if not any(constant_time_equals(provided, key) for key in keys):
+    if not provided:
         raise HTTPException(status_code=401, detail="工位凭证无效")
+    keys = settings.station_api_key_list
+    if any(constant_time_equals(provided, key) for key in keys):
+        return settings
+    token_hash = hash_station_token(provided)
+    station = await session.scalar(
+        select(Station).where(Station.token_hash == token_hash)
+    )
+    if station is None or station.status != StationStatus.ACTIVE.value:
+        raise HTTPException(status_code=401, detail="工位凭证无效")
+    now = utcnow()
+    if station.last_used_at is None or now - station.last_used_at > timedelta(seconds=30):
+        station.last_used_at = now
+        await session.commit()
     return settings

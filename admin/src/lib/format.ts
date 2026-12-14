@@ -105,6 +105,88 @@ export function statusColor(status: string | null | undefined) {
   }
 }
 
+const DEVICE_PROVISIONING_TEXT: Record<string, string> = {
+  pending: "待烧录/待激活",
+  active: "已激活",
+  bound: "已绑定",
+  disabled: "已停用",
+  retired: "已报废",
+};
+
+export function deviceProvisioningText(status: string | null | undefined) {
+  if (!status) return "—";
+  return DEVICE_PROVISIONING_TEXT[status] ?? status;
+}
+
+export function deviceProvisioningColor(status: string | null | undefined) {
+  switch (status) {
+    case "active":
+      return "green";
+    case "bound":
+      return "blue";
+    case "pending":
+      return "gold";
+    case "disabled":
+      return "red";
+    default:
+      return "default";
+  }
+}
+
+const PROVISIONING_TASK_TEXT: Record<string, string> = {
+  pending: "待烧录",
+  fetched: "工位已拉取",
+  success: "烧录成功",
+  failed: "烧录失败",
+};
+
+export function provisioningTaskText(status: string | null | undefined) {
+  if (!status) return "—";
+  return PROVISIONING_TASK_TEXT[status] ?? status;
+}
+
+const STATION_STATUS_TEXT: Record<string, string> = {
+  pending: "待确认",
+  active: "已配对",
+  revoked: "已吊销",
+  denied: "已拒绝",
+  expired: "已过期",
+};
+
+export function stationStatusText(status: string | null | undefined) {
+  if (!status) return "—";
+  return STATION_STATUS_TEXT[status] ?? status;
+}
+
+export function stationStatusColor(status: string | null | undefined) {
+  switch (status) {
+    case "active":
+      return "success";
+    case "pending":
+      return "gold";
+    case "revoked":
+    case "denied":
+      return "red";
+    default:
+      return "default";
+  }
+}
+
+export function provisioningTaskColor(status: string | null | undefined) {
+  switch (status) {
+    case "success":
+      return "success";
+    case "fetched":
+      return "processing";
+    case "failed":
+      return "error";
+    case "pending":
+      return "gold";
+    default:
+      return "default";
+  }
+}
+
 export function deviceStatusText(device: {
   online: boolean;
   offline_reason: string | null;
@@ -118,6 +200,12 @@ export function deviceStatusText(device: {
 
 const EVENT_LABELS: Record<string, string> = {
   registered: "首次注册",
+  provisioned: "烧录完成",
+  activated: "设备激活",
+  revoked: "设备吊销",
+  claim_code_sent: "发送认领码",
+  bound: "绑定账号",
+  unbound: "解绑账号",
   online: "上线",
   offline: "离线",
   fw_changed: "固件变化",
@@ -136,15 +224,21 @@ export function eventTypeColor(type: string) {
   switch (type) {
     case "online":
     case "ota_success":
+    case "activated":
+    case "bound":
       return "success";
     case "offline":
     case "registered":
+    case "unbound":
       return "default";
     case "fw_changed":
+    case "provisioned":
       return "purple";
     case "ota_command_sent":
+    case "claim_code_sent":
       return "blue";
     case "ota_failed":
+    case "revoked":
       return "error";
     case "ota_cancelled":
       return "warning";

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -21,6 +22,24 @@ class ProvisioningTaskCreated(BaseModel):
     model: str
     status: str
     rework: bool
+
+
+class ProvisioningTaskOut(BaseModel):
+    task_id: str
+    device_id: str
+    device_name: str | None
+    device_status: str | None
+    model: str
+    status: str
+    result: str | None
+    fw_version: str | None
+    firmware_sha256: str | None
+    station_id: str | None
+    error: str | None
+    created_by: str | None
+    created_at: datetime
+    fetched_at: datetime | None
+    flashed_at: datetime | None
 
 
 class StationIdentity(BaseModel):
@@ -54,6 +73,40 @@ class StationResultOut(BaseModel):
     task_id: str
     status: str
     device_id: str
+
+
+class StationPairStartIn(BaseModel):
+    station_name: str = Field(min_length=1, max_length=128)
+    token_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class StationPairStartOut(BaseModel):
+    pairing_id: str
+    user_code: str
+    device_code: str
+    expires_at: datetime
+    poll_interval_seconds: int = 2
+
+
+class StationPairPollIn(BaseModel):
+    device_code: str = Field(min_length=16, max_length=128)
+
+
+class StationPairPollOut(BaseModel):
+    status: str
+    station_id: str | None = None
+
+
+class StationOut(BaseModel):
+    station_id: str
+    name: str
+    status: str
+    user_code: str | None
+    created_at: datetime
+    expires_at: datetime | None
+    approved_at: datetime | None
+    last_used_at: datetime | None
+    revoked_at: datetime | None
 
 
 class ActivationIn(BaseModel):

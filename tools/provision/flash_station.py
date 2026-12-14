@@ -27,8 +27,10 @@ from common import (
     fetch_task,
     load_station_config,
     log,
+    pair_station,
     register_secret,
     resolve,
+    resolve_station_key,
     warn,
 )
 from flash_device import run_flash
@@ -126,7 +128,9 @@ def main(argv: list[str] | None = None) -> int:
         api_base = str(
             resolve(args.api_base, "SB_API_BASE", config, "api_base", "http://127.0.0.1:8080")
         ).rstrip("/")
-        station_key = str(resolve(args.station_key, "SB_STATION_KEY", config, "station_key", "") or "")
+        station_key = resolve_station_key(
+            args.station_key, api_base, config, args.config, auto_pair=False
+        )
         admin_user = str(resolve(args.admin_user, "SB_ADMIN_USER", config, "admin_user", "admin"))
         admin_password = str(
             resolve(args.admin_password, "SB_ADMIN_PASSWORD", config, "admin_password", "") or ""
@@ -164,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
         if not admin_password:
             raise ToolError("需要管理员密码：--admin-password / SB_ADMIN_PASSWORD")
         if not station_key:
-            raise ToolError("需要 --station-key / SB_STATION_KEY")
+            station_key = pair_station(api_base, config_path=args.config)
 
         results: list[dict[str, str]] = []
         overall_exit = EXIT_OK

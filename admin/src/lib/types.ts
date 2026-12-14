@@ -326,10 +326,49 @@ export interface OnboardingInfo {
   provisioning_model: string;
   topic_prefix: string;
   topics: Record<string, string>;
+  api_base: string;
   activation_api: string;
   app_api_base: string;
   app_mqtt_ws_url: string;
   app_auth: string;
   app_state_topic: string;
   app_bind_required: boolean;
+}
+
+export interface ProvisioningTask {
+  task_id: string;
+  device_id: string;
+  device_name: string | null;
+  device_status: string | null;
+  model: string;
+  status: string;
+  result: string | null;
+  fw_version: string | null;
+  firmware_sha256: string | null;
+  station_id: string | null;
+  error: string | null;
+  created_by: string | null;
+  created_at: string;
+  fetched_at: string | null;
+  flashed_at: string | null;
+}
+
+export interface ProvisioningTaskCreated {
+  task_id: string;
+  device_id: string;
+  model: string;
+  status: string;
+  rework: boolean;
+}
+
+export interface Station {
+  station_id: string;
+  name: string;
+  status: string;
+  user_code: string | null;
+  created_at: string;
+  expires_at: string | null;
+  approved_at: string | null;
+  last_used_at: string | null;
+  revoked_at: string | null;
 }

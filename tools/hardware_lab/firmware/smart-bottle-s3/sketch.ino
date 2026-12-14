@@ -12,6 +12,13 @@
 // Posture recognition itself runs on the Mac (tools/posture_lab, MediaPipe).
 // Results go to the App through `sb-sim bridge --format posture-events`.
 //
+// IoT reporting: when Wi-Fi STA is connected and factory NVS `prov` has the
+// MQTT identity, the firmware connects to `prov/mqtt_uri` (esp-mqtt, ws:// or
+// mqtt://) with client_id = device_id and publishes hello/status/heartbeat on
+// `smartbottle/v1/devices/<device_id>/...`; the retained LWT marks it offline.
+// Heartbeats carry weight_g (HX711) and tds_ppm (ADS1115 AIN1, DFRobot curve
+// at the 25 C reference) when those sensors are present and return a sample.
+//
 // WiFi credentials are written at pairing time over BLE and stored in NVS
 // (namespace "wifi", keys "ssid"/"pass"). secrets.h (gitignored) is only the
 // factory/prototype fallback when NVS is empty; without either the firmware
@@ -37,6 +44,7 @@
 #include "esp_http_server.h"
 #include "esp_psram.h"
 #include "esp_timer.h"
+#include "mqtt_client.h"  // esp-mqtt from the Arduino core (supports ws:// URIs)
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -91,7 +99,12 @@
 #define ADS1115_CONFIG_AIN1 0xD383
 
 #define PART_BOUNDARY "123456789000000000000987654321"
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.0.2"
+#define MODEL "smart-bottle-s3"
+#define CHIP "esp32s3"
+#ifndef MQTT_HEARTBEAT_INTERVAL_MS
+#define MQTT_HEARTBEAT_INTERVAL_MS 30000UL
+#endif
 
 // SoftAP fallback: fixed, printed in the serial log, no secrets needed.
 #ifndef AP_SSID
@@ -272,28 +285,36 @@ static void connectWifi() {
 // Factory NVS (namespace "prov", written by tools/provision) carries the
 // one-device-one-secret identity:
 //   device_id, mqtt_user, mqtt_pass, mqtt_uri, api_base, activation
-// This board does not connect MQTT; after Wi-Fi comes up it POSTs the identity
-// to /api/v1/device/activate so the backend can flip devices.pending -> active.
-// Only the device_id is ever printed; the token stays secret.
+// After Wi-Fi comes up it POSTs the identity to /api/v1/device/activate and
+// connects MQTT for hello/status/heartbeat/LWT reporting (see below).
+// Only presence flags are printed; the token/password stay secret.
 // ---------------------------------------------------------------------------
 static Preferences provPrefs;
 static String provDeviceId;
 static String provActivationToken;
 static String provApiBase;
+static String provMqttUri;
+static String provMqttUser;
+static String provMqttPass;
 
 static void loadProvisioningIdentity() {
   provPrefs.begin("prov", true);
   provDeviceId = provPrefs.getString("device_id", "");
   provActivationToken = provPrefs.getString("activation", "");
   provApiBase = provPrefs.getString("api_base", "");
+  provMqttUri = provPrefs.getString("mqtt_uri", "");
+  provMqttUser = provPrefs.getString("mqtt_user", "");
+  provMqttPass = provPrefs.getString("mqtt_pass", "");
   provPrefs.end();
   if (provDeviceId.length() == 0) {
     logLine("# prov identity missing (factory NVS not written)");
     return;
   }
   logLine(
-      "# prov identity device_id=%s api_base=%s token=%s", provDeviceId.c_str(),
-      provApiBase.c_str(), provActivationToken.length() > 0 ? "set" : "missing");
+      "# prov identity device_id=%s api_base=%s mqtt_uri=%s token=%s mqtt_pass=%s",
+      provDeviceId.c_str(), provApiBase.c_str(), provMqttUri.c_str(),
+      provActivationToken.length() > 0 ? "set" : "missing",
+      provMqttPass.length() > 0 ? "set" : "missing");
 }
 
 static bool activateDeviceOnce() {
@@ -351,6 +372,235 @@ static void startActivationIfProvisioned() {
     return;
   }
   xTaskCreate(activationTask, "sb-activate", 8192, nullptr, 1, nullptr);
+}
+
+// ---------------------------------------------------------------------------
+// IoT MQTT reporting (hello / status / heartbeat / retained LWT)
+//
+// Broker ACL scopes the device client to smartbottle/v1/devices/%c/#, so the
+// client id MUST equal device_id. `prov/mqtt_uri` may be ws://...:8080/mqtt
+// (gateway WebSocket) or mqtt://...:1883. Losing the connection triggers the
+// broker's retained "status online=false reason=lwt" automatically.
+// ---------------------------------------------------------------------------
+static esp_mqtt_client_handle_t mqttClient = nullptr;
+static volatile bool mqttConnected = false;
+static volatile bool mqttJustConnected = false;
+static unsigned long lastMqttHeartbeatMs = 0;
+static String mqttUsername;
+static char mqttWillTopic[160];
+static char mqttWillPayload[192];
+
+static String jsonEscape(const String &in) {
+  String out;
+  out.reserve(in.length() + 8);
+  for (size_t i = 0; i < in.length(); i++) {
+    char c = in[i];
+    if (c == '"' || c == '\\') {
+      out += '\\';
+      out += c;
+    } else if (c == '\n') {
+      out += "\\n";
+    } else if (c == '\r') {
+      out += "\\r";
+    } else if (c == '\t') {
+      out += "\\t";
+    } else if ((unsigned char)c < 0x20) {
+      char buf[8];
+      snprintf(buf, sizeof(buf), "\\u%04x", (unsigned char)c);
+      out += buf;
+    } else {
+      out += c;
+    }
+  }
+  return out;
+}
+
+static int publishMqtt(const char *suffix, const String &payload, bool retain) {
+  if (mqttClient == nullptr || !mqttConnected) {
+    return -1;
+  }
+  char topic[160];
+  snprintf(topic, sizeof(topic), "smartbottle/v1/devices/%s/%s",
+           provDeviceId.c_str(), suffix);
+  // enqueue() is non-blocking; publish() can block the loop for up to 10 s.
+  return esp_mqtt_client_enqueue(mqttClient, topic, payload.c_str(),
+                                 (int)payload.length(), 1, retain, false);
+}
+
+static void sendMqttHello() {
+  String payload;
+  payload.reserve(256);
+  payload += "{\"v\":1,\"type\":\"hello\",\"device_id\":\"";
+  payload += jsonEscape(provDeviceId);
+  payload += "\",\"model\":\"" MODEL "\",\"fw_version\":\"" FW_VERSION
+             "\",\"chip\":\"" CHIP "\",\"mac\":\"";
+  payload += jsonEscape(WiFi.macAddress());
+  payload += "\"}";
+  if (publishMqtt("hello", payload, false) < 0) {
+    logLine("# mqtt hello enqueue failed");
+  }
+}
+
+static void sendMqttStatus(bool online, const char *reason) {
+  bool sta = WiFi.status() == WL_CONNECTED;
+  String payload;
+  payload.reserve(384);
+  payload += "{\"v\":1,\"type\":\"status\",\"device_id\":\"";
+  payload += jsonEscape(provDeviceId);
+  payload += "\",\"online\":";
+  payload += online ? "true" : "false";
+  payload += ",\"model\":\"" MODEL "\",\"fw_version\":\"" FW_VERSION "\"";
+  payload += ",\"rssi_dbm\":";
+  payload += String(sta ? WiFi.RSSI() : -127);
+  payload += ",\"ip\":\"";
+  payload += jsonEscape(sta ? WiFi.localIP().toString() : String(""));
+  payload += "\",\"ssid\":\"";
+  payload += jsonEscape(sta ? WiFi.SSID() : String(""));
+  payload += "\",\"uptime_s\":";
+  payload += String((unsigned long)(millis() / 1000UL));
+  payload += ",\"free_heap_bytes\":";
+  payload += String((unsigned long)ESP.getFreeHeap());
+  if (reason != nullptr && reason[0] != '\0') {
+    payload += ",\"reason\":\"";
+    payload += reason;
+    payload += "\"";
+  }
+  payload += "}";
+  if (publishMqtt("status", payload, true) < 0) {
+    logLine("# mqtt status enqueue failed online=%d", online ? 1 : 0);
+  }
+}
+
+static bool readHeartbeatWeightG(long *gramsOut);
+static bool readHeartbeatTdsPpm(int *ppmOut);
+
+static void sendMqttHeartbeat() {
+  bool sta = WiFi.status() == WL_CONNECTED;
+  String payload;
+  payload.reserve(512);
+  payload += "{\"v\":1,\"type\":\"heartbeat\",\"device_id\":\"";
+  payload += jsonEscape(provDeviceId);
+  payload += "\",\"model\":\"" MODEL "\",\"fw_version\":\"" FW_VERSION "\"";
+  payload += ",\"rssi_dbm\":";
+  payload += String(sta ? WiFi.RSSI() : -127);
+  payload += ",\"ip\":\"";
+  payload += jsonEscape(sta ? WiFi.localIP().toString() : String(""));
+  payload += "\",\"ssid\":\"";
+  payload += jsonEscape(sta ? WiFi.SSID() : String(""));
+  payload += "\",\"uptime_s\":";
+  payload += String((unsigned long)(millis() / 1000UL));
+  payload += ",\"free_heap_bytes\":";
+  payload += String((unsigned long)ESP.getFreeHeap());
+  long weightG = 0;
+  bool hasWeight = readHeartbeatWeightG(&weightG);
+  if (hasWeight) {
+    payload += ",\"weight_g\":";
+    payload += String(weightG);
+  }
+  int tdsPpm = 0;
+  bool hasTds = readHeartbeatTdsPpm(&tdsPpm);
+  if (hasTds) {
+    payload += ",\"tds_ppm\":";
+    payload += String(tdsPpm);
+  }
+  payload += "}";
+  if (publishMqtt("heartbeat", payload, false) < 0) {
+    logLine("# mqtt heartbeat enqueue failed");
+  } else {
+    logLine("# mqtt heartbeat weight=%ld tds=%d",
+            hasWeight ? weightG : -1L, hasTds ? tdsPpm : -1);
+  }
+}
+
+static void mqttEventHandler(void *, esp_event_base_t, int32_t eventId,
+                             void *eventData) {
+  (void)eventData;
+  switch (static_cast<esp_mqtt_event_id_t>(eventId)) {
+    case MQTT_EVENT_CONNECTED:
+      mqttConnected = true;
+      mqttJustConnected = true;
+      logLine("# mqtt connected device_id=%s", provDeviceId.c_str());
+      break;
+    case MQTT_EVENT_DISCONNECTED:
+      mqttConnected = false;
+      logLine("# mqtt disconnected");
+      break;
+    case MQTT_EVENT_ERROR:
+      logLine("# mqtt error");
+      break;
+    default:
+      break;
+  }
+}
+
+static void startMqttIfProvisioned() {
+  if (mqttClient != nullptr) {
+    return;
+  }
+  if (!wifiStaConnected || WiFi.status() != WL_CONNECTED ||
+      provDeviceId.length() == 0 || provMqttUri.length() == 0 ||
+      provMqttPass.length() == 0) {
+    logLine("# mqtt skipped (wifi=%d device_id=%d uri=%d pass=%d)",
+            wifiStaConnected ? 1 : 0, provDeviceId.length() > 0 ? 1 : 0,
+            provMqttUri.length() > 0 ? 1 : 0, provMqttPass.length() > 0 ? 1 : 0);
+    return;
+  }
+
+  mqttUsername = provMqttUser.length() > 0 ? provMqttUser : provDeviceId;
+  snprintf(mqttWillTopic, sizeof(mqttWillTopic),
+           "smartbottle/v1/devices/%s/status", provDeviceId.c_str());
+  snprintf(mqttWillPayload, sizeof(mqttWillPayload),
+           "{\"v\":1,\"device_id\":\"%s\",\"online\":false,\"reason\":\"lwt\"}",
+           provDeviceId.c_str());
+
+  esp_mqtt_client_config_t cfg = {};
+  cfg.broker.address.uri = provMqttUri.c_str();
+  cfg.credentials.client_id = provDeviceId.c_str();
+  cfg.credentials.username = mqttUsername.c_str();
+  cfg.credentials.authentication.password = provMqttPass.c_str();
+  cfg.session.last_will.topic = mqttWillTopic;
+  cfg.session.last_will.msg = mqttWillPayload;
+  cfg.session.last_will.msg_len = (int)strlen(mqttWillPayload);
+  cfg.session.last_will.qos = 1;
+  cfg.session.last_will.retain = 1;
+  cfg.session.keepalive = 30;
+  cfg.network.reconnect_timeout_ms = 5000;
+  cfg.buffer.size = 1024;
+
+  mqttClient = esp_mqtt_client_init(&cfg);
+  if (mqttClient == nullptr) {
+    logLine("# mqtt init failed");
+    return;
+  }
+  esp_mqtt_client_register_event(mqttClient, MQTT_EVENT_ANY,
+                                 mqttEventHandler, nullptr);
+  esp_err_t err = esp_mqtt_client_start(mqttClient);
+  logLine("# mqtt start uri=%s user=%s rc=%d", provMqttUri.c_str(),
+          mqttUsername.c_str(), (int)err);
+  if (err != ESP_OK) {
+    esp_mqtt_client_destroy(mqttClient);
+    mqttClient = nullptr;
+  }
+}
+
+// Called from loop() BEFORE the streamActive early-return so the retained
+// online status and periodic heartbeat keep flowing during MJPEG streaming.
+static void mqttTick() {
+  if (mqttJustConnected) {
+    mqttJustConnected = false;
+    sendMqttHello();
+    sendMqttStatus(true, nullptr);
+    sendMqttHeartbeat();
+    lastMqttHeartbeatMs = millis();
+    logLine("# mqtt hello/status/heartbeat sent");
+  }
+  unsigned long now = millis();
+  if (mqttConnected &&
+      (unsigned long)(now - lastMqttHeartbeatMs) >=
+          MQTT_HEARTBEAT_INTERVAL_MS) {
+    lastMqttHeartbeatMs = now;
+    sendMqttHeartbeat();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -808,6 +1058,64 @@ static esp_err_t tdsHandler(httpd_req_t *req) {
   httpd_resp_set_type(req, "application/json");
   httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   return httpd_resp_send(req, buf, HTTPD_RESP_USE_STRLEN);
+}
+
+// Heartbeat sensor fields. Both readers use the same sampling and conversion
+// as the /weight and /tds HTTP endpoints (and sb-sim bridge --weight-url /
+// --tds-url). They return false when the sensor is absent or has no sample,
+// so the heartbeat omits that field instead of reporting a fake zero.
+static bool readHeartbeatWeightG(long *gramsOut) {
+  if (!hxBegun) {
+    return false;
+  }
+  // scale=1 count/g is the uncalibrated default (NVS never written, or erased
+  // by a full flash). Even if offset was tared, raw counts would show up as
+  // hundreds of kilograms, so omit weight until scale is calibrated.
+  if (hxCountsPerGram == 1.0f) {
+    return false;
+  }
+  if (!hx711.wait_ready_timeout(300, 10)) {
+    return false;
+  }
+  long raw = hx711.read_average(3);
+  float grams = (float)(raw - hxZeroOffset) / hxCountsPerGram;
+  if (!isfinite(grams)) {
+    return false;
+  }
+  long rounded = lroundf(grams);
+  if (rounded < 0) {
+    rounded = 0;  // match bridge: no negative weight_g
+  }
+  *gramsOut = rounded;
+  return true;
+}
+
+static int tdsPpmFromMv(float mv) {
+  // DFRobot SEN0244 curve at the 25 C reference, identical to
+  // tds_ppm_from_mv() in tools/device_sim/sb_sim/bridge.py.
+  float v = mv / 1000.0f;
+  float ec = (133.42f * v * v * v - 255.86f * v * v + 857.39f * v) * 0.5f;
+  long ppm = lroundf(ec * 0.55f);
+  if (ppm < 0) {
+    ppm = 0;
+  }
+  if (ppm > 5000) {
+    ppm = 5000;
+  }
+  return (int)ppm;
+}
+
+static bool readHeartbeatTdsPpm(int *ppmOut) {
+  if (!ads1115Present) {
+    return false;
+  }
+  int16_t raw = 0;
+  float mv = 0.0f;
+  if (!readAds1115(&raw, &mv)) {
+    return false;
+  }
+  *ppmOut = tdsPpmFromMv(mv);
+  return true;
 }
 
 static esp_err_t weightHandler(httpd_req_t *req) {
@@ -1287,6 +1595,7 @@ void setup() {
   loadProvisioningIdentity();
   connectWifi();
   startActivationIfProvisioned();
+  startMqttIfProvisioned();
   // Advertise even when STA is already connected: the App writes WiFi at bind
   // time, and that must also work for a board that still has a compile-time
   // secrets.h SSID or a stale NVS entry.
@@ -1297,6 +1606,8 @@ void setup() {
 void loop() {
   static uint32_t seq = 0;
   static int64_t nextLogUs = 0;
+
+  mqttTick();
 
   if (rebootAtMs != 0 && (int32_t)(millis() - rebootAtMs) >= 0) {
     logLine("# rebooting to apply wifi credentials");

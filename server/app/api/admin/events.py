@@ -101,6 +101,7 @@ async def device_onboarding(settings: Settings = Depends(get_settings_dep)) -> d
             "ota_progress": f"{prefix}/ota/progress",
             "ota_result": f"{prefix}/ota/result",
         },
+        "api_base": settings.public_base_url.rstrip("/"),
         "activation_api": f"{settings.public_base_url.rstrip('/')}/api/v1/device/activate",
         "app_api_base": f"{settings.public_base_url.rstrip('/')}/api/v1/app",
         "app_mqtt_ws_url": settings.mqtt_ws_public_url,
