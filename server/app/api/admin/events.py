@@ -89,7 +89,8 @@ async def device_onboarding(settings: Settings = Depends(get_settings_dep)) -> d
         "mqtt_port": settings.mqtt_public_port,
         "mqtt_ws_url": settings.mqtt_ws_public_url,
         "mqtt_ws_path": "/mqtt",
-        "mqtt_username": settings.mqtt_device_username,
+        "mqtt_auth": "每设备用户名 = device_id；密码由产线工具写入设备 NVS，后台不展示",
+        "provisioning_model": "smart-bottle-s3",
         "topic_prefix": prefix,
         "topics": {
             "status": f"{prefix}/status",
@@ -100,12 +101,7 @@ async def device_onboarding(settings: Settings = Depends(get_settings_dep)) -> d
             "ota_progress": f"{prefix}/ota/progress",
             "ota_result": f"{prefix}/ota/result",
         },
-        "simulator_command": (
-            "uv run sb-sim run --device-id <device_id> --model desk-dock-s3 "
-            f"--firmware 1.0.0 --mqtt-host {settings.mqtt_public_host} "
-            f"--mqtt-port {settings.mqtt_public_port} "
-            "--mqtt-username device"
-        ),
+        "activation_api": f"{settings.public_base_url.rstrip('/')}/api/v1/device/activate",
         "app_api_base": f"{settings.public_base_url.rstrip('/')}/api/v1/app",
         "app_mqtt_ws_url": settings.mqtt_ws_public_url,
         "app_auth": "邮箱 + 密码登录换取用户 Bearer token；MQTT 使用每用户独立凭证",

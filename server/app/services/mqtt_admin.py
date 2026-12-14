@@ -220,6 +220,15 @@ def broker_setup_commands(settings: Settings) -> list[dict[str, Any]]:
                 "roles": [{"rolename": DEVICE_ROLE}],
             }
         )
+    else:
+        # Production uses one dynsec client per provisioned device. Keep the
+        # legacy shared client only in labs that explicitly set a password.
+        commands.append(
+            {
+                "command": "deleteClient",
+                "username": settings.mqtt_device_username or "device",
+            }
+        )
     return commands
 
 

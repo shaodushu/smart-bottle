@@ -37,7 +37,8 @@ Mosquitto ◄──────── MQTT ────────► FastAPI :
 cd /Users/baymax/Code/smart-bottle
 cp deploy/.env.example deploy/.env
 # 编辑 deploy/.env：
-#   SECRET_KEY / ADMIN_PASSWORD / MQTT_PASSWORD / MQTT_DEVICE_PASSWORD
+#   SECRET_KEY / ADMIN_PASSWORD / MQTT_PASSWORD
+#   （实验室模拟器才设 MQTT_DEVICE_PASSWORD；生产留空）
 #   MOSQUITTO_DYNSEC_PASSWORD（≥12 字符，首启自动生成 dynamic-security.json）
 #   PUBLIC_BASE_URL / MQTT_PUBLIC_HOST / ADMIN_ORIGINS 改成设备可达地址
 #   可选 SMTP_*（不配则验证码写服务端 WARNING 日志）
@@ -129,7 +130,7 @@ docs/device-management/ 协议、App/管理端 API、安全、验收文档
 | `MQTT_PUBLIC_HOST` / `MQTT_PUBLIC_PORT` | 设备侧 TCP 连接地址，用于接入说明页 |
 | `MQTT_WS_PUBLIC_URL` | 设备侧 WebSocket 地址，例如 `ws://<PUBLIC_HOST>:8080/mqtt` |
 | `MQTT_USERNAME` / `MQTT_PASSWORD` | 后端 MQTT 账号（dynsec `backend` 角色，可读写全部设备 topic） |
-| `MQTT_DEVICE_USERNAME` / `MQTT_DEVICE_PASSWORD` | 旧共享设备账号（兼容模拟器/旧固件）；新设备由后台写 dynsec 一机一密，不再使用共享密码 |
+| `MQTT_DEVICE_USERNAME` / `MQTT_DEVICE_PASSWORD` | 旧共享设备账号，仅实验室/模拟器使用；生产留空，后端启动时会删除该 dynsec 客户端。新设备由后台写一机一密 |
 | `DEVICE_AUTO_REGISTER` | 是否允许未知设备首条消息自动注册；生产默认 `false` |
 | `STATION_API_KEYS` | `/api/v1/station/*` 的工位 Key，逗号分隔；为空时工位接口 503 |
 | `CLAIM_CODE_TTL_SECONDS` / `CLAIM_CODE_COOLDOWN_SECONDS` / `CLAIM_CODE_HOURLY_LIMIT` / `CLAIM_CODE_MAX_ATTEMPTS` | 邮件认领码有效期 / 重发冷却 / 每小时上限 / 错误尝试上限 |
@@ -150,7 +151,7 @@ docs/device-management/ 协议、App/管理端 API、安全、验收文档
 ## Demo 简化与已知边界
 
 - SQLite 单写者、单 uvicorn worker；表结构启动时 `create_all` 自动创建，未接 Alembic。正式化前补迁移与 Postgres。
-- 设备接入已切到后台预建 + 每设备 dynsec 客户端；旧的共享 `device` 账号仅保留给模拟器/旧固件兼容，正式量产应关闭 `DEVICE_AUTO_REGISTER` 并只发一机一密设备。
+- 设备接入已切到后台预建 + 每设备 dynsec 客户端；共享 `device` 账号只保留给本地实验室模拟器，生产置空 `MQTT_DEVICE_PASSWORD` 后会自动删除。
 - App 侧已按账号隔离：Bearer 会话 + 设备归属校验 + 每用户 MQTT 凭证（dynsec `%u`）；App 本地 token 仍存 SharedPreferences 明文，正式化换安全存储。
 - 明文 HTTP/MQTT；正式化 HTTPS、TLS MQTT、安全启动、限流/WAF。
 - 固件 SHA-256 只保证完整性，不保证来源真实性；设备侧还应做安全启动/签名校验。

@@ -544,3 +544,18 @@ async def test_admin_resend_claim_code_and_revoke(
     ids = [item["id"] for item in listing.json()["items"]]
     assert "cam-0009" in ids
     assert listing.json()["items"][0]["status"] == DeviceStatus.DISABLED.value
+
+
+async def test_device_onboarding_describes_real_provisioning_flow(
+    client, admin_headers
+) -> None:
+    response = await client.get(
+        "/api/v1/admin/device-onboarding", headers=admin_headers
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["provisioning_model"] == "smart-bottle-s3"
+    assert body["activation_api"].endswith("/api/v1/device/activate")
+    assert "mqtt_auth" in body
+    assert "mqtt_username" not in body
+    assert "simulator_command" not in body

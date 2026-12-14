@@ -290,7 +290,10 @@ export default function DevicesPage() {
             setPageSize(nextSize);
           },
         }}
-        locale={{ emptyText: "还没有设备上报，先运行设备模拟器接入一台" }}
+        locale={{
+          emptyText:
+            "还没有设备。先在产线创建烧录任务，用户完成 BLE 配网与邮件认领后会出现在这里",
+        }}
       />
     </>
   );

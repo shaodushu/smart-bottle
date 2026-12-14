@@ -322,10 +322,11 @@ export interface OnboardingInfo {
   mqtt_port: number;
   mqtt_ws_url: string;
   mqtt_ws_path: string;
-  mqtt_username: string;
+  mqtt_auth: string;
+  provisioning_model: string;
   topic_prefix: string;
   topics: Record<string, string>;
-  simulator_command: string;
+  activation_api: string;
   app_api_base: string;
   app_mqtt_ws_url: string;
   app_auth: string;

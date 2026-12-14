@@ -203,6 +203,8 @@ cd tools/hardware_lab/firmware/smart-bottle-s3 && bash build.sh
 | NVS 镜像生成 + 解析 | 通过：`wifi`/`prov` 两个 namespace、10 个 key 读回正确 |
 | 工具 dry-run / 本地 API 端到端 | 通过：创建任务 → 拉取 identity → 写 0600 任务文件 |
 | 云端部署冒烟（腾讯云 8080） | 通过（2026-12-14，`6c01a3d`）：4 容器 healthy、`/healthz` 200、station 无 Key 401 / 有效 Key 404、activate 422、admin provisioning 401、`provisioning_tasks` 表与新列就绪 |
+| 生产测试数据清理 | 通过（2026-12-14）：5 台模拟设备及关联心跳/事件/OTA/固件/审计数据清零；共享 `device` dynsec 客户端已删除；后台设备/固件/部署列表均为 0 |
+| 管理端「设备接入」页 | 已改为真机流程（产线烧录 → BLE 配网 → 激活 → 邮件认领码），移除模拟器命令与共享账号展示 |
 | Android release APK | 已重建（2026-12-14，57.5 MB，含配网→认领流程） |
 | `flutter analyze` | No issues found |
 | `flutter test` | 64 项通过（含认领页发送/校验） |

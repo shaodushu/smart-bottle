@@ -1,6 +1,5 @@
 "use client";
 
-import { CodeOutlined, CopyOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Card, Descriptions, Skeleton, Space, Table, Tag, Typography } from "antd";
 
@@ -44,14 +43,14 @@ export default function OnboardingPage() {
     <>
       <PageHeader
         title="设备接入"
-        subtitle="ESP32 通过 MQTT 上报状态与心跳，并通过签名 URL 下载固件"
+        subtitle="产线写入一机一密 → 用户 BLE 配网 → 设备激活 → 邮件认领码绑定"
       />
 
       <Alert
         type="warning"
         showIcon
-        title="MQTT 密码只保存在服务器环境变量与设备 NVS 中"
-        description="本页不展示密码。设备端使用 MQTT_DEVICE_USERNAME / MQTT_DEVICE_PASSWORD 连接，client_id 必须等于设备 ID。"
+        title="设备使用一机一密 MQTT 凭证"
+        description="用户名 = device_id，密码由 tools/provision 烧录时写入设备 NVS；后台不展示密码，也不提供共享设备账号。"
         style={{ marginBottom: 16 }}
       />
 
@@ -59,9 +58,15 @@ export default function OnboardingPage() {
         <Descriptions column={2} size="small" bordered>
           <Descriptions.Item label="Host">{info.mqtt_host}</Descriptions.Item>
           <Descriptions.Item label="Port">{info.mqtt_port}</Descriptions.Item>
-          <Descriptions.Item label="用户名">{info.mqtt_username}</Descriptions.Item>
+          <Descriptions.Item label="用户名">device_id（每设备独立）</Descriptions.Item>
+          <Descriptions.Item label="首批型号">
+            <Tag color="blue">{info.provisioning_model}</Tag>
+          </Descriptions.Item>
           <Descriptions.Item label="Topic 前缀">
             <span className="mono">{info.topic_prefix}</span>
+          </Descriptions.Item>
+          <Descriptions.Item label="认证方式" span={2}>
+            {info.mqtt_auth}
           </Descriptions.Item>
           <Descriptions.Item label="MQTT over WebSocket" span={2}>
             <Typography.Text className="mono" copyable={{ text: info.mqtt_ws_url }}>
@@ -134,51 +139,44 @@ export default function OnboardingPage() {
         />
       </Card>
 
-      <Card
-        variant="borderless"
-        title={
-          <Space>
-            <CodeOutlined /> 设备模拟器
-          </Space>
-        }
-        style={{ marginTop: 16 }}
-        extra={
-          <Typography.Text
-            className="mono"
-            copyable={{ text: info.simulator_command, icon: <CopyOutlined /> }}
-          >
-            复制命令
-          </Typography.Text>
-        }
-      >
-        <Typography.Paragraph className="mono" copyable={{ text: info.simulator_command }}>
-          {info.simulator_command}
-        </Typography.Paragraph>
-        <Typography.Paragraph type="secondary">
-          先在 tools/device_sim 下执行 <span className="mono">uv sync</span>，并设置{" "}
-          <span className="mono">MQTT_DEVICE_PASSWORD</span>。模拟器会连接 MQTT、上报心跳并执行
-          OTA 下载与回报。
-        </Typography.Paragraph>
-        <Typography.Paragraph className="mono" copyable={{ text: `uv run sb-sim run --device-id <device_id> --model desk-dock-s3 --firmware 1.0.0 --mqtt-host ${info.mqtt_host} --mqtt-port 8080 --mqtt-transport websockets --mqtt-ws-path ${info.mqtt_ws_path} --mqtt-username device --heartbeat-interval 5` }}>
-          WebSocket：uv run sb-sim run ... --mqtt-host {info.mqtt_host} --mqtt-port 8080
-          --mqtt-transport websockets --mqtt-ws-path {info.mqtt_ws_path}
-        </Typography.Paragraph>
+      <Card variant="borderless" title="真机接入流程" style={{ marginTop: 16 }}>
+        <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 2 }}>
+          <li>
+            产线：<span className="mono">tools/provision/create_task.py</span> 创建任务，后台生成
+            一机一密并创建 dynsec 客户端。
+          </li>
+          <li>
+            烧录：<span className="mono">tools/provision/flash_device.py</span> 写入 NVS（device_id、
+            MQTT 凭证、api_base、激活 token）。
+          </li>
+          <li>用户：App 输入设备 ID，通过 BLE 写入 2.4G WiFi。</li>
+          <li>
+            激活：设备联网后调用{" "}
+            <Typography.Text className="mono" copyable={{ text: info.activation_api }}>
+              {info.activation_api}
+            </Typography.Text>
+            。
+          </li>
+          <li>认领：用户在 App 申请邮件认领码并完成绑定。</li>
+        </ol>
+        <div className="muted" style={{ fontSize: 13, marginTop: 12 }}>
+          首批型号 <span className="mono">{info.provisioning_model}</span>（喝一杯水）。完整命令与排障见
+          <span className="mono"> docs/device-management/provisioning.md</span>。
+        </div>
       </Card>
 
-      <Card variant="borderless" title="设备侧流程" style={{ marginTop: 16 }}>
+      <Card variant="borderless" title="设备生命周期" style={{ marginTop: 16 }}>
         <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 2 }}>
-          <li>连接 MQTT（client_id = device_id），配置 retained LWT 为离线。</li>
-          <li>先订阅 `ota/command`，再发布 retained online、hello 与 ota/check。</li>
-          <li>每 30 秒发布 heartbeat，携带固件版本、RSSI、uptime 等。</li>
-          <li>
-            收到 ota 指令后下载签名 URL，边下边算 SHA-256；失败回报 failed，不切换分区。
-          </li>
-          <li>校验通过写入 OTA 分区并重启；新固件连上 MQTT 后回报 success。</li>
+          <li>后台预建设备与 MQTT 一机一密（ProvisioningTask）。</li>
+          <li>产线烧录 NVS；用户 BLE 配网写入 WiFi。</li>
+          <li>设备联网后调用激活接口，状态 pending → active。</li>
+          <li>用户邮件认领码绑定，状态 active → bound。</li>
+          <li>直连 MQTT 的型号后续上报 heartbeat/status，并支持 OTA 下载与回报。</li>
         </ol>
         <Space style={{ marginTop: 12 }}>
-          <Tag color="blue">QoS 1</Tag>
-          <Tag>指令不 retain</Tag>
-          <Tag>离线任务由后台补发</Tag>
+          <Tag color="blue">一机一密</Tag>
+          <Tag>BLE 配网</Tag>
+          <Tag>邮件认领码</Tag>
         </Space>
       </Card>
     </>
