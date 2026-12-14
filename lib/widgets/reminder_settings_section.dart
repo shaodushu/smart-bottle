@@ -78,7 +78,7 @@ class _ReminderSettingsSectionState
         AppList(
           children: [
             AppListRow(
-              title: isDrink ? '连续没喝' : '连续含胸',
+              title: isDrink ? '连续没喝' : '连续不够直',
               trailing: _Value(
                 text: isDrink
                     ? '${settings.drinkReminderMinutes} 分钟'
@@ -107,7 +107,12 @@ class _ReminderSettingsSectionState
             ),
             AppListRow(
               title: '每日上限',
-              trailing: _Value(text: '${isDrink ? 8 : 10} 次'),
+              subtitle: '当天提醒次数达到后不再提醒，可随时调整',
+              trailing: _Value(
+                text: '${settings.dailyCapFor(scene)} 次',
+                showChevron: true,
+              ),
+              onTap: _editDailyCap,
               isLast: true,
             ),
           ],
@@ -137,7 +142,25 @@ class _ReminderSettingsSectionState
                           color: tokens.line,
                         ),
                       if (!clips[i].isBuiltin) ...[
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 2),
+                        GestureDetector(
+                          onTap: () => _renameVoice(clips[i]),
+                          behavior: HitTestBehavior.opaque,
+                          child: Semantics(
+                            button: true,
+                            label: '修改名称',
+                            child: SizedBox(
+                              width: 36,
+                              height: 44,
+                              child: Icon(
+                                CupertinoIcons.pencil,
+                                size: 17,
+                                color: tokens.sub,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
                         GestureDetector(
                           onTap: () => _deleteVoice(clips[i].id),
                           behavior: HitTestBehavior.opaque,
@@ -196,6 +219,58 @@ class _ReminderSettingsSectionState
     final scene = ref.read(reminderProvider).scene;
     await ref.read(voiceLibraryProvider.notifier).select(scene, id);
     if (mounted) showAppToast(context, '已设为当前语音', tone: AppToastTone.success);
+  }
+
+  Future<void> _renameVoice(VoiceClip clip) async {
+    final controller = TextEditingController(text: clip.name);
+    final result = await showCupertinoDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return CupertinoAlertDialog(
+          title: const Text('修改名称'),
+          content: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: CupertinoTextField(
+              controller: controller,
+              autofocus: true,
+              maxLength: 20,
+              placeholder: '给这条语音起个名字',
+              textInputAction: TextInputAction.done,
+              onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+            ),
+          ),
+          actions: [
+            CupertinoDialogAction(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('取消'),
+            ),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(controller.text),
+              child: const Text('确定'),
+            ),
+          ],
+        );
+      },
+    );
+    controller.dispose();
+    if (result == null || !mounted) return;
+    final name = result.trim();
+    if (name.isEmpty) {
+      showAppToast(context, '名称不能为空', tone: AppToastTone.error);
+      return;
+    }
+    if (name == clip.name) return;
+    final ok = await ref
+        .read(voiceLibraryProvider.notifier)
+        .rename(clip.id, name);
+    if (!mounted) return;
+    showAppToast(
+      context,
+      ok ? '已修改名称' : '改名失败，稍后再试',
+      tone: ok ? AppToastTone.success : AppToastTone.error,
+    );
   }
 
   Future<void> _deleteVoice(String id) async {
@@ -258,17 +333,34 @@ class _ReminderSettingsSectionState
     final settings = ref.read(settingsProvider);
     final value = await showNumberStepperSheet(
       context,
-      title: '连续几轮含胸提醒',
+      title: '连续几轮不够直提醒',
       value: settings.postureReminderRounds,
       min: 1,
       max: 4,
       suffix: ' 轮',
-      caption: '出现一轮坐直会清零；无人轮次不增不减。',
+      caption: '出现一轮坐姿良好会清零；无人轮次不增不减。',
     );
     if (value == null || !mounted) return;
     await _apply(
       ref.read(settingsProvider.notifier).setPostureReminderRounds(value),
     );
+  }
+
+  Future<void> _editDailyCap() async {
+    final scene = ref.read(reminderProvider).scene;
+    final settings = ref.read(settingsProvider);
+    final value = await showNumberStepperSheet(
+      context,
+      title: '每日提醒上限',
+      value: settings.dailyCapFor(scene),
+      min: 1,
+      max: 24,
+      step: 1,
+      suffix: ' 次',
+      caption: '当天该场景提醒到这个次数后不再提醒；测试阶段可随时调整。',
+    );
+    if (value == null || !mounted) return;
+    await _apply(ref.read(settingsProvider.notifier).setDailyCap(scene, value));
   }
 
   Future<void> _editWindows() async {

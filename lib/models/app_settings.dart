@@ -10,6 +10,8 @@ class AppSettings {
     this.drinkGoal = 8,
     this.drinkReminderMinutes = 60,
     this.postureReminderRounds = 2,
+    this.drinkDailyCap = 8,
+    this.postureDailyCap = 10,
     this.drinkReminderEnabled = true,
     this.postureReminderEnabled = true,
     this.drinkWindows = const [
@@ -31,6 +33,8 @@ class AppSettings {
   final int drinkGoal;
   final int drinkReminderMinutes;
   final int postureReminderRounds;
+  final int drinkDailyCap;
+  final int postureDailyCap;
   final bool drinkReminderEnabled;
   final bool postureReminderEnabled;
   final List<TimeRange> drinkWindows;
@@ -66,6 +70,8 @@ class AppSettings {
     int? drinkGoal,
     int? drinkReminderMinutes,
     int? postureReminderRounds,
+    int? drinkDailyCap,
+    int? postureDailyCap,
     bool? drinkReminderEnabled,
     bool? postureReminderEnabled,
     List<TimeRange>? drinkWindows,
@@ -82,6 +88,8 @@ class AppSettings {
       drinkReminderMinutes: drinkReminderMinutes ?? this.drinkReminderMinutes,
       postureReminderRounds:
           postureReminderRounds ?? this.postureReminderRounds,
+      drinkDailyCap: drinkDailyCap ?? this.drinkDailyCap,
+      postureDailyCap: postureDailyCap ?? this.postureDailyCap,
       drinkReminderEnabled: drinkReminderEnabled ?? this.drinkReminderEnabled,
       postureReminderEnabled:
           postureReminderEnabled ?? this.postureReminderEnabled,
@@ -108,7 +116,7 @@ class AppSettings {
   }
 
   static String? validatePostureReminderRounds(int value) {
-    if (value < 1 || value > 4) return '连续含胸轮数需在 1–4 轮之间';
+    if (value < 1 || value > 4) return '连续不够直轮数需在 1–4 轮之间';
     return null;
   }
 
@@ -117,6 +125,15 @@ class AppSettings {
     if (low >= high) return '水质上限必须大于下限';
     return null;
   }
+
+  /// 每日提醒上限（现场测试时可调，1–24 次）。
+  static String? validateDailyCap(int value) {
+    if (value < 1 || value > 24) return '每日提醒上限需在 1–24 次之间';
+    return null;
+  }
+
+  int dailyCapFor(VoiceScene scene) =>
+      scene == VoiceScene.drink ? drinkDailyCap : postureDailyCap;
 
   static String? validateWindows(List<TimeRange> windows) {
     if (windows.length > 5) return '生效时段最多 5 段';
@@ -131,6 +148,8 @@ class AppSettings {
     'drinkGoal': drinkGoal,
     'drinkReminderMinutes': drinkReminderMinutes,
     'postureReminderRounds': postureReminderRounds,
+    'drinkDailyCap': drinkDailyCap,
+    'postureDailyCap': postureDailyCap,
     'drinkReminderEnabled': drinkReminderEnabled,
     'postureReminderEnabled': postureReminderEnabled,
     'drinkWindows': drinkWindows.map((range) => range.toJson()).toList(),
@@ -149,6 +168,8 @@ class AppSettings {
     'drink_goal': drinkGoal,
     'drink_reminder_minutes': drinkReminderMinutes,
     'posture_reminder_rounds': postureReminderRounds,
+    'drink_daily_cap': drinkDailyCap,
+    'posture_daily_cap': postureDailyCap,
     'drink_reminder_enabled': drinkReminderEnabled,
     'posture_reminder_enabled': postureReminderEnabled,
     'drink_windows': drinkWindows.map((range) => range.toJson()).toList(),
@@ -175,6 +196,12 @@ class AppSettings {
       postureReminderRounds:
           (json['posture_reminder_rounds'] as num?)?.toInt() ??
           defaults.postureReminderRounds,
+      drinkDailyCap:
+          (json['drink_daily_cap'] as num?)?.toInt() ??
+          defaults.drinkDailyCap,
+      postureDailyCap:
+          (json['posture_daily_cap'] as num?)?.toInt() ??
+          defaults.postureDailyCap,
       drinkReminderEnabled:
           json['drink_reminder_enabled'] as bool? ??
           defaults.drinkReminderEnabled,
@@ -218,6 +245,11 @@ class AppSettings {
       postureReminderRounds:
           (json['postureReminderRounds'] as num?)?.toInt() ??
           defaults.postureReminderRounds,
+      drinkDailyCap:
+          (json['drinkDailyCap'] as num?)?.toInt() ?? defaults.drinkDailyCap,
+      postureDailyCap:
+          (json['postureDailyCap'] as num?)?.toInt() ??
+          defaults.postureDailyCap,
       drinkReminderEnabled:
           json['drinkReminderEnabled'] as bool? ??
           defaults.drinkReminderEnabled,

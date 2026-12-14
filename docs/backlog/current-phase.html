@@ -571,7 +571,7 @@
       <div class="card scope-in">
         <h2>本期做 <span class="tag">IN</span></h2>
         <ul>
-          <li>真机固件闭环：配网、传感器、喝水判定、设备事件与命令、提醒播放。</li>
+          <li>真机固件闭环：BLE 配网、传感器、喝水判定、设备事件与命令、提醒播放。</li>
           <li>核心体验：坐姿拍照与云端判定、语音四来源、App 离线历史、归零/校准。</li>
           <li>完善项：真实 OTA、安全加固、管理端业务看板、验收材料。</li>
           <li>保持现有 Demo 口径：App 薄客户端，喝水判定在设备、坐姿判定在云端，业务数据过服务器。</li>
@@ -661,11 +661,11 @@
         <tbody>
           <tr>
             <td class="id">FW-01</td>
-            <td class="feature"><strong>SoftAP 配网 + NVS</strong><span>设备开热点，App 直送 Wi-Fi 凭证</span></td>
-            <td class="accept">手机连设备热点 → App 提交 SSID/密码 → 设备写 NVS → 重启仍连；换网不重烧；失败保留表单可重试。</td>
+            <td class="feature"><strong>BLE 配网 + NVS</strong><span>App 搜索 SB-S3-XXXX，通过 BLE 直送 Wi-Fi 凭证</span></td>
+            <td class="accept">App 绑定后搜索设备 → 写入 SSID/密码 → 设备存 NVS → 重启仍连；换网不重烧；失败保留表单可重试。</td>
             <td class="owner">App 配网页、固件 Wi-Fi</td>
             <td class="owner">固件 / App</td>
-            <td><span class="status dev">待开发</span></td>
+            <td><span class="status dev">已实现，待真机验收</span></td>
           </tr>
           <tr>
             <td class="id">FW-02</td>

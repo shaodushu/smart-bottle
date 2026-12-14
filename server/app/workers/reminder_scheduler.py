@@ -87,6 +87,9 @@ async def _counts_today(
     seen: set[str] = set()
     counts = {scene: 0 for scene in SCENES}
     for row in rows:
+        if (row.request_id or "").startswith("check-"):
+            # 抽查触发的即时播报不算定时提醒的次数（不占每日上限）
+            continue
         key = row.request_id or (
             f"event:{row.event_id}" if row.event_id else f"id:{row.id}"
         )
@@ -184,10 +187,6 @@ class ReminderScheduler:
 
         last_drink = settings_row.last_drink_at
         last_posture = settings_row.last_posture_at
-        last_any = max(
-            [value for value in (last_drink, last_posture) if value is not None],
-            default=None,
-        )
 
         drink_interval = timedelta(minutes=settings.drink_reminder_minutes)
         posture_interval = timedelta(
@@ -201,8 +200,8 @@ class ReminderScheduler:
             windows=settings.drink_windows,
             dnd_range=settings.dnd_range,
             today_count=counts.get("drink", 0),
-            daily_cap=self.settings.drink_daily_cap,
-            last_at=last_any,
+            daily_cap=settings.drink_daily_cap,
+            last_at=last_drink,
             now=now,
             cooldown=cooldown,
         )
@@ -213,8 +212,8 @@ class ReminderScheduler:
             windows=settings.posture_windows,
             dnd_range=settings.dnd_range,
             today_count=counts.get("posture", 0),
-            daily_cap=self.settings.posture_daily_cap,
-            last_at=last_any,
+            daily_cap=settings.posture_daily_cap,
+            last_at=last_posture,
             now=now,
             cooldown=cooldown,
         )
@@ -235,6 +234,12 @@ class ReminderScheduler:
         request_id = str(uuid4())
         voice_id = await selected_voice_id(session, device.id, scene)
         clip = await session.get(VoiceClip, voice_id) if voice_id else None
+        audio_url = None
+        if clip is not None and clip.audio_path:
+            audio_url = (
+                f"{self.settings.public_base_url.rstrip('/')}"
+                f"/api/v1/device/voices/{clip.id}.wav"
+            )
         await self.mqtt.publish(
             topic_for(self.settings, device.id, "reminder/command"),
             {
@@ -243,6 +248,7 @@ class ReminderScheduler:
                 "request_id": request_id,
                 "scene": scene,
                 "voice_id": voice_id,
+                "audio_url": audio_url,
                 "text": clip.name if clip is not None else None,
                 "fallback": "内置提示音",
                 "issued_at": now.isoformat(),

@@ -7,6 +7,7 @@
 - 设备链路：Mosquitto MQTT；固件通过签名 URL 下载
 - 设备模拟器：`tools/device_sim/`
 - App 数据：`/api/v1/app`（Bearer 用户 token）+ 每用户 MQTT topic `smartbottle/v1/app/u/{user_id}/{device_id}/state`，见 [app-api.md](app-api.md) 与 [accounts.md](accounts.md)
+- 真机接入：后台预建一机一密 → 产线/研发用 `tools/provision` 烧录 NVS → 用户 BLE 配网 → 设备激活 → App 申请邮件认领码绑定，见 [provisioning.md](provisioning.md) 与 `plans/005-device-provisioning-standard.md`
 - 部署：`deploy/compose.yaml`
 
 > 本目录文档使用 `<PUBLIC_HOST>` 等占位符，不包含真实公网 IP、密码或飞书内部信息。
@@ -128,7 +129,10 @@ docs/device-management/ 协议、App/管理端 API、安全、验收文档
 | `MQTT_PUBLIC_HOST` / `MQTT_PUBLIC_PORT` | 设备侧 TCP 连接地址，用于接入说明页 |
 | `MQTT_WS_PUBLIC_URL` | 设备侧 WebSocket 地址，例如 `ws://<PUBLIC_HOST>:8080/mqtt` |
 | `MQTT_USERNAME` / `MQTT_PASSWORD` | 后端 MQTT 账号（dynsec `backend` 角色，可读写全部设备 topic） |
-| `MQTT_DEVICE_USERNAME` / `MQTT_DEVICE_PASSWORD` | 设备共享账号（dynsec `device` 角色）；设备 `client_id` 必须等于 device_id |
+| `MQTT_DEVICE_USERNAME` / `MQTT_DEVICE_PASSWORD` | 旧共享设备账号（兼容模拟器/旧固件）；新设备由后台写 dynsec 一机一密，不再使用共享密码 |
+| `DEVICE_AUTO_REGISTER` | 是否允许未知设备首条消息自动注册；生产默认 `false` |
+| `STATION_API_KEYS` | `/api/v1/station/*` 的工位 Key，逗号分隔；为空时工位接口 503 |
+| `CLAIM_CODE_TTL_SECONDS` / `CLAIM_CODE_COOLDOWN_SECONDS` / `CLAIM_CODE_HOURLY_LIMIT` / `CLAIM_CODE_MAX_ATTEMPTS` | 邮件认领码有效期 / 重发冷却 / 每小时上限 / 错误尝试上限 |
 | `MOSQUITTO_DYNSEC_PASSWORD` | 首启生成 dynsec 配置用，≥12 字符 |
 | `MQTT_DYNSEC_ADMIN_USERNAME` / `MQTT_DYNSEC_ADMIN_PASSWORD` | 后端调 `$CONTROL` 管理 dynsec 的账号 |
 | `MQTT_CREDENTIAL_SECRET` | 派生每用户 MQTT 密码的密钥；留空回退 `SECRET_KEY` |
@@ -146,7 +150,7 @@ docs/device-management/ 协议、App/管理端 API、安全、验收文档
 ## Demo 简化与已知边界
 
 - SQLite 单写者、单 uvicorn worker；表结构启动时 `create_all` 自动创建，未接 Alembic。正式化前补迁移与 Postgres。
-- 设备共享 MQTT 账号 + `%c` client_id ACL 只能防误连，不能防伪造；正式化换每设备凭证 / mTLS。
+- 设备接入已切到后台预建 + 每设备 dynsec 客户端；旧的共享 `device` 账号仅保留给模拟器/旧固件兼容，正式量产应关闭 `DEVICE_AUTO_REGISTER` 并只发一机一密设备。
 - App 侧已按账号隔离：Bearer 会话 + 设备归属校验 + 每用户 MQTT 凭证（dynsec `%u`）；App 本地 token 仍存 SharedPreferences 明文，正式化换安全存储。
 - 明文 HTTP/MQTT；正式化 HTTPS、TLS MQTT、安全启动、限流/WAF。
 - 固件 SHA-256 只保证完整性，不保证来源真实性；设备侧还应做安全启动/签名校验。

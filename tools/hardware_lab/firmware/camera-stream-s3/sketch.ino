@@ -12,17 +12,27 @@
 // Posture recognition itself runs on the Mac (tools/posture_lab, MediaPipe).
 // Results go to the App through `sb-sim bridge --format posture-events`.
 //
-// WiFi credentials come from secrets.h (gitignored). Without it the firmware
-// still initialises the camera and starts HTTP, but there is no LAN address.
+// WiFi credentials are written at pairing time over BLE and stored in NVS
+// (namespace "wifi", keys "ssid"/"pass"). secrets.h (gitignored) is only the
+// factory/prototype fallback when NVS is empty; without either the firmware
+// still starts the camera and HTTP and falls back to its own SoftAP.
+//
+// BLE provisioning service (see docs/device-management/provisioning.md):
+//   6f2a0001-7a3c-4e2b-9c5d-1a2b3c4d5e6f  service
+//   6f2a0002-...  write (chunked ASCII lines: "SSID:<ssid>\nPASS:<pass>\n")
+//   6f2a0003-...  read/notify status ("idle", "saved", "error:...")
+//   6f2a0004-...  read device info JSON
 
 #include <Arduino.h>
 #include <WiFi.h>
 #include <HX711.h>
 #include <Wire.h>
 #include <Preferences.h>
+#include <NimBLEDevice.h>
 #include <math.h>
 #include "driver/i2s_std.h"
 #include "esp_camera.h"
+#include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_http_server.h"
 #include "esp_psram.h"
@@ -81,6 +91,7 @@
 #define ADS1115_CONFIG_AIN1 0xD383
 
 #define PART_BOUNDARY "123456789000000000000987654321"
+#define FW_VERSION "1.0.0"
 
 // SoftAP fallback: fixed, printed in the serial log, no secrets needed.
 #ifndef AP_SSID
@@ -89,6 +100,14 @@
 #ifndef AP_PASSWORD
 #define AP_PASSWORD "posture1234"
 #endif
+
+// BLE WiFi provisioning. The App finds the board by this service UUID, then
+// writes "SSID:<ssid>\nPASS:<password>\n" in MTU-sized chunks. The board saves
+// both values to NVS, notifies "saved", and reboots into the new network.
+#define PROV_SERVICE_UUID "6f2a0001-7a3c-4e2b-9c5d-1a2b3c4d5e6f"
+#define PROV_DATA_UUID "6f2a0002-7a3c-4e2b-9c5d-1a2b3c4d5e6f"
+#define PROV_STATUS_UUID "6f2a0003-7a3c-4e2b-9c5d-1a2b3c4d5e6f"
+#define PROV_INFO_UUID "6f2a0004-7a3c-4e2b-9c5d-1a2b3c4d5e6f"
 static const char *STREAM_CONTENT_TYPE = "multipart/x-mixed-replace;boundary=" PART_BOUNDARY;
 static const char *STREAM_BOUNDARY = "\r\n--" PART_BOUNDARY "\r\n";
 static const char *STREAM_PART = "Content-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n";
@@ -120,6 +139,8 @@ static void logLine(const char *fmt, ...) {
   vsnprintf(buf, sizeof(buf), fmt, args);
   va_end(args);
   Serial.println(buf);
+  // Also mirror to UART0 so the CH343 USB-UART port shows the '#' logs.
+  Serial0.println(buf);
 }
 
 static bool initCamera() {
@@ -169,17 +190,44 @@ static bool initCamera() {
   return true;
 }
 
-static void connectWifi() {
-  // Bring up netif/lwIP even without credentials: httpd_start() calls socket(),
-  // which asserts inside lwIP if esp_netif was never initialised (measured:
-  // "assert failed: xQueueSemaphoreTake queue.c:1709 (( pxQueue ))" from
-  // httpd_server_init). WiFi.mode() runs wifiLowLevelInit() -> Network.begin().
+static Preferences wifiPrefs;
+static String wifiSsid;
+static String wifiPass;
+static bool wifiStaConnected = false;
+
+// Load credentials written by the App first; secrets.h is the factory fallback
+// for this prototype board. NVS always wins so a re-provision does not get
+// silently overridden by a stale compile-time SSID.
+static void loadWifiCredentials() {
+  wifiPrefs.begin("wifi", false);
+  wifiSsid = wifiPrefs.getString("ssid", "");
+  wifiPass = wifiPrefs.getString("pass", "");
+  if (wifiSsid.length() > 0) {
+    logLine("# wifi creds from nvs ssid=%s", wifiSsid.c_str());
+    return;
+  }
 #if HAVE_WIFI_SECRETS
+  wifiSsid = WIFI_SSID;
+  wifiPass = WIFI_PASSWORD;
+  logLine("# wifi creds from secrets.h ssid=%s", wifiSsid.c_str());
+#else
+  logLine("# wifi creds missing (waiting for BLE provisioning)");
+#endif
+}
+
+static bool connectSta() {
+  if (wifiSsid.length() == 0) {
+    return false;
+  }
+  // Bring up netif/lwIP even when credentials fail: httpd_start() calls
+  // socket(), which asserts inside lwIP if esp_netif was never initialised
+  // (measured: "assert failed: xQueueSemaphoreTake queue.c:1709"). WiFi.mode()
+  // runs wifiLowLevelInit() -> Network.begin().
   WiFi.mode(WIFI_STA);
 #ifdef WIFI_CHANNEL
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD, WIFI_CHANNEL);
+  WiFi.begin(wifiSsid.c_str(), wifiPass.c_str(), WIFI_CHANNEL);
 #else
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
 #endif
   WiFi.setSleep(false);
   for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) {
@@ -187,12 +235,18 @@ static void connectWifi() {
   }
   if (WiFi.status() == WL_CONNECTED) {
     logLine("# wifi sta ip=%s rssi=%d", WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    return true;
+  }
+  logLine("# wifi connect timeout ssid=%s, falling back to softAP", wifiSsid.c_str());
+  return false;
+}
+
+static void connectWifi() {
+  loadWifiCredentials();
+  if (connectSta()) {
+    wifiStaConnected = true;
     return;
   }
-  logLine("# wifi connect timeout, falling back to softAP");
-#else
-  logLine("# wifi skipped (no secrets.h), using softAP");
-#endif
 
   // Show what the board can actually see on 2.4 GHz; the Mac can only list
   // 2.4 GHz APs when it is idle on the 5 GHz side, and macOS redacts SSIDs.
@@ -212,6 +266,259 @@ static void connectWifi() {
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID, AP_PASSWORD);
   logLine("# wifi ap ssid=%s ip=%s", AP_SSID, WiFi.softAPIP().toString().c_str());
+}
+
+// ---------------------------------------------------------------------------
+// Provisioning identity + activation callback
+//
+// Factory NVS (namespace "prov", written by tools/provision) carries the
+// one-device-one-secret identity:
+//   device_id, mqtt_user, mqtt_pass, mqtt_uri, api_base, activation
+// This board does not connect MQTT; after Wi-Fi comes up it POSTs the identity
+// to /api/v1/device/activate so the backend can flip devices.pending -> active.
+// Only the device_id is ever printed; the token stays secret.
+// ---------------------------------------------------------------------------
+static Preferences provPrefs;
+static String provDeviceId;
+static String provActivationToken;
+static String provApiBase;
+
+static void loadProvisioningIdentity() {
+  provPrefs.begin("prov", true);
+  provDeviceId = provPrefs.getString("device_id", "");
+  provActivationToken = provPrefs.getString("activation", "");
+  provApiBase = provPrefs.getString("api_base", "");
+  provPrefs.end();
+  if (provDeviceId.length() == 0) {
+    logLine("# prov identity missing (factory NVS not written)");
+    return;
+  }
+  logLine(
+      "# prov identity device_id=%s api_base=%s token=%s", provDeviceId.c_str(),
+      provApiBase.c_str(), provActivationToken.length() > 0 ? "set" : "missing");
+}
+
+static bool activateDeviceOnce() {
+  if (provDeviceId.length() == 0 || provActivationToken.length() == 0 ||
+      provApiBase.length() == 0) {
+    return false;
+  }
+  String base = provApiBase;
+  while (base.endsWith("/")) {
+    base.remove(base.length() - 1);
+  }
+  String url = base + "/api/v1/device/activate";
+  String body = "{\"device_id\":\"" + provDeviceId +
+                "\",\"activation_token\":\"" + provActivationToken +
+                "\",\"fw_version\":\"" FW_VERSION "\",\"model\":\"camera-stream-s3\"}";
+
+  esp_http_client_config_t config = {};
+  config.url = url.c_str();
+  config.timeout_ms = 8000;
+  config.method = HTTP_METHOD_POST;
+  config.crt_bundle_attach = esp_crt_bundle_attach;
+  esp_http_client_handle_t client = esp_http_client_init(&config);
+  if (client == nullptr) {
+    logLine("# activate: http client init failed");
+    return false;
+  }
+  esp_http_client_set_header(client, "Content-Type", "application/json");
+  esp_http_client_set_post_field(client, body.c_str(), body.length());
+  esp_err_t err = esp_http_client_perform(client);
+  int status = esp_http_client_get_status_code(client);
+  esp_http_client_cleanup(client);
+  if (err == ESP_OK && status >= 200 && status < 300) {
+    logLine("# activated device_id=%s status=%d", provDeviceId.c_str(), status);
+    return true;
+  }
+  logLine(
+      "# activate failed device_id=%s err=%d status=%d", provDeviceId.c_str(),
+      (int)err, status);
+  return false;
+}
+
+static void activationTask(void *arg) {
+  (void)arg;
+  for (int attempt = 1; attempt <= 3; attempt++) {
+    if (activateDeviceOnce()) {
+      break;
+    }
+    vTaskDelay(pdMS_TO_TICKS(3000));
+  }
+  vTaskDelete(nullptr);
+}
+
+static void startActivationIfProvisioned() {
+  if (!wifiStaConnected || provDeviceId.length() == 0) {
+    return;
+  }
+  xTaskCreate(activationTask, "sb-activate", 8192, nullptr, 1, nullptr);
+}
+
+// ---------------------------------------------------------------------------
+// BLE WiFi provisioning
+// ---------------------------------------------------------------------------
+static bool bleStarted = false;
+static bool bleConnected = false;
+static char bleDeviceName[16] = "SB-S3";
+static String provLine;
+static String provSsid;
+static String provStatus = "idle";
+static NimBLECharacteristic *provStatusChar = nullptr;
+static NimBLECharacteristic *provInfoChar = nullptr;
+static uint32_t rebootAtMs = 0;
+
+static void setProvStatus(const String &value) {
+  provStatus = value;
+  if (provStatusChar != nullptr) {
+    provStatusChar->setValue(value.c_str());
+    provStatusChar->notify();
+  }
+  logLine("# ble status: %s", value.c_str());
+}
+
+static String provInfoJson() {
+  String info = "{\"name\":\"";
+  info += bleDeviceName;
+  info += "\",\"fw\":\"camera-stream-s3\",\"fw_version\":\"" FW_VERSION "\",\"state\":\"";
+  info += wifiStaConnected ? "sta" : "ap";
+  if (provDeviceId.length() > 0) {
+    info += "\",\"device_id\":\"";
+    info += provDeviceId;
+  }
+  info += "\"}";
+  return info;
+}
+
+static void scheduleReboot(uint32_t delayMs) {
+  rebootAtMs = millis() + delayMs;
+  if (provInfoChar != nullptr) {
+    provInfoChar->setValue(provInfoJson().c_str());
+  }
+}
+
+static void applyWifiProvision() {
+  // Do not trim the values here: the SSID/password may legitimately contain
+  // spaces at either end, and the App already trims the SSID field.
+  if (provSsid.length() == 0) {
+    setProvStatus("error:ssid empty");
+    return;
+  }
+  if (provSsid.length() > 32) {
+    setProvStatus("error:ssid too long");
+    return;
+  }
+  if (wifiPass.length() > 63) {
+    setProvStatus("error:pass too long");
+    return;
+  }
+  wifiPrefs.putString("ssid", provSsid);
+  wifiPrefs.putString("pass", wifiPass);
+  logLine("# wifi provisioned ssid=%s, rebooting", provSsid.c_str());
+  setProvStatus("saved");
+  scheduleReboot(1200);
+}
+
+static void handleProvLine(String line) {
+  if (line.length() == 0) {
+    return;
+  }
+  if (line.startsWith("SSID:")) {
+    provSsid = line.substring(5);
+    setProvStatus("ssid");
+  } else if (line.startsWith("PASS:")) {
+    wifiPass = line.substring(5);
+    applyWifiProvision();
+  } else if (line == "PING") {
+    setProvStatus("pong");
+  } else if (line == "RESET") {
+    wifiPrefs.remove("ssid");
+    wifiPrefs.remove("pass");
+    setProvStatus("reset");
+    scheduleReboot(800);
+  } else {
+    setProvStatus("error:unknown command");
+  }
+}
+
+class ProvDataCallbacks : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic *chr, NimBLEConnInfo &) override {
+    const NimBLEAttValue &raw = chr->getValue();
+    for (size_t i = 0; i < raw.size(); i++) {
+      char c = (char)raw.data()[i];
+      if (c == '\n') {
+        handleProvLine(provLine);
+        provLine = "";
+      } else if (c != '\r') {
+        if (provLine.length() < 256) {
+          provLine += c;
+        } else {
+          provLine = "";
+          setProvStatus("error:line too long");
+        }
+      }
+    }
+  }
+};
+
+class ProvServerCallbacks : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer *, NimBLEConnInfo &) override {
+    bleConnected = true;
+    logLine("# ble client connected");
+    if (rebootAtMs == 0) {
+      setProvStatus("connected");
+    }
+  }
+
+  void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int reason) override {
+    bleConnected = false;
+    provLine = "";
+    logLine("# ble client disconnected reason=%d", reason);
+  }
+};
+
+static void startBleProvisioning() {
+  if (bleStarted) {
+    return;
+  }
+  // N16R8 MAC suffix is unique per board and stays stable across reboots.
+  snprintf(bleDeviceName, sizeof(bleDeviceName), "SB-S3-%04X", (uint16_t)(ESP.getEfuseMac() & 0xFFFF));
+  if (!NimBLEDevice::init(bleDeviceName)) {
+    logLine("# ble init failed");
+    return;
+  }
+  NimBLEDevice::setPower(ESP_PWR_LVL_P9);
+
+  NimBLEServer *bleServer = NimBLEDevice::createServer();
+  bleServer->setCallbacks(new ProvServerCallbacks());
+  bleServer->advertiseOnDisconnect(true);
+
+  NimBLEService *svc = bleServer->createService(PROV_SERVICE_UUID);
+
+  NimBLECharacteristic *data = svc->createCharacteristic(
+      PROV_DATA_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
+  data->setCallbacks(new ProvDataCallbacks());
+
+  provStatusChar = svc->createCharacteristic(
+      PROV_STATUS_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
+  provStatusChar->setValue(provStatus.c_str());
+
+  provInfoChar = svc->createCharacteristic(PROV_INFO_UUID, NIMBLE_PROPERTY::READ);
+  provInfoChar->setValue(provInfoJson().c_str());
+
+  svc->start();
+
+  NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
+  // Enable the scan response first: NimBLE puts the name there while the
+  // service UUID stays in the main packet (flags + 128-bit UUID = 21 B). A
+  // 33-byte main packet would overflow the legacy 31-byte limit.
+  adv->enableScanResponse(true);
+  adv->setName(bleDeviceName);
+  adv->addServiceUUID(PROV_SERVICE_UUID);
+  adv->start();
+
+  bleStarted = true;
+  logLine("# ble provisioning ready name=%s", bleDeviceName);
 }
 
 static esp_err_t jpgHandler(httpd_req_t *req) {
@@ -869,15 +1176,43 @@ static bool playWavUrl(const char *url, uint32_t volumePct) {
   return ok;
 }
 
+// Percent-decode an application/x-www-form-urlencoded value in place.
+// The App / bridge URL-encode the `url` query value, so the raw query value
+// arrives as "http%3A%2F%2F..."; without decoding the http:// check fails.
+static int hexVal(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+
+static void urlDecodeInPlace(char *s) {
+  char *r = s;
+  char *w = s;
+  while (*r) {
+    if (*r == '%' && hexVal(r[1]) >= 0 && hexVal(r[2]) >= 0) {
+      *w++ = (char)((hexVal(r[1]) << 4) | hexVal(r[2]));
+      r += 3;
+    } else if (*r == '+') {
+      *w++ = ' ';
+      r++;
+    } else {
+      *w++ = *r++;
+    }
+  }
+  *w = '\0';
+}
+
 static esp_err_t playUrlHandler(httpd_req_t *req) {
-  char query[256] = "";
-  char url[192] = "";
+  char query[384] = "";
+  char url[256] = "";
   char volumeBuf[8] = "60";
   if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
       httpd_query_key_value(query, "url", url, sizeof(url)) != ESP_OK) {
     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "url required");
     return ESP_FAIL;
   }
+  urlDecodeInPlace(url);
   httpd_query_key_value(query, "volume", volumeBuf, sizeof(volumeBuf));
   long volume = atol(volumeBuf);
   if (volume < 0) {
@@ -964,6 +1299,7 @@ static void startServer() {
 
 void setup() {
   Serial.begin(115200);
+  Serial0.begin(115200);
   delay(300);
   logLine("# cam boot");
 
@@ -979,13 +1315,25 @@ void setup() {
   initI2s();  // optional: only needed for the /tone speaker test
   initHx711();
   initI2c();  // ADS1115/TDS; logs every device found on the bus
+  loadProvisioningIdentity();
   connectWifi();
+  startActivationIfProvisioned();
+  // Advertise even when STA is already connected: the App writes WiFi at bind
+  // time, and that must also work for a board that still has a compile-time
+  // secrets.h SSID or a stale NVS entry.
+  startBleProvisioning();
   startServer();
 }
 
 void loop() {
   static uint32_t seq = 0;
   static int64_t nextLogUs = 0;
+
+  if (rebootAtMs != 0 && (int32_t)(millis() - rebootAtMs) >= 0) {
+    logLine("# rebooting to apply wifi credentials");
+    delay(50);
+    ESP.restart();
+  }
 
   if (streamActive) {
     // The stream handler owns the camera while a client is attached.

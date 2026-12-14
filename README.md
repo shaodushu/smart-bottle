@@ -105,7 +105,7 @@ lib/
 - 路由：`go_router 14.8.1`，`StatefulShellRoute.indexedStack` 管 4 Tab；push 页隐藏底栏。
 - 主题：`AppTokens extends ThemeExtension` 提供唯一 iOS 皮肤；字号走 `AppType`，间距/圆角/触控尺寸走 `AppSpace`/`AppRadius`/`AppSize`，动效走 `AppMotion`。
 - 数据：UI 只依赖 `SmartBottleRepository`；运行时注入 `ApiSmartBottleRepository`（REST + 每用户 MQTT state）。
-- 账号：邮箱 + 密码登录，注册/找回密码走邮箱验证码；`AuthNotifier` 管会话，token 变化时重建 repository、断开/重连实时通道。所有业务页面都要求登录。
+- 账号：邮箱验证码免密登录，未注册邮箱首次登录自动创建账号并随机分配昵称/头像；`AuthNotifier` 管会话，token 变化时重建 repository、断开/重连实时通道。所有业务页面都要求登录。
 - 持久化：`sb.settings.v1`、`sb.voices.v1`、`sb.device.v1`、`sb.auth.v1` 存 SharedPreferences；喝水/坐姿/水质历史从服务端加载。退出登录会清掉与账号绑定的本地数据。
 
 ### 连接真实服务
@@ -116,7 +116,7 @@ flutter run \
   --dart-define=MQTT_WS_URL=ws://<host>:<port>/mqtt
 ```
 
-必须先登录：App 用邮箱 + 密码换取 Bearer token 和该账号自己的 MQTT 凭证（dynsec），无需在构建参数里放共享 token。开发便利可用 `API_DEVICE_ID` / `API_BIND_CODE` 自动绑定指定设备（两者都是明文开发参数，不要用于生产分发）。
+必须先登录：App 用邮箱验证码换取 Bearer token 和该账号自己的 MQTT 凭证（dynsec），无需在构建参数里放共享 token。开发便利可用 `API_DEVICE_ID` / `API_BIND_CODE` 自动绑定指定设备（两者都是明文开发参数，不要用于生产分发）。
 
 - 真实公网 IP 不写进 `lib/`、README 或提交信息，只存在于 `docs/obsidian/` 的材料原文；联调用 `--dart-define` 传入。
 - 真实模式：`GET /api/v1/app/bootstrap` 取全部初始数据；喝水/坐姿/水质/提醒/设置/语音走 REST；MQTT 只订阅 `smartbottle/v1/app/u/{user_id}/{device_id}/state`，不订阅设备 topic，也读不到别的账号。
@@ -161,12 +161,12 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 
 ## 已知口径与限制
 
-- **绑定**：当前 App 只实现服务端绑定（设备 ID + 绑定码）；SoftAP 配网只在历史原型中出现，App 不提供示例配网流程。
+- **绑定与配网**：App 先做服务端绑定（设备 ID + 绑定码），随后通过 BLE 把家庭 WiFi 写入设备 NVS；协议与验证状态见 [`docs/device-management/provisioning.md`](docs/device-management/provisioning.md)。SoftAP 仅作设备连不上 WiFi 时的兜底。
 - **前端形态**：旧文档写「小程序」；最终口径是 **Flutter App**。
 - **水质分级**：按原型统一为「优/一般/偏高」，阈值默认 300/500 ppm；历史文档若写「好/中/差」为旧口径。
 - **P7 设备入口**：可操作原型里 `device()` 没有入口；App 补了首页右上和设置页两个入口。
 - **语音**：PRD 要求真实录音/上传/转码/试听；当前只开放内置选择和文字稿保存，录音/上传/播放链路尚未接入。
-- **真实 API**：App API `/api/v1/app` 与每用户 MQTT app state 已实现；App 启动后先邮箱+密码登录（账号体系见 [`docs/device-management/accounts.md`](docs/device-management/accounts.md)）。接口字段见 [`docs/device-management/app-api.md`](docs/device-management/app-api.md)。
+- **真实 API**：App API `/api/v1/app` 与每用户 MQTT app state 已实现；App 启动后先邮箱验证码登录（免密，未注册自动建号；账号体系见 [`docs/device-management/accounts.md`](docs/device-management/accounts.md)）。接口字段见 [`docs/device-management/app-api.md`](docs/device-management/app-api.md)。
 - **iOS 构建**：`flutter build ios --simulator` 受 Flutter 3.44.2 + Xcode 27 的 `lipo` 多架构兼容问题影响；用 `flutter run -d <UDID>` 验证。
 - **Android**：已生成平台目录，未验证构建；debug manifest 已放行明文与 INTERNET。
 - **App 不做**：多人/家庭共享、多设备管理、云端长期历史/导出、消息推送、摄像头实时预览、语音唤醒、真实设备 BLE 链路；语音录音/播放尚未接入。
@@ -233,9 +233,9 @@ flutter run -d <UDID>           # iOS 模拟器
   --device-id wokwi-dock-01 --model desk-dock-s3 \
   --source serial:rfc2217://localhost:4000 --idle-timeout 60 --hold
 
-# App 数据链路 E2E（需 --password；可自动注册并让管理端轮换绑定码）
+# App 数据链路 E2E（验证码登录；首次登录自动建号，管理端轮换绑定码）
 cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 \
-  --email e2e-app@test.dev --password "$APP_PASSWORD" --email-code "$APP_EMAIL_CODE" \
+  --email e2e-app@test.dev --email-code "$APP_EMAIL_CODE" \
   --admin-password "$ADMIN_PASSWORD" --timeout 90
 ```
 
@@ -245,7 +245,8 @@ cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:808
 
 ## 版本
 
-`App 0.1.0` · 单一 iOS 设计系统 · 真实设备数据 · 2026-12-13
-`设备管理后台 0.1.0` · FastAPI + Next.js + MQTT OTA + App 数据联通 · 2026-12-06
+`App 0.2.0`（分支 `yoki`）· 录音与语音改名 · WiFi 查询/配网 · 坐姿截图回看 · TDS 未入水暂停检测 · 2026-12-14
+`v0.1.0`（tag，`main`）· 单一 iOS 设计系统 · 真实设备数据 · 2026-12-13
+`设备管理后台 0.2.0` · FastAPI + Next.js + MQTT OTA + App 数据联通 · 2026-12-06
 
 内部资料，未授权公开。App 与材料默认仅本地/团队内部使用。

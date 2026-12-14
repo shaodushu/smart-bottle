@@ -16,6 +16,21 @@ class OfflineReason(StrEnum):
     NEVER = "never"
 
 
+class DeviceStatus(StrEnum):
+    PENDING = "pending"
+    ACTIVE = "active"
+    BOUND = "bound"
+    DISABLED = "disabled"
+    RETIRED = "retired"
+
+
+class ProvisioningTaskStatus(StrEnum):
+    PENDING = "pending"
+    FETCHED = "fetched"
+    SUCCESS = "success"
+    FAILED = "failed"
+
+
 class FirmwareStatus(StrEnum):
     ACTIVE = "active"
     DELETED = "deleted"
@@ -68,6 +83,10 @@ TASK_RANK: dict[str, int] = {
 
 class DeviceEventType(StrEnum):
     REGISTERED = "registered"
+    PROVISIONED = "provisioned"
+    ACTIVATED = "activated"
+    REVOKED = "revoked"
+    CLAIM_CODE_SENT = "claim_code_sent"
     ONLINE = "online"
     OFFLINE = "offline"
     FW_CHANGED = "fw_changed"

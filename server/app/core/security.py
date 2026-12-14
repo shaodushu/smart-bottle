@@ -68,6 +68,25 @@ def normalize_bind_code(code: str) -> str:
     )
 
 
+def hash_activation_token(secret: str, device_id: str, token: str) -> str:
+    """Hash the per-device activation token (never store it in plaintext)."""
+    return hmac.new(
+        secret.encode("utf-8"),
+        f"activate:{device_id}:{token.strip()}".encode(),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def hash_claim_code(secret: str, device_id: str, code: str) -> str:
+    """Hash an emailed claim code; bound to the device id."""
+    normalized = "".join(str(code or "").split()).lower()
+    return hmac.new(
+        secret.encode("utf-8"),
+        f"claim:{device_id}:{normalized}".encode(),
+        hashlib.sha256,
+    ).hexdigest()
+
+
 def derive_mqtt_password(secret: str, user_id: str, epoch: int) -> str:
     digest = hmac.new(
         secret.encode("utf-8"), f"mqtt:{user_id}:{epoch}".encode(), hashlib.sha256

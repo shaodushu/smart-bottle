@@ -1,4 +1,4 @@
-# 设计与动效计划索引
+# 设计、动效与设备接入计划索引
 
 - **审计基线 commit**: `27b6c5e`
 - **审计日期**: 2026-12-08
@@ -13,6 +13,7 @@
 | 002 | 建立动效 token 并统一现有 4 处缓动 | HIGH | DONE | `002-easing-token.md` |
 | 003 | 为环形进度与关键数字补变化过渡 | MEDIUM | DONE | `003-progress-transition.md` |
 | 004 | 单一 iOS 设计系统与全站交互整改 | HIGH | DONE | `004-ios-design-system.md` |
+| 005 | 设备接入与产线烧录标准流程 | HIGH | IN PROGRESS | `005-device-provisioning-standard.md` |
 
 ## 执行记录（2026-12-13，004）
 

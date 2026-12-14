@@ -39,8 +39,6 @@ class ApiConfig {
   static String get authRegister => '$apiBaseUrl/app/auth/register';
   static String get authLogout => '$apiBaseUrl/app/auth/logout';
   static String get authEmailCode => '$apiBaseUrl/app/auth/email-code';
-  static String get authPassword => '$apiBaseUrl/app/auth/password';
-  static String get authPasswordReset => '$apiBaseUrl/app/auth/password/reset';
   static String get authMe => '$apiBaseUrl/app/auth/me';
   static String device(String id) => '$apiBaseUrl/app/devices/$id';
   static String get devices => '$apiBaseUrl/app/devices';

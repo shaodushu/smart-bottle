@@ -271,6 +271,33 @@ def parse_args(config: dict[str, Any]) -> argparse.Namespace:
         help="headless smoke: collect upright baseline for N seconds at start",
     )
     parser.add_argument("--no-window", action="store_true")
+    parser.add_argument(
+        "--check-trigger-file",
+        default="",
+        help=(
+            "trigger file path: when it appears, start a short round immediately "
+            "and tag its event with check_id (on-demand posture check)"
+        ),
+    )
+    parser.add_argument("--check-frames", type=int, default=5)
+    parser.add_argument("--check-interval", type=float, default=0.35)
+    parser.add_argument(
+        "--save-round-frames",
+        action="store_true",
+        help=(
+            "save a JPEG snapshot for every round that detected a person "
+            "(the App shows the latest frames)"
+        ),
+    )
+    parser.add_argument(
+        "--jpg-poll",
+        action="store_true",
+        help=(
+            "skip OpenCV VideoCapture and poll the board's /jpg endpoint "
+            "directly (recommended for ESP32-S3-CAM: FFMPEG demux can hang "
+            "on its single-client MJPEG stream)"
+        ),
+    )
     parser.add_argument("--record-video", action="store_true")
     parser.add_argument("--save-error-frames", action="store_true")
     parser.add_argument("--no-frame-log", action="store_true")
@@ -431,6 +458,18 @@ def _open_video_capture(url: str) -> Optional[cv2.VideoCapture]:
 
 def open_camera(args: argparse.Namespace) -> FrameSource:
     if args.stream_url:
+        if getattr(args, "jpg_poll", False):
+            poller = JpegPollerSource(jpg_url_for(args.stream_url), args.fps)
+            if not poller._wait_first_frame():
+                poller.release()
+                print(
+                    f"camera stream not reachable: {args.stream_url} "
+                    f"(tried {jpg_url_for(args.stream_url)})",
+                    file=sys.stderr,
+                )
+                raise SystemExit(2)
+            print(f"[stream] jpg polling: {jpg_url_for(args.stream_url)}", flush=True)
+            return poller
         cap = _open_video_capture(args.stream_url)
         if cap is not None:
             print(f"[stream] MJPEG via VideoCapture: {args.stream_url}", flush=True)
@@ -451,7 +490,10 @@ def open_camera(args: argparse.Namespace) -> FrameSource:
             raise SystemExit(2)
         return poller
 
-    cap = cv2.VideoCapture(args.camera, cv2.CAP_AVFOUNDATION)
+    cap = cv2.VideoCapture(
+        args.camera,
+        cv2.CAP_AVFOUNDATION if sys.platform == "darwin" else cv2.CAP_DSHOW,
+    )
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
     cap.set(cv2.CAP_PROP_FPS, args.fps)
@@ -490,11 +532,10 @@ def create_landmarker(model_path: Path):
     )
     options = vision.PoseLandmarkerOptions(
         base_options=base_options,
-        running_mode=vision.RunningMode.VIDEO,
+        running_mode=vision.RunningMode.IMAGE,
         num_poses=1,
         min_pose_detection_confidence=0.5,
         min_pose_presence_confidence=0.5,
-        min_tracking_confidence=0.5,
         output_segmentation_masks=False,
     )
     landmarker = vision.PoseLandmarker.create_from_options(options)
@@ -711,6 +752,18 @@ def _round_score(rows: list[dict], state: str) -> int:
     return 0
 
 
+def _take_check_trigger(path: Path) -> str:
+    """Read & remove the check trigger file (empty/missing -> "")."""
+    try:
+        if not path.exists():
+            return ""
+        raw = path.read_text(encoding="utf-8").strip()
+        path.unlink(missing_ok=True)
+        return raw or "check"
+    except OSError:
+        return ""
+
+
 def main() -> None:
     config_arg = argparse.ArgumentParser(add_help=False)
     config_arg.add_argument("--config", type=Path, default=ROOT / "config.json")
@@ -728,6 +781,13 @@ def main() -> None:
     brightness_min = float(thresholds.get("brightness_min", 40.0))
     round_total = max(1, args.round_frames)
     round_interval = max(0.2, args.round_interval)
+    check_trigger_file = (
+        Path(args.check_trigger_file) if args.check_trigger_file else None
+    )
+    check_frames = max(1, int(args.check_frames))
+    check_interval = max(0.15, float(args.check_interval))
+    cur_round_total = round_total
+    cur_round_interval = round_interval
     alert_streak = int(config.get("round", {}).get("alert_streak", 2))
     calib_seconds = args.auto_calibrate_seconds or float(
         config.get("calibration", {}).get("seconds", 5.0)
@@ -854,6 +914,7 @@ def main() -> None:
     alerts = 0
     auto_rounds = max(0.0, args.auto_rounds)
     auto_round_next = 0.0
+    pending_check_id = ""
 
     frame_idx = 0
     last_ts_ms = 0
@@ -879,19 +940,26 @@ def main() -> None:
             f"auto calibration started: sit upright for {calib_seconds:.0f}s"
         )
 
-    def start_round() -> None:
+    def start_round(
+        total: int | None = None, interval: float | None = None
+    ) -> None:
         nonlocal round_active, round_frames, round_idx
         nonlocal round_start_iso, round_next_capture
+        nonlocal cur_round_total, cur_round_interval
         if pending_round is not None:
             session.log("cannot start a new round: label the pending round first")
             return
+        cur_round_total = round_total if total is None else max(1, int(total))
+        cur_round_interval = (
+            round_interval if interval is None else max(0.15, float(interval))
+        )
         round_idx += 1
         round_frames = []
         round_active = True
         round_start_iso = now_iso()
         round_next_capture = time.monotonic()
         session.event("round_start", {"round_idx": round_idx})
-        session.log(f"round {round_idx} started ({round_total} frames)")
+        session.log(f"round {round_idx} started ({cur_round_total} frames)")
 
     def label_round(gt: str) -> None:
         nonlocal pending_round, slouch_streak, rounds_written, alerts
@@ -1043,7 +1111,10 @@ def main() -> None:
             last_ts_ms = ts_ms
 
             infer_start = time.perf_counter()
-            result = landmarker.detect_for_video(mp_image, ts_ms)
+            # Image-mode detect: every frame is classified independently.
+            # (VIDEO mode's tracker could keep a ghost person after the real
+            # person left, mislabelling an empty scene as slouch/upright.)
+            result = landmarker.detect(mp_image)
             infer_ms = (time.perf_counter() - infer_start) * 1000
 
             landmarks = to_landmarks(result)
@@ -1125,6 +1196,26 @@ def main() -> None:
                         auto_round_next = now + auto_rounds
 
             if (
+                check_trigger_file is not None
+                and not calibrating
+                and pending_round is None
+                and not pending_check_id
+            ):
+                _check_id = _take_check_trigger(check_trigger_file)
+                if _check_id:
+                    pending_check_id = _check_id
+                    if auto_rounds > 0:
+                        auto_round_next = now + auto_rounds
+                    if round_active:
+                        # 正在抓一轮（刚开始几秒）→ 直接把这一轮当抽查轮次，不必再等一轮。
+                        session.log(
+                            f"check round requested ({_check_id[:8]}) on current round"
+                        )
+                    else:
+                        session.log(f"check round requested ({_check_id[:8]})")
+                        start_round(total=check_frames, interval=check_interval)
+
+            if (
                 auto_rounds > 0
                 and not calibrating
                 and not round_active
@@ -1136,7 +1227,7 @@ def main() -> None:
             if (
                 round_active
                 and now >= round_next_capture
-                and len(round_frames) < round_total
+                and len(round_frames) < cur_round_total
             ):
                 row = build_frame_row(
                     session_id=session_id,
@@ -1153,16 +1244,21 @@ def main() -> None:
                     infer_ms=infer_ms,
                     calibrated=baseline is not None,
                 )
+                keep_image = save_error_frames or (
+                    args.save_round_frames and classification.person_present
+                )
                 round_frames.append(
                     {
                         "row": row,
                         "item": {
-                            "image": frame.copy() if save_error_frames else None,
+                            "image": frame.copy() if keep_image else None,
                         },
                     }
                 )
-                round_next_capture = now + round_interval
-                if len(round_frames) >= round_total:
+                round_next_capture = now + cur_round_interval
+                if len(round_frames) >= cur_round_total:
+                    round_check_id = pending_check_id
+                    pending_check_id = ""
                     summary = majority_vote(
                         [item["row"]["pred"] for item in round_frames]
                     )
@@ -1177,6 +1273,44 @@ def main() -> None:
                     round_active = False
                     round_rows = [item["row"] for item in round_frames]
                     round_score = _round_score(round_rows, summary.state)
+                    snapshot_path = ""
+                    if (
+                        args.save_round_frames
+                        and summary.n_person > 0
+                        and summary.state in ("upright", "slouch")
+                    ):
+                        try:
+                            candidates = [
+                                (item["row"], item["item"].get("image"))
+                                for item in round_frames
+                                if item["item"].get("image") is not None
+                                and item["row"].get("pred")
+                                in ("upright", "slouch")
+                            ]
+                            if candidates:
+                                best = max(
+                                    candidates,
+                                    key=lambda c: float(
+                                        c[0].get("shoulder_width_px") or 0.0
+                                    ),
+                                )
+                                ok_enc, encoded = cv2.imencode(".jpg", best[1])
+                                if ok_enc:
+                                    snap_dir = data_dir / "snapshots"
+                                    snap_dir.mkdir(parents=True, exist_ok=True)
+                                    snap_file = (
+                                        snap_dir / f"{session_id}-r{round_idx}.jpg"
+                                    )
+                                    snap_file.write_bytes(encoded.tobytes())
+                                    snapshot_path = str(snap_file)
+                                    olds = sorted(
+                                        snap_dir.glob("*.jpg"),
+                                        key=lambda p: p.stat().st_mtime,
+                                    )
+                                    for old_file in olds[:-40]:
+                                        old_file.unlink()
+                        except Exception as exc:  # noqa: BLE001
+                            session.log(f"snapshot save failed: {exc}")
                     session.event(
                         "round_captured",
                         {
@@ -1188,6 +1322,8 @@ def main() -> None:
                             "pred": summary.state,
                             "confidence": summary.confidence_label,
                             "score": round_score,
+                            "snapshot": snapshot_path,
+                            "check_id": round_check_id,
                         },
                     )
                     if auto_rounds > 0:
@@ -1235,7 +1371,7 @@ def main() -> None:
                 calibrating=calibrating,
                 round_active=round_active,
                 round_frames_count=len(round_frames),
-                round_total=round_total,
+                round_total=cur_round_total,
                 pending_label=pending_round is not None,
                 current_gt=current_gt,
                 slouch_streak=slouch_streak,

@@ -10,7 +10,7 @@ Flutter App 的真实数据接入面。Base：`/api/v1/app`。
 Authorization: Bearer <opaque-session-token>
 ```
 
-- token 由 `POST /auth/login`（或注册/重置后）签发，落库只存 sha256；有效期默认 30 天，服务端可随时撤销。
+- token 由 `POST /auth/login`（邮箱验证码，未注册自动建号）签发，落库只存 sha256；有效期默认 30 天，服务端可随时撤销。
 - 每个接口都校验 `device_id` 归属：只返回/操作当前账号绑定的设备；别人的设备一律 404「设备不存在或未绑定」。
 - 设备数据（喝水/坐姿/水质/提醒/设置/语音）按 `device_id` 存储，但读取时按 `bound_at` 过滤——设备换主后新主人看不到前任历史。
 - App 不直连设备 topic；实时数据订阅后端发布的**每用户** topic `smartbottle/v1/app/u/{user_id}/{device_id}/state`（MQTT over WebSocket，凭证随登录返回，dynsec `%u` 只放行本人前缀）。
@@ -44,14 +44,21 @@ Authorization: Bearer <opaque-session-token>
     "last_seen_at":"2026-12-06T14:00:00Z","weight_g":412,"tds_ppm":138,"battery_pct":86}]
   ```
 - `GET /devices/{device_id}`：单台设备当前状态（字段同 bootstrap.device，未绑定 404）。
-- `POST /devices/bind`：用设备 ID + 绑定码把设备绑到当前账号。
+- `POST /devices/{device_id}/claim-code`：设备联网并 `active` 后申请一次性认领码。
+  后台发到当前登录账号邮箱，返回 202；TTL 10 分钟，冷却 60 秒、每小时最多 5 次。
+  设备不存在/未激活 404，已绑定 409，旧设备（`claim_required=false`）409 提示改用绑定码。
+- `POST /devices/bind`：用设备 ID + 认领码（或旧绑定码）绑定到当前账号。
 
   ```json
-  {"device_id":"sim-dock-01","bind_code":"<管理端查看/轮换的绑定码>"}
+  {"device_id":"cam-0001","bind_code":"123456"}
   ```
 
-  返回与 `GET /devices/{id}` 相同的设备对象。错误：404「设备不存在或绑定码错误」（两种情况不区分）、409「设备已被其他账号绑定」。重复绑定已属于自己的设备是幂等成功。成功后旧绑定码立即轮换。
-- `DELETE /devices/{device_id}`：解绑（204）。删除归属、轮换绑定码、清掉该账号的 retained state；设备本身的业务数据保留给下一次绑定（按 `bound_at` 隔离）。
+  返回与 `GET /devices/{id}` 相同的设备对象。错误：404「设备不存在或绑定码错误」
+  （未激活/码错误/过期不区分）、409「设备已被其他账号绑定」。重复绑定已属于自己的
+  设备是幂等成功。新设备认领码一次性，绑定成功即作废；旧设备绑定码成功后轮换。
+- `DELETE /devices/{device_id}`：解绑（204）。删除归属、清掉该账号的 retained
+  state；新设备回到 `active` 并清空认领字段，旧设备轮换绑定码。设备业务数据保留给
+  下一次绑定（按 `bound_at` 隔离）。
 
 ### 启动快照
 

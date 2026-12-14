@@ -9,7 +9,7 @@ from app.core.config import Settings
 
 logger = logging.getLogger(__name__)
 
-PURPOSE_LABELS = {"register": "注册", "reset": "重置密码"}
+PURPOSE_LABELS = {"login": "登录", "register": "注册", "reset": "重置密码", "claim": "设备认领"}
 
 
 def _send_smtp(settings: Settings, to_email: str, subject: str, body: str) -> None:
@@ -43,10 +43,12 @@ async def send_code_email(
     to_email: str,
     code: str,
     purpose: str,
+    *,
+    ttl_seconds: int | None = None,
 ) -> bool:
     """Send a verification code. Returns False when it was only logged."""
     label = PURPOSE_LABELS.get(purpose, "验证")
-    ttl_minutes = max(1, settings.email_code_ttl_seconds // 60)
+    ttl_minutes = max(1, (ttl_seconds or settings.email_code_ttl_seconds) // 60)
     subject = f"【智能水杯】{label}验证码"
     body = (
         f"你的{label}验证码是：{code}\n"

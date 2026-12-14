@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.constants import DeviceEventType, DeviceModel, OfflineReason
+from app.core.constants import DeviceEventType, DeviceModel, DeviceStatus, OfflineReason
 from app.core.time import utcnow
 from app.db.models import Device, DeviceHeartbeat
 from app.services.binding_service import new_bind_code
@@ -116,6 +116,20 @@ def _mark_online(device: Device, now: datetime) -> bool:
     return transitioned
 
 
+async def _mark_activated(
+    session: AsyncSession, device: Device, now: datetime
+) -> bool:
+    """First successful report flips a pre-created device to active."""
+    if device.status != DeviceStatus.PENDING.value:
+        return False
+    device.status = DeviceStatus.ACTIVE.value
+    device.activated_at = now
+    await add_device_event(
+        session, device.id, DeviceEventType.ACTIVATED.value, "设备首次连网"
+    )
+    return True
+
+
 async def handle_hello(
     session: AsyncSession,
     device_id: str,
@@ -135,6 +149,7 @@ async def handle_hello(
         device.name = str(payload["name"])[:128]
     if _mark_online(device, now):
         await add_device_event(session, device.id, DeviceEventType.ONLINE.value, "设备上线")
+    await _mark_activated(session, device, now)
     return device
 
 
@@ -169,6 +184,9 @@ async def handle_heartbeat(
     calibration_error_g = _clamp_float(payload.get("calibration_error_g"), 0, 10000)
     water_temp_c = _clamp_float(payload.get("water_temp_c"), -55, 125)
     tds_ppm = _clamp_int(payload.get("tds_ppm"), 0, 5000)
+    tds_active_raw = payload.get("tds_active")
+    tds_active = None if tds_active_raw is None else bool(tds_active_raw)
+    tds_last_ppm = _clamp_int(payload.get("tds_last_ppm"), 0, 5000)
     turbidity_ntu = _clamp_float(payload.get("turbidity_ntu"), 0, 3000)
     battery_pct = _clamp_int(payload.get("battery_pct"), 0, 100)
     distance_cm = _clamp_float(payload.get("distance_cm"), 0, 500)
@@ -177,8 +195,14 @@ async def handle_heartbeat(
         device.calibration_error_g = calibration_error_g
     if water_temp_c is not None:
         device.water_temp_c = water_temp_c
-    if tds_ppm is not None:
+    if tds_active is not None:
+        device.tds_active = tds_active
+    if tds_ppm is not None and (tds_active is None or tds_active):
         device.tds_ppm = tds_ppm
+        device.tds_last_ppm = tds_ppm
+        device.tds_last_at = now
+    elif tds_last_ppm is not None:
+        device.tds_last_ppm = tds_last_ppm
     if turbidity_ntu is not None:
         device.turbidity_ntu = turbidity_ntu
     if battery_pct is not None:
@@ -189,6 +213,7 @@ async def handle_heartbeat(
     device.last_heartbeat_at = now
     if _mark_online(device, now):
         await add_device_event(session, device.id, DeviceEventType.ONLINE.value, "设备上线")
+    await _mark_activated(session, device, now)
 
     session.add(
         DeviceHeartbeat(
@@ -205,7 +230,7 @@ async def handle_heartbeat(
             weight_g=device.weight_g,
             calibration_error_g=calibration_error_g,
             water_temp_c=water_temp_c,
-            tds_ppm=tds_ppm,
+            tds_ppm=tds_ppm if tds_active is not False else None,
             turbidity_ntu=turbidity_ntu,
             battery_pct=battery_pct,
             distance_cm=distance_cm,
@@ -237,6 +262,7 @@ async def handle_status(
         device.last_status_at = now
         if _mark_online(device, now):
             await add_device_event(session, device.id, DeviceEventType.ONLINE.value, "设备上线")
+        await _mark_activated(session, device, now)
         return device
 
     reason = str(payload.get("reason") or OfflineReason.LWT.value)

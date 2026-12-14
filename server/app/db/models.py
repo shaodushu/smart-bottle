@@ -20,7 +20,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.constants import (
     DeploymentStatus,
     DeviceModel,
+    DeviceStatus,
     OfflineReason,
+    ProvisioningTaskStatus,
     TaskStatus,
 )
 from app.core.time import utcnow
@@ -76,6 +78,10 @@ class Device(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     name: Mapped[str] = mapped_column(String(128))
     model: Mapped[str] = mapped_column(String(32), default=DeviceModel.UNKNOWN.value, index=True)
+    # Raw hardware model from provisioning/activation. `model` stays inside the
+    # legacy CHECK constraint; this column lets camera-stream-s3 show correctly
+    # without rebuilding the SQLite table.
+    hardware_model: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     fw_version: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     online: Mapped[bool] = mapped_column(Boolean, default=False)
     offline_reason: Mapped[str | None] = mapped_column(
@@ -97,14 +103,64 @@ class Device(Base):
     turbidity_ntu: Mapped[float | None] = mapped_column(Float, nullable=True)
     battery_pct: Mapped[int | None] = mapped_column(Integer, nullable=True)
     distance_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # TDS 探头状态：False = 没在水中（暂未开启检测）；最近一次有效读数单存一份。
+    tds_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    tds_last_ppm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tds_last_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     chip: Mapped[str | None] = mapped_column(String(32), nullable=True)
     mac: Mapped[str | None] = mapped_column(String(32), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     bind_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
     bind_code_set_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # Provisioning / claim state (see plans/005).
+    status: Mapped[str] = mapped_column(
+        String(16), default=DeviceStatus.PENDING.value, index=True
+    )
+    provisioned_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    activated_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    activation_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    claim_code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    claim_code_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    claim_code_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    claim_code_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    claim_required: Mapped[bool] = mapped_column(Boolean, default=False)
     first_seen_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class ProvisioningTask(Base):
+    """One flash/provision job for a device (admin submits, station executes)."""
+
+    __tablename__ = "provisioning_tasks"
+    __table_args__ = (
+        Index("ix_provisioning_tasks_device_created", "device_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), index=True
+    )
+    model: Mapped[str] = mapped_column(String(32), default=DeviceModel.UNKNOWN.value)
+    status: Mapped[str] = mapped_column(
+        String(16), default=ProvisioningTaskStatus.PENDING.value, index=True
+    )
+    mqtt_username: Mapped[str] = mapped_column(String(64))
+    mqtt_password: Mapped[str] = mapped_column(String(128), default="")
+    wifi_ssid: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    wifi_pass: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    firmware_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    station_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    result: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    error: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    firmware_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    fw_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    fetched_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    flashed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 class DeviceHeartbeat(Base):
@@ -265,6 +321,7 @@ class PostureRecord(Base):
     confidence: Mapped[float] = mapped_column(Float, default=0.0)
     occurred_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     received_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    image_path: Mapped[str | None] = mapped_column(String(256), nullable=True)
 
 
 class WaterReading(Base):
@@ -337,6 +394,10 @@ class VoiceClip(Base):
     subtitle: Mapped[str | None] = mapped_column(String(128), nullable=True)
     text: Mapped[str | None] = mapped_column(String(512), nullable=True)
     builtin: Mapped[bool] = mapped_column(Boolean, default=False)
+    # 音频文件（WAV）。builtin 预设也会落一份文件，便于设备/App 直接播放。
+    audio_path: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    audio_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    audio_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
@@ -370,8 +431,11 @@ class AppUser(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
+    # Code-only accounts keep this empty; the column stays for旧库兼容.
+    password_hash: Mapped[str] = mapped_column(String(255), default="")
     display_name: Mapped[str] = mapped_column(String(64), default="")
+    # 随机分配的头像（emoji），App 直接渲染。
+    avatar: Mapped[str] = mapped_column(String(16), default="")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_login_count: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)

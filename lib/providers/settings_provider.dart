@@ -74,6 +74,17 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     return _commit(state.copyWith(postureReminderRounds: value));
   }
 
+  /// 每日提醒上限：喝水/坐姿各自独立，现场测试可直接改。
+  Future<String?> setDailyCap(VoiceScene scene, int value) {
+    final error = AppSettings.validateDailyCap(value);
+    if (error != null) return Future.value(error);
+    return _commit(
+      scene == VoiceScene.drink
+          ? state.copyWith(drinkDailyCap: value)
+          : state.copyWith(postureDailyCap: value),
+    );
+  }
+
   Future<String?> setReminderEnabled(VoiceScene scene, bool enabled) {
     return _commit(state.withReminderEnabled(scene, enabled));
   }

@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     """All runtime configuration comes from environment variables / .env."""
 
     app_name: str = "Smart Bottle Device API"
-    app_version: str = "0.1.0"
+    app_version: str = "0.2.0"
     app_env: str = "production"
     enable_docs: bool = True
     log_level: str = "INFO"
@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     # Storage
     database_url: str = "sqlite+aiosqlite:///./data/app.db"
     firmware_dir: Path = Path("./data/firmware")
+    voice_audio_dir: Path = Path("./data/voices")
+    posture_frame_dir: Path = Path("./data/posture_frames")
     max_firmware_bytes: int = 16 * 1024 * 1024
     require_esp_magic: bool = True
     public_base_url: str = "http://127.0.0.1:8080"
@@ -81,6 +83,16 @@ class Settings(BaseSettings):
     smtp_starttls: bool = False
     smtp_use_ssl: bool = True
 
+    # Device provisioning / production line
+    device_auto_register: bool = False
+    station_api_keys: str = ""
+    claim_code_ttl_seconds: int = 600
+    claim_code_cooldown_seconds: int = 60
+    claim_code_hourly_limit: int = 5
+    claim_code_max_attempts: int = 5
+    # 本地/演示版：配网成功后设备联网激活即自动绑定到当前账号（免认领码）
+    app_auto_bind_after_provision: bool = True
+
     # Device / OTA behavior
     device_offline_after_seconds: int = 90
     command_republish_seconds: int = 120
@@ -102,6 +114,10 @@ class Settings(BaseSettings):
     @property
     def sync_database_url(self) -> str:
         return self.database_url.replace("+aiosqlite", "")
+
+    @property
+    def station_api_key_list(self) -> list[str]:
+        return [item.strip() for item in self.station_api_keys.split(",") if item.strip()]
 
     @property
     def credential_secret(self) -> str:

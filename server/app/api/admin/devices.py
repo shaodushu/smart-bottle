@@ -33,10 +33,13 @@ from app.schemas.device import (
     HeartbeatOut,
     TaskBriefOut,
 )
+from app.schemas.provisioning import ClaimCodeResendIn
 from app.services.app_service import today_bounds_utc
 from app.services.audit_service import add_audit
+from app.services.auth_service import normalize_email
 from app.services.binding_service import rotate_bind_code
 from app.services.deployment_service import active_tasks_for_devices
+from app.services.provisioning_service import request_claim_code, revoke_device
 
 router = APIRouter(
     prefix="/api/v1/admin/devices",
@@ -186,7 +189,7 @@ async def _business_summary(
             )
         )
     for row in posture_rows[:10]:
-        label = "坐直" if row.kind == "upright" else "含胸"
+        label = "坐姿良好" if (row.kind == "upright" and row.score >= 80) else "不够直"
         activity.append(
             ActivityItemOut(
                 kind="posture",
@@ -233,6 +236,7 @@ async def list_devices(
     online: bool | None = None,
     model: str | None = None,
     fw_version: str | None = None,
+    status: str | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     sort: str = "last_seen_at",
@@ -246,9 +250,13 @@ async def list_devices(
     if online is not None:
         conditions.append(Device.online.is_(online))
     if model:
-        conditions.append(Device.model == model)
+        conditions.append(
+            or_(Device.model == model, Device.hardware_model == model)
+        )
     if fw_version:
         conditions.append(Device.fw_version == fw_version)
+    if status:
+        conditions.append(Device.status == status)
 
     total = await session.scalar(select(func.count(Device.id)).where(*conditions)) or 0
     sort_columns = {
@@ -258,6 +266,8 @@ async def list_devices(
         "id": Device.id,
         "fw_version": Device.fw_version,
         "online": Device.online,
+        "status": Device.status,
+        "hardware_model": Device.hardware_model,
     }
     sort_column = sort_columns.get(sort)
     if sort_column is None:
@@ -371,6 +381,73 @@ async def rotate_device_bind_code(
     )
     await session.commit()
     return BindCodeOut(bind_code=code, created_at=device.bind_code_set_at)
+
+
+@router.post("/{device_id}/claim-code/resend")
+async def resend_device_claim_code(
+    device_id: str,
+    payload: ClaimCodeResendIn,
+    request: Request,
+    auth: AuthContext = Depends(require_csrf),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings_dep),
+) -> dict:
+    device = await session.get(Device, device_id)
+    if device is None:
+        raise HTTPException(status_code=404, detail="设备不存在")
+    if not device.claim_required:
+        raise HTTPException(status_code=409, detail="该设备未启用邮件认领码流程")
+    owner = await session.scalar(
+        select(UserDevice.user_id).where(UserDevice.device_id == device.id)
+    )
+    if owner is not None:
+        raise HTTPException(status_code=409, detail="设备已被绑定，无需认领码")
+    email = normalize_email(payload.email)
+    await request_claim_code(
+        session,
+        settings,
+        device_id=device.id,
+        user_email=email,
+        user_id=auth.user.id,
+        skip_owner_check=True,
+    )
+    add_audit(
+        session,
+        actor_user_id=auth.user.id,
+        actor_username=auth.user.username,
+        action="device_claim_code_resent",
+        target_type="device",
+        target_id=device.id,
+        detail={"email": email},
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent", "")[:256] or None,
+    )
+    await session.commit()
+    return {"ok": True, "message": "认领码已发送到指定邮箱"}
+
+
+@router.post("/{device_id}/revoke")
+async def revoke(
+    device_id: str,
+    request: Request,
+    auth: AuthContext = Depends(require_csrf),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings_dep),
+) -> dict:
+    device = await revoke_device(session, settings, device_id=device_id)
+    add_audit(
+        session,
+        actor_user_id=auth.user.id,
+        actor_username=auth.user.username,
+        action="device_revoked",
+        target_type="device",
+        target_id=device.id,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent", "")[:256] or None,
+    )
+    await session.commit()
+    return {"device_id": device.id, "status": device.status}
+
 
 
 @router.patch("/{device_id}", response_model=DeviceOut)

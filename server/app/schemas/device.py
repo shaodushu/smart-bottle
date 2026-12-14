@@ -21,6 +21,7 @@ class DeviceOut(BaseModel):
     id: str
     name: str
     model: str
+    hardware_model: str | None
     fw_version: str | None
     online: bool
     offline_reason: str | None
@@ -42,6 +43,10 @@ class DeviceOut(BaseModel):
     chip: str | None
     mac: str | None
     notes: str | None
+    status: str
+    provisioned_at: datetime | None
+    activated_at: datetime | None
+    claim_required: bool
     first_seen_at: datetime
     created_at: datetime
     updated_at: datetime

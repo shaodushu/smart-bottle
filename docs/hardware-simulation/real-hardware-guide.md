@@ -136,7 +136,9 @@
 - `platformio.ini` 必须有 `-I${PROJECT_DIR}`。`__has_include("secrets.h")` 从 `src/main.cpp` 出发只搜 `src/` 和 `-I` 路径，缺这个 flag 时根目录的 `secrets.h` 被**静默忽略**（clean build 后 `strings firmware.elf | grep 你的SSID` 为 0，加上后为 1）。
 - macOS 已保存的 Wi-Fi 密码可直接取（不打印）：`security find-generic-password -s AirPort -a "<SSID>" -w > /tmp/.wp`，用完即删；可能弹钥匙串授权框。
 
-**没有 `secrets.h` 或 STA 连不上时，固件降级为 SoftAP**：SSID `s3cam-posture`、密码 `posture1234`、IP `192.168.4.1`，串口还会打印板子扫到的 2.4 GHz 列表（`# wifi scan: N networks` + SSID/信道/RSSI）——Mac 连这个热点就能取图，不需要知道家里 Wi-Fi 密码。
+**正常配网走 BLE，不依赖烧录时的 `secrets.h`**：App 绑定设备后搜索 `SB-S3-XXXX`，把 SSID/密码写入设备 NVS；固件启动时 NVS 优先，只有 NVS 为空才读 `secrets.h`。协议见 [`../device-management/provisioning.md`](../device-management/provisioning.md)。
+
+**没有 NVS 凭证、没有 `secrets.h`，或 STA 连不上时，固件降级为 SoftAP**：SSID `s3cam-posture`、密码 `posture1234`、IP `192.168.4.1`，串口还会打印板子扫到的 2.4 GHz 列表（`# wifi scan: N networks` + SSID/信道/RSSI）——Mac 连这个热点就能取图，不需要知道家里 Wi-Fi 密码。此时 BLE 配网仍保持广播。
 
 > 不能“跳过 Wi-Fi 直接起 HTTP”：`httpd_start()` 内部 `socket()`，lwIP 未初始化会断言崩溃（实测 `assert failed: xQueueSemaphoreTake queue.c:1709 (( pxQueue ))`，栈 `httpd_server_init` → `lwip_socket` → `sys_mutex_lock`）。`WiFi.mode(WIFI_STA/AP)` 才触发 `esp_netif_init()`；没凭证也必须先 `WiFi.mode()` 再 `httpd_start()`。这就是 2026-12-11 固件重启循环的真因。
 

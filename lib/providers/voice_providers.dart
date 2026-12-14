@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
@@ -57,6 +59,17 @@ class VoiceLibraryNotifier extends StateNotifier<VoiceLibrary> {
       return;
     }
     await _persist(state.remove(scene, id));
+  }
+
+  /// 给语音改名；成功后同步本地缓存并返回 true。
+  Future<bool> rename(String clipId, String name) async {
+    try {
+      final clip = await _repository.renameVoice(clipId, name);
+      await _persist(state.renameClip(clipId, clip.name));
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 
@@ -137,6 +150,14 @@ class VoiceDraftNotifier extends StateNotifier<VoiceEditState> {
     );
   }
 
+  /// 录完一段音频（试听通过后再保存）。
+  void setRecordedAudio(Uint8List wav, double seconds) {
+    state = state.copyWith(
+      draft: state.draft.copyWith(audioBytes: wav, durationSeconds: seconds),
+      saveState: const VoiceSaveIdle(),
+    );
+  }
+
   Future<void> chooseBuiltin(String id) async {
     await _ref.read(voiceLibraryProvider.notifier).select(_scene, id);
     final clip = _ref.read(voiceLibraryProvider).currentFor(_scene);
@@ -155,6 +176,11 @@ class VoiceDraftNotifier extends StateNotifier<VoiceEditState> {
       await chooseBuiltin(id);
       return;
     }
+    if (state.draft.source == VoiceSource.recording &&
+        !state.draft.hasRecording) {
+      state = state.copyWith(saveState: const VoiceSaveFailed('先录一段音频再保存'));
+      return;
+    }
     final library = _ref.read(voiceLibraryProvider);
     if (!library.canAdd(_scene)) {
       state = state.copyWith(
@@ -165,7 +191,13 @@ class VoiceDraftNotifier extends StateNotifier<VoiceEditState> {
 
     state = state.copyWith(saveState: const VoiceSaveChecking());
     try {
-      final clip = await _repository.addVoice(state.draft);
+      final recorded = state.draft.audioBytes;
+      final clip =
+          recorded != null &&
+              recorded.isNotEmpty &&
+              state.draft.source == VoiceSource.recording
+          ? await _repository.uploadRecordedVoice(state.draft, recorded)
+          : await _repository.addVoice(state.draft);
       final added = await _ref
           .read(voiceLibraryProvider.notifier)
           .add(_scene, clip);

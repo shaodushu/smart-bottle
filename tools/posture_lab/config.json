@@ -29,7 +29,7 @@
     "shoulder_start_deg": 5.0,
     "shoulder_full_deg": 15.0,
     "shoulder_weight": 25.0,
-    "upright_threshold": 70
+    "upright_threshold": 80
   },
   "calibration": {
     "seconds": 5.0,

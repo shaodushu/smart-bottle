@@ -43,6 +43,10 @@ class HeartbeatPayload(BasePayload):
     turbidity_ntu: float | None = None
     battery_pct: int | None = None
     distance_cm: float | None = None
+    # TDS 探头是否在水中；false = 暂未开启检测（保留最近一次数据）。
+    tds_active: bool | None = None
+    tds_last_ppm: int | None = None
+    tds_last_at: str | None = None
     ts: str | None = None
 
 

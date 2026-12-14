@@ -1,0 +1,536 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../providers/bootstrap_provider.dart';
+import '../../providers/dependency_providers.dart';
+import '../../providers/settings_provider.dart';
+import '../../providers/wifi_provisioning_provider.dart';
+import '../../services/api/app_api_client.dart';
+import '../../router/route_paths.dart';
+import '../../services/ble/wifi_provisioner.dart';
+import '../../services/wifi/wifi_scanner.dart';
+import '../../theme/app_tokens.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_card.dart';
+import '../../widgets/app_list.dart';
+import '../../widgets/app_scaffold.dart';
+import '../../widgets/app_section_label.dart';
+import '../../widgets/app_toast.dart';
+import '../auth/auth_widgets.dart';
+
+/// 把家庭 WiFi 通过 BLE 写入设备。
+///
+/// 标准接入流程先配网、等设备联网激活，再回 [ClaimDeviceScreen] 用邮件认领码
+/// 绑定（`thenClaim: true`）。已绑定设备改 WiFi 时走原流程，直接回首页。
+class WifiSetupScreen extends ConsumerStatefulWidget {
+  const WifiSetupScreen({
+    super.key,
+    required this.deviceId,
+    this.thenClaim = false,
+  });
+
+  final String deviceId;
+  final bool thenClaim;
+
+  @override
+  ConsumerState<WifiSetupScreen> createState() => _WifiSetupScreenState();
+}
+
+class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
+  late final TextEditingController _ssidController;
+  late final TextEditingController _passwordController;
+  late final FocusNode _ssidFocus;
+  late final FocusNode _passwordFocus;
+  bool _navigated = false;
+  bool _obscurePassword = true;
+  bool _wifiDropdownOpen = false;
+  bool _scanningWifi = false;
+  String? _wifiScanError;
+  List<WifiNetwork> _wifiNetworks = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _ssidController = TextEditingController()..addListener(_syncFocus);
+    _passwordController = TextEditingController();
+    _ssidFocus = FocusNode()..addListener(_syncFocus);
+    _passwordFocus = FocusNode()..addListener(_syncFocus);
+    Future.microtask(() => ref.read(wifiProvisioningProvider.notifier).scan());
+    Future.microtask(_scanWifi);
+  }
+
+  /// 自动查找附近 WiFi（只给候选，不强制；2.4G 排前）。
+  Future<void> _scanWifi() async {
+    if (_scanningWifi) return;
+    setState(() {
+      _scanningWifi = true;
+      _wifiScanError = null;
+    });
+    final networks = await WifiScanner.scan();
+    if (!mounted) return;
+    setState(() {
+      _scanningWifi = false;
+      _wifiNetworks = networks;
+      _wifiScanError = networks.isEmpty ? '没找到附近 WiFi，请确认电脑无线网卡已开启。' : null;
+    });
+  }
+
+  void _syncFocus() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _ssidController.dispose();
+    _passwordController.dispose();
+    _ssidFocus.dispose();
+    _passwordFocus.dispose();
+    super.dispose();
+  }
+
+  @override
+  /// 附近 WiFi 下拉选择器（点击展开列表，选中后填入 SSID 并收起）。
+  Widget _buildWifiDropdown(BuildContext context) {
+    final tokens = context.tokens;
+    final selected = _ssidController.text.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GestureDetector(
+          onTap: () => setState(() => _wifiDropdownOpen = !_wifiDropdownOpen),
+          behavior: HitTestBehavior.opaque,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            decoration: BoxDecoration(
+              color: tokens.card,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: _wifiDropdownOpen ? tokens.accent : tokens.line,
+                width: _wifiDropdownOpen ? 1.2 : 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(CupertinoIcons.wifi, size: 18, color: tokens.accent),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    selected.isEmpty ? '选择附近的 WiFi' : selected,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: selected.isEmpty ? tokens.sub : tokens.fg,
+                    ),
+                  ),
+                ),
+                Icon(
+                  _wifiDropdownOpen
+                      ? CupertinoIcons.chevron_up
+                      : CupertinoIcons.chevron_down,
+                  size: 16,
+                  color: tokens.sub,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_wifiDropdownOpen)
+          Container(
+            margin: const EdgeInsets.only(top: 6),
+            decoration: BoxDecoration(
+              color: tokens.card,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: tokens.line),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Column(
+                children: [
+                  for (var i = 0; i < _wifiNetworks.length; i++)
+                    _wifiDropdownItem(
+                      context,
+                      _wifiNetworks[i],
+                      isLast: i == _wifiNetworks.length - 1,
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _wifiDropdownItem(
+    BuildContext context,
+    WifiNetwork net, {
+    required bool isLast,
+  }) {
+    final tokens = context.tokens;
+    final selected = _ssidController.text.trim() == net.ssid;
+    return GestureDetector(
+      onTap: () {
+        _ssidController.text = net.ssid;
+        setState(() => _wifiDropdownOpen = false);
+        if (!net.is24G) {
+          showAppToast(
+            context,
+            '这个 WiFi 是 5G，设备只支持 2.4G，建议选 2.4G 频段',
+            tone: AppToastTone.error,
+          );
+        }
+      },
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: selected ? tokens.accentSoft : tokens.card,
+          border: isLast
+              ? null
+              : Border(bottom: BorderSide(color: tokens.line, width: 1)),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              CupertinoIcons.wifi,
+              size: 16,
+              color: net.is24G ? tokens.accent : tokens.sub,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                net.ssid,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: tokens.fg,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              net.is24G ? '${net.signal}%' : '5G 不兼容',
+              style: TextStyle(
+                fontSize: 12,
+                color: net.is24G ? tokens.sub : tokens.bad,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              selected
+                  ? CupertinoIcons.checkmark_circle_fill
+                  : CupertinoIcons.circle,
+              size: 18,
+              color: selected ? tokens.accent : tokens.line,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+
+  Widget build(BuildContext context) {
+    final state = ref.watch(wifiProvisioningProvider);
+    final notifier = ref.read(wifiProvisioningProvider.notifier);
+    final busy = state.scanning || state.writing;
+    final canProvision =
+        state.selected != null &&
+        !busy &&
+        _ssidController.text.trim().isNotEmpty;
+
+    ref.listen(wifiProvisioningProvider, (previous, next) {
+      if (next.stage == WifiProvisionStage.success && mounted) {
+        showAppToast(context, 'WiFi 已写入，设备正在重启', tone: AppToastTone.success);
+        _finish();
+      }
+    });
+
+    return AppPageScaffold(
+      title: '连接设备 WiFi',
+      children: [
+        Text(
+          widget.thenClaim
+              ? '正在为 ${widget.deviceId} 配网。设备只支持 2.4G WiFi，'
+                    '写入后会自动重启并联网，下一步再认领到账号。'
+              : '已绑定 ${widget.deviceId}。设备只支持 2.4G WiFi，'
+                    'WiFi 名称和密码会通过蓝牙写入设备，不会上传到服务器。',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        AppSectionLabel('附近的设备'),
+        if (state.scanning)
+          const AppCard(
+            child: Row(
+              children: [
+                CupertinoActivityIndicator(),
+                SizedBox(width: 12),
+                Expanded(child: Text('正在搜索附近的设备…')),
+              ],
+            ),
+          )
+        else if (state.devices.isEmpty)
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  state.error ?? '没找到设备',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                AppButton(
+                  label: '重新扫描',
+                  icon: CupertinoIcons.arrow_clockwise,
+                  expand: true,
+                  onPressed: () => notifier.scan(),
+                ),
+              ],
+            ),
+          )
+        else
+          AppList(
+            children: [
+              for (var i = 0; i < state.devices.length; i++)
+                _DeviceRow(
+                  device: state.devices[i],
+                  selected: state.selectedId == state.devices[i].id,
+                  enabled: !busy,
+                  isLast: i == state.devices.length - 1,
+                  onTap: () => notifier.select(state.devices[i].id),
+                ),
+            ],
+          ),
+        if (state.devices.isNotEmpty)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: busy ? null : () => notifier.scan(),
+              child: const Text('重新扫描'),
+            ),
+          ),
+        AppSectionLabel('家庭 WiFi'),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '自动查找附近 WiFi（设备只支持 2.4G）',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+            TextButton(
+              onPressed: _scanningWifi ? null : _scanWifi,
+              child: Text(_scanningWifi ? '查找中…' : '刷新'),
+            ),
+          ],
+        ),
+        if (_scanningWifi)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: CupertinoActivityIndicator(),
+          )
+        else if (_wifiNetworks.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              _wifiScanError ?? '没找到 WiFi',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          )
+        else ...[
+          _buildWifiDropdown(context),
+          const SizedBox(height: 10),
+        ],
+        AuthGroupCard(
+          focused: _ssidFocus.hasFocus || _passwordFocus.hasFocus,
+          child: Column(
+            children: [
+              AuthFieldRow(
+                controller: _ssidController,
+                focusNode: _ssidFocus,
+                icon: CupertinoIcons.wifi,
+                hint: 'WiFi 名称（2.4G）',
+                focused: _ssidFocus.hasFocus,
+                enabled: !busy,
+                textInputAction: TextInputAction.next,
+                onSubmitted: (_) => _passwordFocus.requestFocus(),
+              ),
+              const AuthGroupDivider(),
+              AuthFieldRow(
+                controller: _passwordController,
+                focusNode: _passwordFocus,
+                icon: CupertinoIcons.lock,
+                hint: 'WiFi 密码',
+                focused: _passwordFocus.hasFocus,
+                enabled: !busy,
+                obscure: _obscurePassword,
+                suffix: GestureDetector(
+                  onTap: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                  behavior: HitTestBehavior.opaque,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Icon(
+                      _obscurePassword
+                          ? CupertinoIcons.eye
+                          : CupertinoIcons.eye_slash,
+                      size: 20,
+                      color: context.tokens.sub,
+                    ),
+                  ),
+                ),
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '密码只在手机和设备之间传输，保存在设备本地。'
+          '写入成功后设备会自动重启并连接这个 WiFi。',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        if (state.error != null && state.devices.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: AuthErrorBox(message: state.error!),
+          ),
+        ],
+        const SizedBox(height: 14),
+        AppButton(
+          label: state.writing ? '正在写入…' : '写入设备并完成',
+          loading: state.writing,
+          expand: true,
+          onPressed: canProvision ? _submit : null,
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: TextButton(
+            onPressed: busy ? null : _finish,
+            child: const Text('跳过，稍后设置'),
+          ),
+        ),
+        Text(
+          '打开手机蓝牙，靠近设备再试。设备重启后如果连不上 WiFi，会重新进入配对模式。',
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.6,
+            color: context.tokens.sub,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _submit() async {
+    FocusScope.of(context).unfocus();
+    final ssid = _ssidController.text.trim();
+    if (ssid.isEmpty) {
+      showAppToast(context, '请填写 WiFi 名称', tone: AppToastTone.error);
+      return;
+    }
+    await ref
+        .read(wifiProvisioningProvider.notifier)
+        .provision(ssid: ssid, password: _passwordController.text);
+  }
+
+  Future<void> _finish() async {
+    if (_navigated) return;
+    _navigated = true;
+    if (widget.thenClaim) {
+      final repo = ref.read(repositoryProvider);
+      // 1) 已绑定到当前账号（之前认领过 / 本机已配对）→ 直接回首页。
+      try {
+        final devices = await repo.listDevices();
+        if (devices.any((d) => d.id == widget.deviceId)) {
+          await ref.read(settingsProvider.notifier).completeOnboarding();
+          ref.read(bootstrapProvider.notifier).refresh();
+          if (!mounted) return;
+          context.go(RoutePaths.home);
+          return;
+        }
+      } catch (_) {
+        // 查询失败继续走自动绑定
+      }
+      // 2) 新设备：等它重启联网激活后，自动绑定到当前账号（免认领码）。
+      for (var attempt = 0; attempt < 20; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        if (!mounted) return;
+        try {
+          await repo.claimAuto(widget.deviceId);
+          await ref.read(settingsProvider.notifier).completeOnboarding();
+          ref.read(bootstrapProvider.notifier).refresh();
+          if (!mounted) return;
+          showAppToast(
+            context,
+            '设备已绑定到当前账号',
+            tone: AppToastTone.success,
+          );
+          context.go(RoutePaths.home);
+          return;
+        } on AppApiException catch (error) {
+          // 被其他账号占用：重试无意义，直接去认领页。
+          if (error.statusCode == 409) break;
+          // 425（还没联网激活）/ 网络未就绪：继续等设备重启联网。
+        } catch (_) {
+          // 继续重试
+        }
+      }
+      // 3) 兜底：走邮件认领码流程。
+      if (!mounted) return;
+      context.go(
+        '${RoutePaths.claimDevice}?device=${Uri.encodeQueryComponent(widget.deviceId)}',
+      );
+      return;
+    }
+    await ref.read(settingsProvider.notifier).completeOnboarding();
+    ref.read(bootstrapProvider.notifier).refresh();
+    if (!mounted) return;
+    context.go(RoutePaths.home);
+  }
+}
+
+class _DeviceRow extends StatelessWidget {
+  const _DeviceRow({
+    required this.device,
+    required this.selected,
+    required this.enabled,
+    required this.isLast,
+    required this.onTap,
+  });
+
+  final ProvisioningDevice device;
+  final bool selected;
+  final bool enabled;
+  final bool isLast;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return AppListRow(
+      title: device.name,
+      subtitle: '信号 ${device.rssi} dBm',
+      isLast: isLast,
+      onTap: enabled ? onTap : null,
+      leading: Icon(
+        CupertinoIcons.bluetooth,
+        size: 20,
+        color: selected ? tokens.accent : tokens.sub,
+      ),
+      trailing: selected
+          ? Icon(
+              CupertinoIcons.checkmark_circle_fill,
+              size: 20,
+              color: tokens.accent,
+            )
+          : null,
+    );
+  }
+}

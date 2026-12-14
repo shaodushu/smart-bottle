@@ -60,6 +60,11 @@ class FakeSmartBottleRepository implements SmartBottleRepository {
   }
 
   @override
+  Future<String> requestClaimCode(String deviceId) async {
+    return '认领码已发送到账号邮箱';
+  }
+
+  @override
   Future<Device> unbindDevice() async => Device.unpaired;
 
   @override

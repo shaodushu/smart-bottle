@@ -32,6 +32,11 @@ class WaterMeasureTimeout extends WaterMeasureState {
   const WaterMeasureTimeout();
 }
 
+/// TDS 探头不在水里：暂未开启检测，不测、不记录，页面保留最近一次数据。
+class WaterMeasureNotReady extends WaterMeasureState {
+  const WaterMeasureNotReady();
+}
+
 class WaterMeasureInvalid extends WaterMeasureState {
   const WaterMeasureInvalid();
 }

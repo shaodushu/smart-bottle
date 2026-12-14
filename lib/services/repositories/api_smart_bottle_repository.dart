@@ -5,6 +5,8 @@ import '../../models/device_option.dart';
 import '../../models/drink.dart';
 import '../../models/posture.dart';
 import '../../models/reminder.dart';
+import 'dart:typed_data';
+
 import '../../models/voice.dart';
 import '../../models/water.dart';
 import '../api/app_api_client.dart';
@@ -62,6 +64,18 @@ class ApiSmartBottleRepository implements SmartBottleRepository {
   }
 
   @override
+  Future<String> requestClaimCode(String deviceId) {
+    return _client.requestClaimCode(deviceId);
+  }
+
+  @override
+  Future<Device> claimAuto(String deviceId) async {
+    final remote = await _client.claimAuto(deviceId);
+    this.deviceId = remote.id;
+    return remote.copyWith(paired: true);
+  }
+
+  @override
   Future<Device> unbindDevice() async {
     final id = deviceId;
     deviceId = null;
@@ -87,6 +101,21 @@ class ApiSmartBottleRepository implements SmartBottleRepository {
   }
 
   @override
+  Future<List<PostureFrame>> loadPostureFrames({int limit = 10}) {
+    return _client.loadPostureFrames(_requireDevice, limit: limit);
+  }
+
+  @override
+  Future<Uint8List?> postureFrameImage(int frameId) {
+    return _client.fetchPostureFrameImage(_requireDevice, frameId);
+  }
+
+  @override
+  Future<Uint8List?> postureLiveImage() {
+    return _client.fetchPostureLive(_requireDevice);
+  }
+
+  @override
   Future<WaterReading> measureWater({int low = 300, int high = 500}) {
     return _client.measureWater(_requireDevice, low: low, high: high);
   }
@@ -98,6 +127,25 @@ class ApiSmartBottleRepository implements SmartBottleRepository {
   Future<VoiceClip> addVoice(VoiceDraft draft) {
     return _client.addVoice(_requireDevice, draft);
   }
+
+  @override
+  Future<VoiceClip> uploadRecordedVoice(VoiceDraft draft, Uint8List wav) {
+    return _client.uploadVoice(
+      _requireDevice,
+      draft.scene,
+      wav,
+      name: draft.clipName,
+      durationSeconds: draft.durationSeconds,
+    );
+  }
+
+  @override
+  Future<Uint8List?> voiceAudio(String clipId) =>
+      _client.fetchVoiceAudio(_requireDevice, clipId);
+
+  @override
+  Future<VoiceClip> renameVoice(String clipId, String name) =>
+      _client.renameVoice(_requireDevice, clipId, name);
 
   @override
   Future<void> selectVoice(VoiceScene scene, String id) async {

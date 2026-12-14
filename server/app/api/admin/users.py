@@ -5,6 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AuthContext, get_session, require_admin, require_csrf
+from app.core.constants import DeviceStatus
 from app.core.time import utcnow
 from app.db.models import AppSession, AppUser, Device, UserDevice
 from app.schemas.common import Page
@@ -203,7 +204,17 @@ async def unbind_device(
     if binding is None or device is None:
         raise HTTPException(status_code=404, detail="绑定关系不存在")
     await session.delete(binding)
-    await rotate_bind_code(session, device)
+    if device.claim_required:
+        device.claim_code_hash = None
+        device.claim_code_expires_at = None
+        device.claim_code_sent_at = None
+        device.claim_code_attempts = 0
+        device.bind_code = None
+        device.bind_code_set_at = None
+    else:
+        await rotate_bind_code(session, device)
+    if device.status == DeviceStatus.BOUND.value:
+        device.status = DeviceStatus.ACTIVE.value
     _audit(
         session,
         auth,

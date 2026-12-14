@@ -185,5 +185,6 @@ def normalize_posture_event(
             "score": max(0, min(100, score)),
             "confidence": confidence,
             "ts": ts,
+            "_snapshot": str(round_data.get("snapshot") or ""),
         },
     )

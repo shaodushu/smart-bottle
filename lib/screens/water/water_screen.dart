@@ -1,7 +1,10 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../models/device.dart';
 import '../../models/water.dart';
+import '../../theme/app_tokens.dart';
 import '../../providers/device_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/water_provider.dart';
@@ -43,6 +46,7 @@ class _WaterScreenState extends ConsumerState<WaterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.tokens;
     final state = ref.watch(waterProvider);
     final device = ref.watch(deviceProvider);
     final settings = ref.watch(settingsProvider);
@@ -53,6 +57,48 @@ class _WaterScreenState extends ConsumerState<WaterScreen> {
     return AppPageScaffold(
       title: '水质',
       children: [
+        if (!device.tdsActive) ...[
+          AppCard(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  CupertinoIcons.pause_circle,
+                  size: 20,
+                  color: tokens.sub,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            '暂未开启检测',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: tokens.fg,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const AppChip(label: 'TDS 未入水'),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '探头不在水里，先停测；把探头放进水里会自动恢复检测。',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (current == null)
           const AppCard(
             child: EmptyState(title: '还没测过', body: Copywriting.waterNoData),
@@ -86,7 +132,9 @@ class _WaterScreenState extends ConsumerState<WaterScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${current.dateLabel} · 第 ${state.totalMeasurements} 次测量',
+                  device.tdsActive
+                      ? '${current.dateLabel} · 第 ${state.totalMeasurements} 次测量'
+                      : '最近一次 · ${current.dateLabel}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 14),
@@ -109,6 +157,7 @@ class _WaterScreenState extends ConsumerState<WaterScreen> {
         WaterMeasureCard(
           state: state.measureState,
           offline: offline,
+          tdsActive: device.tdsActive,
           onMeasure: _measure,
         ),
         const AppSectionLabel('最近记录'),

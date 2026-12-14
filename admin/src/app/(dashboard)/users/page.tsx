@@ -334,7 +334,7 @@ export default function UsersPage() {
                       render: (_, binding) => (
                         <Popconfirm
                           title="解绑该设备？"
-                          description="解绑后绑定码会轮换，实时状态缓存会被清除。"
+                          description="解绑后设备回到可认领状态；新设备需用户重新申请邮件认领码，旧设备绑定码会轮换。"
                           okText="解绑"
                           cancelText="取消"
                           onConfirm={() =>

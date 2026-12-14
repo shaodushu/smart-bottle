@@ -4,6 +4,7 @@ import json
 import logging
 
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
@@ -105,6 +106,15 @@ class MessageHandler:
         if claimed_id and str(claimed_id).strip().lower() != device_id:
             logger.warning("device_id/topic mismatch on %s", topic)
             return
+
+        if not self.settings.device_auto_register:
+            async with self.session_factory() as probe:
+                exists = await probe.scalar(
+                    select(Device.id).where(Device.id == device_id)
+                )
+            if exists is None:
+                logger.warning("未预建设备 %s 的消息已丢弃", device_id)
+                return
 
         resolved: tuple[str, str, dict] | None = None
         publish_state = False
@@ -240,10 +250,15 @@ class MessageHandler:
                     elif payload_model.ok and payload_model.type == "posture_check":
                         kind = str(body.get("result") or "")
                         if kind in {"upright", "slouch"}:
+                            # 抽查复用最近一轮识别那条记录（record_id 相同 → 幂等不重复）；
+                            # 旧固件/旧 bridge 不带 record_id 时退回 request_id。
                             await record_posture(
                                 session,
                                 device_id=device_id,
-                                record_id=payload_model.request_id,
+                                record_id=str(
+                                    body.get("record_id")
+                                    or payload_model.request_id
+                                ),
                                 kind=kind,
                                 score=_clamp_int(body.get("score"), 0, 100),
                                 confidence=_clamp_float(body.get("confidence"), 0, 1),

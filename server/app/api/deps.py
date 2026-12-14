@@ -156,3 +156,17 @@ async def require_csrf(
     if not token or not constant_time_equals(token, auth.session.csrf_token):
         raise HTTPException(status_code=403, detail="CSRF 校验失败，请刷新页面后重试")
     return auth
+
+
+async def require_station(
+    request: Request,
+    settings: Settings = Depends(get_settings_dep),
+) -> Settings:
+    """Authenticate a production-line station via X-Station-Key."""
+    keys = settings.station_api_key_list
+    if not keys:
+        raise HTTPException(status_code=503, detail="工位接口未启用")
+    provided = request.headers.get("x-station-key", "")
+    if not any(constant_time_equals(provided, key) for key in keys):
+        raise HTTPException(status_code=401, detail="工位凭证无效")
+    return settings

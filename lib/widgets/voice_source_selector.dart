@@ -17,10 +17,14 @@ class VoiceSourceSelector extends StatelessWidget {
   static const _icons = {
     VoiceSource.builtin: CupertinoIcons.music_note,
     VoiceSource.text: CupertinoIcons.textformat,
+    VoiceSource.recording: CupertinoIcons.mic_fill,
   };
 
-  /// 录音/上传还没有真实链路，先不在产品界面提供示例入口。
-  static const _sources = [VoiceSource.builtin, VoiceSource.text];
+  static const _sources = [
+    VoiceSource.builtin,
+    VoiceSource.text,
+    VoiceSource.recording,
+  ];
 
   @override
   Widget build(BuildContext context) {

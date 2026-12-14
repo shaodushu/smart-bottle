@@ -117,7 +117,7 @@ flowchart LR
 - **Wokwi 网页不能访问本机 MQTT**：串口日志回放是快照/延迟链路，不是实时设备。VS Code 模拟器里固件可直连云 broker（方案 B），但那要求 `secrets.h`；网页项目文件公开，不能放凭证。
 - **Wokwi 无 OV2640/音频/ADS1115**：摄像头用真板 `camera-stream-s3` 或 Mac 摄像头 + `posture_lab`；ADS1115 用 ESP32 ADC + 电位器替代。
 - **BLE 未实现**：真实瓶底 S3 先用串口/MQTT 直连；BLE→基座仍无桥接固件。C3 仅 legacy。
-- **App 已接入真实数据**：邮箱+密码登录后走 `/api/v1/app` + 每用户 MQTT state（`smartbottle/v1/app/u/{user_id}/…`），没有 Mock 数据模式。
+- **App 已接入真实数据**：邮箱验证码登录（未注册自动建号）后走 `/api/v1/app` + 每用户 MQTT state（`smartbottle/v1/app/u/{user_id}/…`），没有 Mock 数据模式。
 - **固件编译**：Wokwi 网页在线编译；真板按 Arduino CLI/PlatformIO 编译。
 
 ## 安全

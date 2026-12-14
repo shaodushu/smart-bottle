@@ -12,11 +12,15 @@ class WaterMeasureCard extends StatelessWidget {
     required this.state,
     required this.onMeasure,
     this.offline = false,
+    this.tdsActive = true,
   });
 
   final WaterMeasureState state;
   final VoidCallback onMeasure;
   final bool offline;
+
+  /// false = TDS 探头不在水里（暂未开启检测）。
+  final bool tdsActive;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +43,12 @@ class WaterMeasureCard extends StatelessWidget {
             _ErrorBody(
               title: '读数无效',
               body: '探头没碰到水，或者读数超出范围。',
+              onRetry: onMeasure,
+            )
+          else if (!tdsActive || state is WaterMeasureNotReady)
+            _ErrorBody(
+              title: '暂未开启检测',
+              body: 'TDS 探头不在水里，先把探头放进水里再测；没入水不会记录数据。',
               onRetry: onMeasure,
             )
           else if (offline || state is WaterMeasureOffline)

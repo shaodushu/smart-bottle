@@ -31,6 +31,7 @@ export interface Device {
   id: string;
   name: string;
   model: string;
+  hardware_model: string | null;
   fw_version: string | null;
   online: boolean;
   offline_reason: string | null;
@@ -52,6 +53,10 @@ export interface Device {
   chip: string | null;
   mac: string | null;
   notes: string | null;
+  status: string;
+  provisioned_at: string | null;
+  activated_at: string | null;
+  claim_required: boolean;
   first_seen_at: string;
   created_at: string;
   updated_at: string;

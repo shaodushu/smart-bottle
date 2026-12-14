@@ -100,6 +100,12 @@ class Bridge:
             # advertise only tds_ppm (no fake temperature/turbidity/battery).
             self.profile = replace(self.profile, has_water=False)
         self._tds_ok = False
+        # TDS 探头是否浸在水中：空气中读数会饱和到接近供电电压（约 3.8 V），
+        # 水里通常几百 mV ~ 1.x V。高于阈值就判定「没入水」，不进水质记录。
+        self.tds_air_mv = float(getattr(args, "tds_air_mv", 2800.0))
+        self._tds_in_water = False
+        self._tds_last_ppm: int | None = None
+        self._tds_last_at = ""
         self._tds_failures = 0
         self._last_logged_tds: int | None = None
         self.device_id = args.device_id
@@ -119,6 +125,13 @@ class Bridge:
         # Optional real-speaker hook (hardware lab): after a reminder command,
         # ask the board to play its scene prompt before acking `spoken`.
         self.audio_url = (getattr(args, "audio_url", "") or "").rstrip("/")
+        self.snapshot_url = (getattr(args, "snapshot_url", "") or "").rstrip("/")
+        _check_trigger = getattr(args, "check_trigger_file", "") or ""
+        self.check_trigger_file = Path(_check_trigger) if _check_trigger else None
+        self.check_timeout = float(getattr(args, "check_timeout", 8.0))
+        self._check_id = ""
+        self._check_result: dict | None = None
+        self._check_done = threading.Event()
         self.audio_timeout = getattr(args, "audio_timeout", 15.0)
         self.tts = bool(getattr(args, "tts", False))
         self.tts_voice = getattr(args, "tts_voice", "Tingting")
@@ -139,6 +152,20 @@ class Bridge:
         # Optional real load-cell hook (hardware lab): poll the board's HX711
         # endpoint and carry the latest grams in heartbeat/telemetry payloads.
         self.weight_url = (getattr(args, "weight_url", "") or "").rstrip("/")
+        # Board LAN IP: derived from the hardware endpoints the bridge talks to
+        # (the camera /jpg and audio endpoints live on the same ESP32-S3).
+        self.board_ip = "127.0.0.1"
+        _tds_url = (getattr(args, "tds_url", "") or "").rstrip("/")
+        for _candidate in (self.weight_url, _tds_url, self.audio_url):
+            if not _candidate:
+                continue
+            try:
+                _host = urllib.parse.urlparse(_candidate).hostname or ""
+            except ValueError:
+                _host = ""
+            if _host:
+                self.board_ip = _host
+                break
         self.weight_interval = max(1.0, float(getattr(args, "weight_interval", 5.0)))
         self.calibration_error_g = getattr(args, "calibration_error_g", None)
         self._weight_ok = False
@@ -183,6 +210,7 @@ class Bridge:
         self.started_at = time.monotonic()
         self.last_heartbeat_at = 0.0
         self.last_telemetry = Telemetry()
+        self.last_telemetry.tds_configured = bool(self.tds_url)
         if self.weight_url:
             # Do not publish the simulator's demo 412 g before the first real
             # HX711 sample arrives.
@@ -330,7 +358,9 @@ class Bridge:
         if topic == self.topic("ota/command"):
             self._handle_ota_command(data)
         elif topic == self.topic("command"):
-            self._handle_device_command(data)
+            threading.Thread(
+                target=self._handle_device_command, args=(data,), daemon=True
+            ).start()
         elif topic == self.topic("settings"):
             settings = data.get("settings")
             if isinstance(settings, dict):
@@ -341,6 +371,46 @@ class Bridge:
             threading.Thread(
                 target=self._handle_reminder_command, args=(data,), daemon=True
             ).start()
+
+    def _run_fresh_check(self, request_id: str) -> dict | None:
+        """抽查：写触发文件让 posture_lab 立刻抓拍一轮，等结果（最多 check_timeout 秒）。"""
+        if self.check_trigger_file is None:
+            return None
+        self._check_id = request_id
+        self._check_result = None
+        self._check_done = threading.Event()
+        try:
+            tmp = self.check_trigger_file.with_name(
+                self.check_trigger_file.name + ".tmp"
+            )
+            tmp.write_text(request_id, encoding="utf-8")
+            os.replace(tmp, self.check_trigger_file)
+        except OSError as exc:
+            print(f"[bridge] check trigger failed: {exc}", flush=True)
+            return None
+        if not self._check_done.wait(timeout=self.check_timeout):
+            print("[bridge] check round timed out", flush=True)
+            return None
+        return self._check_result
+
+    def _finish_check_if_match(
+        self, raw_event: dict | None, payload: dict | None
+    ) -> None:
+        if not isinstance(raw_event, dict) or raw_event.get("type") != "round_captured":
+            return
+        check_id = str((raw_event.get("data") or {}).get("check_id") or "")
+        if not check_id or check_id != self._check_id:
+            return
+        if payload is None:
+            self._check_result = {"result": "none"}
+        else:
+            self._check_result = {
+                "result": payload.get("kind"),
+                "score": payload.get("score", 0),
+                "confidence": payload.get("confidence", 0.0),
+                "record_id": payload.get("record_id"),
+            }
+        self._check_done.set()
 
     def _handle_device_command(self, command: dict) -> None:
         request_id = str(command.get("request_id") or "")
@@ -357,6 +427,20 @@ class Bridge:
                     "type": kind,
                     "ok": False,
                     "error": "water_sensor_unavailable",
+                    "ts": iso_now(),
+                },
+            )
+            return
+        if kind == "measure_water" and self.tds_url and not self._tds_in_water:
+            self.publish(
+                "command/result",
+                {
+                    "v": 1,
+                    "device_id": self.device_id,
+                    "request_id": request_id,
+                    "type": kind,
+                    "ok": False,
+                    "error": "tds_not_in_water",
                     "ts": iso_now(),
                 },
             )
@@ -388,17 +472,21 @@ class Bridge:
                     "turbidity_ntu": round(float(self.last_telemetry.turbidity_ntu), 2),
                 }
         elif kind == "posture_check":
-            if (
-                self.last_posture is not None
-                and time.monotonic() - self.last_posture_at <= 60
-            ):
-                data = {
-                    "result": self.last_posture.get("kind"),
-                    "score": self.last_posture.get("score", 0),
-                    "confidence": self.last_posture.get("confidence", 0.0),
-                }
-            else:
-                data = {"result": "none"}
+            # 抽查 = 让 posture_lab 立刻抓拍一轮（约 2 秒），用这一轮的新结果回包。
+            data = self._run_fresh_check(request_id)
+            if data is None:
+                if (
+                    self.last_posture is not None
+                    and time.monotonic() - self.last_posture_at <= 60
+                ):
+                    data = {
+                        "result": self.last_posture.get("kind"),
+                        "score": self.last_posture.get("score", 0),
+                        "confidence": self.last_posture.get("confidence", 0.0),
+                        "record_id": self.last_posture.get("record_id"),
+                    }
+                else:
+                    data = {"result": "none"}
         else:
             self.publish(
                 "command/result",
@@ -528,9 +616,21 @@ class Bridge:
                 self._audio_clips.pop(old, None)
         return f"http://{self._audio_host}:{self._audio_port}/c/{token}.wav"
 
-    def _play_reminder_audio(self, scene: str) -> None:
+    def _play_reminder_audio(self, scene: str, clip_url: str | None = None) -> None:
         volume = int(self.settings.get("volume", 60) or 60)
         volume = max(0, min(100, volume))
+        audio = b""
+        if clip_url:
+            # 后台已把选中的语音存成 WAV：板子直接按 URL 拉取播放。
+            kind = "wav(url)"
+            query = urllib.parse.urlencode({"url": clip_url, "volume": volume})
+            url = f"{self.audio_url}/playurl?{query}"
+            with urllib.request.urlopen(url, timeout=self.audio_timeout) as response:
+                body = response.read(256).decode("utf-8", "replace")
+                if response.status != 200:
+                    raise RuntimeError(f"HTTP {response.status}: {body}")
+            print(f"[bridge] audio {scene} {kind} volume={volume} -> {body}", flush=True)
+            return
         audio = self._resolve_audio(scene)
         if audio:
             clip_url = self._serve_audio(audio)
@@ -573,6 +673,54 @@ class Bridge:
 
         threading.Thread(target=play, daemon=True).start()
 
+    def _upload_posture_snapshot(self, path: str, payload: dict) -> None:
+        """把 posture_lab 截的这一轮画面 POST 到后端（App「最近画面」用）。"""
+        if not self.snapshot_url:
+            return
+        try:
+            data = Path(path).read_bytes()
+            if not data:
+                return
+            boundary = "----sbsnap" + uuid.uuid4().hex
+            fields = {
+                "device_id": self.device_id,
+                "record_id": str(payload.get("record_id") or ""),
+                "kind": str(payload.get("kind") or ""),
+                "score": str(payload.get("score") or 0),
+                "confidence": str(payload.get("confidence") or 0),
+                "ts": str(payload.get("ts") or iso_now()),
+            }
+            body = bytearray()
+            for key, value in fields.items():
+                body += (
+                    f"--{boundary}\r\n"
+                    f'Content-Disposition: form-data; name="{key}"\r\n\r\n'
+                    f"{value}\r\n"
+                ).encode("utf-8")
+            body += (
+                f"--{boundary}\r\n"
+                'Content-Disposition: form-data; name="file"; filename="frame.jpg"\r\n'
+                "Content-Type: image/jpeg\r\n\r\n"
+            ).encode("utf-8")
+            body += data
+            body += f"\r\n--{boundary}--\r\n".encode("utf-8")
+            request = urllib.request.Request(
+                f"{self.snapshot_url}/api/v1/app/posture/snapshot",
+                data=bytes(body),
+                headers={
+                    "Content-Type": f"multipart/form-data; boundary={boundary}"
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=8) as response:
+                response.read(200)
+            print(
+                f"[bridge] posture snapshot uploaded ({len(data)} bytes)",
+                flush=True,
+            )
+        except Exception as exc:  # noqa: BLE001 - snapshot is best-effort
+            print(f"[bridge] posture snapshot failed: {exc}", flush=True)
+
     def _handle_reminder_command(self, command: dict) -> None:
         request_id = str(command.get("request_id") or "")
         if not request_id:
@@ -585,7 +733,7 @@ class Bridge:
             reason = "muted"
         elif self.audio_url:
             try:
-                self._play_reminder_audio(scene)
+                self._play_reminder_audio(scene, command.get("audio_url") or None)
                 action = "spoken"
             except Exception as exc:  # noqa: BLE001 - any I/O failure is a skip
                 print(f"[bridge] audio play failed: {exc}", flush=True)
@@ -675,7 +823,22 @@ class Bridge:
             return
         self._last_line = stripped
         self._last_line_at = now
+        raw_event = None
         if self.args.format == "posture-events":
+            # 无人轮次：作废上一次坐姿 —— 没人就不算坐姿、抽查算没人、也不播报。
+            try:
+                raw_event = json.loads(line)
+            except (TypeError, ValueError):
+                raw_event = None
+            if (
+                isinstance(raw_event, dict)
+                and raw_event.get("type") == "round_captured"
+                and (raw_event.get("data") or {}).get("pred")
+                not in ("upright", "slouch")
+            ):
+                self.last_posture = None
+                self.last_posture_at = 0.0
+                self._finish_check_if_match(raw_event, None)
             message = normalize_posture_event(
                 line, device_id=self.device_id, profile=self.profile
             )
@@ -688,6 +851,9 @@ class Bridge:
             )
         if message is None:
             return
+        snapshot_path = ""
+        if message.suffix == "posture":
+            snapshot_path = str(message.payload.pop("_snapshot", "") or "")
         self._write_jsonl(message)
         self.publish(message.suffix, message.payload)
         if message.suffix == "hello":
@@ -702,6 +868,9 @@ class Bridge:
             self.last_posture = message.payload
             self.last_posture_at = time.monotonic()
             self._maybe_remind_slouch(message.payload)
+            if snapshot_path:
+                self._upload_posture_snapshot(snapshot_path, message.payload)
+            self._finish_check_if_match(raw_event, message.payload)
 
     def _emit_drink(
         self, kind: str, amount_g: float, away_minutes: int = 0
@@ -910,8 +1079,30 @@ class Bridge:
             self._tds_ok = False
             return
 
+        in_water = millivolts < self.tds_air_mv
+        if not in_water:
+            # 探头不在水里：不再更新 ppm/心跳水质，只保留最近一次有效数据。
+            if self._tds_in_water or not self._tds_ok:
+                print(
+                    f"[bridge] tds {millivolts:.2f} mV >= {self.tds_air_mv:.0f} mV"
+                    " -> 探头不在水中，暂停检测",
+                    flush=True,
+                )
+            self._tds_in_water = False
+            self.last_telemetry.tds_active = False
+            self.last_telemetry.tds_last_ppm = self._tds_last_ppm
+            self.last_telemetry.tds_last_at = self._tds_last_at
+            self._tds_failures = 0
+            return
+
         ppm = tds_ppm_from_mv(millivolts)
         self.last_telemetry.tds_ppm = ppm
+        self._tds_in_water = True
+        self._tds_last_ppm = ppm
+        self._tds_last_at = iso_now()
+        self.last_telemetry.tds_active = True
+        self.last_telemetry.tds_last_ppm = ppm
+        self.last_telemetry.tds_last_at = self._tds_last_at
         if not self._tds_ok:
             # First usable sample: now it is honest to advertise TDS. Only
             # tds_ppm is included; temperature/turbidity/battery stay absent.
@@ -950,7 +1141,7 @@ class Bridge:
                 rssi_dbm=-52,
                 uptime_s=self._uptime(),
                 free_heap_bytes=142336,
-                ip="127.0.0.1",
+                ip=self.board_ip,
                 ssid="lab-bridge",
             ),
         )

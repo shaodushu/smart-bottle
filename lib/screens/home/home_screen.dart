@@ -128,6 +128,7 @@ class HomeScreen extends ConsumerWidget {
           recentPostures: posture.day.recent(7).reversed.toList(),
           onPosture: () => context.go(RoutePaths.posture),
           onWater: () => context.push(RoutePaths.water),
+          tdsActive: device.tdsActive,
         ),
         const SizedBox(height: 12),
         AppButton(
@@ -429,10 +430,14 @@ class _VibeInfoCards extends StatelessWidget {
     required this.recentPostures,
     required this.onPosture,
     required this.onWater,
+    this.tdsActive = true,
   });
 
   final WaterReading? currentWater;
   final List<WaterReading> waterHistory;
+
+  /// false = TDS 探头不在水里（暂未开启检测）。
+  final bool tdsActive;
   final int postureChecks;
   final int postureAvg;
   final int postureUpright;
@@ -449,6 +454,7 @@ class _VibeInfoCards extends StatelessWidget {
           currentWater: currentWater,
           history: waterHistory,
           onTap: onWater,
+          tdsActive: tdsActive,
         ),
         const SizedBox(height: 10),
         _PostureCard(
@@ -469,11 +475,15 @@ class _WaterCard extends StatelessWidget {
     required this.currentWater,
     required this.history,
     required this.onTap,
+    this.tdsActive = true,
   });
 
   final WaterReading? currentWater;
   final List<WaterReading> history;
   final VoidCallback onTap;
+
+  /// false = TDS 探头不在水里（暂未开启检测）。
+  final bool tdsActive;
 
   @override
   Widget build(BuildContext context) {
@@ -511,7 +521,10 @@ class _WaterCard extends StatelessWidget {
             children: [
               Text('最近水质', style: Theme.of(context).textTheme.titleSmall),
               const Spacer(),
-              if (water != null) AppChip(label: grade!.label, tone: chipTone),
+              if (!tdsActive)
+                const AppChip(label: '暂未检测')
+              else if (water != null)
+                AppChip(label: grade!.label, tone: chipTone),
               const SizedBox(width: 4),
               Icon(CupertinoIcons.chevron_forward, size: 14, color: tokens.sub),
             ],
@@ -550,7 +563,11 @@ class _WaterCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      water?.dateLabel ?? '把探头放进水里再测',
+                      tdsActive
+                          ? (water?.dateLabel ?? '把探头放进水里再测')
+                          : (water == null
+                              ? 'TDS 暂未开启检测'
+                              : '最近一次 · ${water.dateLabel}'),
                       style: TextStyle(fontSize: 11, color: tokens.sub),
                     ),
                   ],
@@ -615,7 +632,7 @@ class _PostureCard extends StatelessWidget {
               Text('今日坐姿', style: Theme.of(context).textTheme.titleSmall),
               const Spacer(),
               AppChip(
-                label: hasData ? '含胸 $slouchCount 次' : '今天还没查',
+                label: hasData ? '不够直 $slouchCount 次' : '今天还没查',
                 tone: !hasData
                     ? AppChipTone.gray
                     : (slouchCount > 0 ? AppChipTone.warn : AppChipTone.good),
@@ -658,7 +675,7 @@ class _PostureCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      hasData ? '抽查 $checks 次 · 坐直 $uprightCount 次' : '今天还没抽查',
+                      hasData ? '抽查 $checks 次 · 坐姿良好 $uprightCount 次' : '今天还没抽查',
                       style: TextStyle(fontSize: 11, color: tokens.sub),
                     ),
                   ],
@@ -809,6 +826,6 @@ String _waterComment(WaterGrade? grade) {
 
 String _postureComment({required int checks, required int slouchCount}) {
   if (checks == 0) return '今天还没抽查，坐直点让我看看。';
-  if (slouchCount > 0) return '又含胸了。现在坐直，未来才不驼背哦。';
+  if (slouchCount > 0) return '又不够直了。现在坐直，未来才不驼背哦。';
   return '坐得挺直，继续保持，别三分钟热度。';
 }

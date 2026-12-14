@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Research/dev one-shot: create a task, build, flash app + NVS.
+
+    python tools/provision/dev_flash.py --device-id dev-mac-01 --port /dev/cu.usbmodem*
+
+Unlike the production path this defaults to app-only flashing (bootloader and
+partition table are preserved) while still rewriting the NVS identity. Use
+--full when the board has never been flashed with this layout.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from common import (
+    EXIT_OK,
+    Identity,
+    ToolError,
+    create_admin_task,
+    fetch_task,
+    load_station_config,
+    load_task_file,
+    log,
+    register_secret,
+    resolve,
+    warn,
+)
+from flash_device import run_flash
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="研发自用：预建 dev 设备并烧录 app + NVS")
+    parser.add_argument("--device-id", help="dev 设备 ID，建议 dev-<name>")
+    parser.add_argument("--task-file", help="复用已有任务文件，不新建后台任务")
+    parser.add_argument("--model", default="camera-stream-s3")
+    parser.add_argument("--port", help="串口，默认自动识别唯一 /dev/cu.usbmodem*")
+    parser.add_argument("--full", action="store_true", help="整片烧录（bootloader/分区表也写）")
+    parser.add_argument("--wifi-ssid", help="写入 NVS 的 Wi-Fi SSID")
+    parser.add_argument("--wifi-pass", help="写入 NVS 的 Wi-Fi 密码")
+    parser.add_argument("--firmware-version")
+    parser.add_argument("--api-base")
+    parser.add_argument("--admin-user")
+    parser.add_argument("--admin-password")
+    parser.add_argument("--station-key")
+    parser.add_argument("--station-id")
+    parser.add_argument("--manifest")
+    parser.add_argument("--skip-build", action="store_true")
+    parser.add_argument("--skip-backup", action="store_true")
+    parser.add_argument("--backup", help="--full 时的整片备份路径")
+    parser.add_argument(
+        "--before",
+        choices=["usb-reset", "default-reset", "no-reset"],
+        help="esptool 进入下载模式方式",
+    )
+    parser.add_argument("--retries", type=int, default=2)
+    parser.add_argument("--no-report", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--keep-nvs", action="store_true")
+    parser.add_argument("--config")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    try:
+        config = load_station_config(args.config)
+        api_base = str(
+            resolve(args.api_base, "SB_API_BASE", config, "api_base", "http://127.0.0.1:8080")
+        ).rstrip("/")
+        station_key = str(
+            resolve(args.station_key, "SB_STATION_KEY", config, "station_key", "") or ""
+        )
+        admin_user = str(resolve(args.admin_user, "SB_ADMIN_USER", config, "admin_user", "admin"))
+        admin_password = str(
+            resolve(args.admin_password, "SB_ADMIN_PASSWORD", config, "admin_password", "") or ""
+        )
+        register_secret(station_key)
+        register_secret(admin_password)
+        register_secret(args.wifi_pass)
+
+        if args.task_file:
+            identity, _raw = load_task_file(args.task_file)
+        else:
+            if not args.device_id:
+                raise ToolError("需要 --device-id 或 --task-file")
+            if not args.device_id.startswith("dev-"):
+                warn("dev 设备建议使用 dev- 前缀，便于从生产设备中筛出")
+            if not admin_password:
+                raise ToolError("需要管理员密码：--admin-password / SB_ADMIN_PASSWORD")
+            if not station_key:
+                raise ToolError("需要 --station-key 才能取回设备身份（或先用 create_task.py 导出任务文件）")
+            payload = {
+                "device_id": args.device_id,
+                "model": args.model,
+                "firmware_version": args.firmware_version,
+            }
+            if args.wifi_ssid:
+                payload["wifi_ssid"] = args.wifi_ssid
+            if args.wifi_pass:
+                payload["wifi_pass"] = args.wifi_pass
+            if args.dry_run:
+                log(f"dry-run: POST {api_base}/api/v1/admin/provisioning/tasks payload={payload}")
+                log("dry-run: 未创建后台任务、未构建、未操作串口")
+                return EXIT_OK
+            created = create_admin_task(
+                api_base,
+                username=admin_user,
+                password=admin_password,
+                payload=payload,
+            )
+            task_id = str(created.get("task_id") or "")
+            if not task_id:
+                raise ToolError("后台未返回 task_id")
+            log(f"dev 任务已创建: task_id={task_id} device_id={created.get('device_id')}")
+            fetched = fetch_task(api_base, station_key, task_id)
+            identity = Identity.from_dict(fetched["identity"], source=f"task:{task_id}")
+            identity.task_id = task_id
+
+        ns = argparse.Namespace(
+            mode="full" if args.full else "app",
+            with_nvs=True,
+            backup=args.backup,
+            skip_backup=args.skip_backup,
+            skip_build=args.skip_build,
+            before=args.before,
+            station_id=args.station_id,
+            retries=args.retries,
+            no_report=args.no_report,
+            dry_run=args.dry_run,
+            keep_nvs=args.keep_nvs,
+            manifest=args.manifest,
+            port=args.port,
+        )
+        return run_flash(
+            identity,
+            ns,
+            api_base=api_base,
+            station_key=station_key,
+            config=config,
+        )
+    except ToolError as exc:
+        warn(str(exc))
+        return exc.exit_code
+    except KeyboardInterrupt:
+        warn("已中断")
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

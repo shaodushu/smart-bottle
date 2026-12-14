@@ -10,7 +10,7 @@ import pytest
 import pytest_asyncio
 
 from app.core.config import Settings
-from app.core.security import generate_session_token, hash_password, hash_session_token
+from app.core.security import generate_session_token, hash_session_token
 from app.core.time import utcnow
 from app.db.models import AppSession, AppUser, UserDevice
 from app.main import create_app
@@ -20,7 +20,6 @@ ADMIN_USER = "admin"
 ADMIN_PASSWORD = "admin-password-123"
 ORIGIN = "http://localhost:3000"
 APP_USER_EMAIL = "owner@test.dev"
-APP_USER_PASSWORD = "app-password-123"
 APP_USER_NAME = "王鱼"
 
 
@@ -50,6 +49,8 @@ def settings(tmp_path: Path) -> Settings:
         admin_password=ADMIN_PASSWORD,
         secret_key="test-secret-key",
         mqtt_enabled=False,
+        device_auto_register=True,
+        station_api_keys="test-station-key",
         enable_docs=False,
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'test.db'}",
         firmware_dir=tmp_path / "firmware",
@@ -171,7 +172,6 @@ async def create_app_user(
     app,
     *,
     email: str = APP_USER_EMAIL,
-    password: str = APP_USER_PASSWORD,
     display_name: str = APP_USER_NAME,
     device_id: str | None = None,
 ) -> tuple[AppUser, str]:
@@ -183,8 +183,9 @@ async def create_app_user(
         user = AppUser(
             id=str(uuid4()),
             email=email,
-            password_hash=hash_password(password),
+            password_hash="",
             display_name=display_name,
+            avatar="🐳",
         )
         session.add(user)
         await session.flush()
