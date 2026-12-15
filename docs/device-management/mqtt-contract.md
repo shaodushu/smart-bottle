@@ -236,6 +236,8 @@ LWT：
 ```json
 {"v":1,"type":"measure_water","request_id":"...","issued_at":"..."}
 {"v":1,"type":"posture_check","request_id":"...","issued_at":"..."}
+{"v":1,"type":"tare_weight","request_id":"...","issued_at":"..."}
+{"v":1,"type":"calibrate_weight","request_id":"...","known_g":200,"issued_at":"..."}
 ```
 
 设备回报：
@@ -243,7 +245,11 @@ LWT：
 ```json
 {"v":1,"device_id":"sim-dock-01","request_id":"...","type":"measure_water","ok":true,"data":{"ppm":138,"water_temp_c":25.1,"turbidity_ntu":0.8},"ts":"..."}
 {"v":1,"device_id":"sim-dock-01","request_id":"...","type":"posture_check","ok":true,"data":{"result":"upright|slouch|none","score":88,"confidence":0.91},"ts":"..."}
+{"v":1,"device_id":"sim-dock-01","request_id":"...","type":"tare_weight","ok":true,"data":{"weight_g":0,"offset":414186},"ts":"..."}
+{"v":1,"device_id":"sim-dock-01","request_id":"...","type":"calibrate_weight","ok":true,"data":{"weight_g":200,"scale":401.39,"offset":414186},"ts":"..."}
 ```
+
+- `tare_weight` / `calibrate_weight` 固件 1.0.5 起支持：成功会先补发 heartbeat 再回 `command/result`；失败 `error` 为 `scale_not_ready` / `invalid_known_weight` / `scale_invalid_weight`。
 
 - 设备离线不发命令；App API 返回 409。
 - `none` 表示本轮无人，不写坐姿表。

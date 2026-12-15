@@ -143,6 +143,13 @@ Authorization: Bearer <opaque-session-token>
 - 设备离线 409；MQTT 未连接 503；超时 504。
 - 结果后台落库并发布 app state；设备心跳带 TDS 时也会按 5 分钟/10 ppm 采样。
 
+### 称重归零 / 砝码校准
+
+- `POST /weight/tare` `{"device_id":"bottle-0001"}`：空杯归零。后端走 MQTT `command` 的 `tare_weight`，固件把当前 HX711 原始值写成 offset（NVS `hx711/offset` 持久化）并立即补发 heartbeat；返回 `{"ok":true,"weight_g":0,"offset":414186}`。
+- `POST /weight/calibrate` `{"device_id":"bottle-0001","known_g":200}`：砝码校准（`known_g` 10–5000 g）。后端发 `calibrate_weight`（带 `known_g`），固件按 `(raw - offset) / known_g` 更新 scale（NVS `hx711/scale` 持久化）并补发 heartbeat；返回 `{"ok":true,"weight_g":200,"scale":401.39,"offset":414186}`。
+- 设备离线 409；MQTT 未连接 503；设备无响应 504；固件错误映射 502（如 `scale_not_ready`、`scale_invalid_weight`）。
+- 固件 1.0.5 起支持；校准/归零后 3 秒重建喝水基线，不产生虚假喝水事件。
+
 ### 坐姿
 
 - `GET /posture?device_id=&tz_offset_minutes=480`：今日记录。

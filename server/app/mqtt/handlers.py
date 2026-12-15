@@ -265,6 +265,14 @@ class MessageHandler:
                                 occurred_at=parse_occurred_at(payload_model.ts, now),
                                 received_at=now,
                             )
+                    elif payload_model.ok and payload_model.type in {
+                        "tare_weight",
+                        "calibrate_weight",
+                    }:
+                        if "weight_g" in body:
+                            device.weight_g = _clamp_int(
+                                body.get("weight_g"), 0, 5000
+                            )
                     resolved = (device_id, payload_model.request_id, result)
                     publish_state = True
                 elif suffix == "ota/check":

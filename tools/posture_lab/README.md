@@ -76,6 +76,21 @@ open -a Safari "http://127.0.0.1:8765/posture_demo.html"
 - 页面先点「坐直校准」，再「抓一轮」，抓完点「坐直/含胸/无人」标注。
 - 页面默认只做端侧推理、不保存图像、不上传。
 
+## 固件推理 HTTP 服务（posture_service.py）
+
+真板 S3 没有端侧姿态模型：固件收到 MQTT `posture_check` 后抓一帧 JPEG，POST 给 Mac 上的这个轻量服务，再把结果回 `command/result`。它复用本目录的 MediaPipe 模型/特征/分类器（无校准基线，和 `posture_lab.py` 一样先做镜像翻转）：
+
+```bash
+tools/posture_lab/.venv/bin/python tools/posture_lab/posture_service.py --port 8090
+# 可选：--host 0.0.0.0（默认）、--config config.json、--model models/pose_landmarker_lite.task
+```
+
+- `GET /healthz` → `{"ok": true, "service": "posture-infer"}`
+- `POST /infer`，body 为原始 `image/jpeg`（≤2 MB）→ `{result, score, confidence, low_confidence, brightness, person_present}`；`result` 为 `upright/slouch/none`。
+- 固件按 `prov/api_base` 的主机名拼 `:8090/infer`（NVS `prov/posture_url` 可覆盖）；Mac 防火墙需允许局域网入站 8090。
+- 服务未启动时固件会回 `posture_inference_unavailable`，App 抽查超时。
+- 日志每帧一行 `[posture-service] infer result=... score=... conf=... bytes=...`。
+
 ## 数据目录
 
 ```text

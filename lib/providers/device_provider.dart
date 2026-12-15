@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/device.dart';
+import '../services/api/app_api_client.dart';
 import '../services/repositories/smart_bottle_repository.dart';
 import '../services/storage/local_store.dart';
 import 'dependency_providers.dart';
@@ -57,14 +58,32 @@ class DeviceNotifier extends StateNotifier<Device> {
     state = state.copyWith(weightG: weightG);
   }
 
-  Future<void> calibrate() async {
-    await Future<void>.delayed(const Duration(seconds: 1));
-    state = state.copyWith(calibrationErrorG: 0.6);
+  /// 砝码校准，成功返回 null，失败返回给用户看的错误文案。
+  Future<String?> calibrate(double knownG) async {
+    if (!state.online) return '设备离线，校准不可用';
+    try {
+      final weightG = await _repository.calibrateWeight(knownG);
+      state = state.copyWith(weightG: weightG);
+      return null;
+    } on AppApiException catch (error) {
+      return error.message;
+    } catch (_) {
+      return '设备没有响应，稍后再试';
+    }
   }
 
-  Future<void> zero() async {
-    await Future<void>.delayed(const Duration(seconds: 1));
-    state = state.copyWith(weightG: 0, calibrationErrorG: 1.2);
+  /// 空杯归零，成功返回 null，失败返回给用户看的错误文案。
+  Future<String?> zero() async {
+    if (!state.online) return '设备离线，归零不可用';
+    try {
+      final weightG = await _repository.tareWeight();
+      state = state.copyWith(weightG: weightG);
+      return null;
+    } on AppApiException catch (error) {
+      return error.message;
+    } catch (_) {
+      return '设备没有响应，稍后再试';
+    }
   }
 }
 

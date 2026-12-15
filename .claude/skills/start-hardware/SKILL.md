@@ -6,9 +6,27 @@ user-invocable: true
 
 # 启动真机硬件（smart-bottle）
 
-2026-12-13 实测：单块 **ESP32-S3-N16R8-CAM**，IP `192.168.2.174`，设备 ID `s3cam-posture-01`，model `desk-dock-s3`。板载 OV2640；HX711 接 GPIO1/2；ADS1115 + TDS Board V1.0 走 GPIO21/38、0x48；MAX98357A 走 GPIO40/41/42。
+2026-12-15 实测：单块 **ESP32-S3-N16R8-CAM**，IP `192.168.2.174`，当前已通过激活/配网绑定为 `bottle-0001`（硬件 model `smart-bottle-s3`，固件 **1.0.5** 直连 MQTT）。板载 OV2640；HX711 接 GPIO1/2；ADS1115 + TDS Board V1.0 走 GPIO21/38、0x48；MAX98357A 走 GPIO40/41/42。旧固件 `s3cam-posture-01` + `sb-sim bridge` 仅适用于 1.0.2 之前固件；**1.0.3+ 不需要 bridge**，固件自己发 hello/status/heartbeat（含 weight_g/tds_ppm），并订阅 `command`/`reminder/command`/`settings`/`ota/command`。**1.0.4 起固件自己按称重做喝水判定**（`--drink-on-scale` 规则：稳定 ±5 g/3 s，降 ≥15 g 发 `drink drank`、升 ≥15 g 发 `drink refill`，发 drink 前先补发 heartbeat 让 App 台面重量/今日喝水即时更新；tare/calibrate 后重建基线）。**1.0.5 起 MQTT `command` 支持 `tare_weight` / `calibrate_weight`（带 `known_g`），App 设备页「空杯归零 / 砝码校准」已走 `/api/v1/app/weight/tare` / `/weight/calibrate` → 后端 → 固件，写 NVS `hx711` 并回结果；`/weight?offset=<raw>` 可直接恢复 offset。**
 
-最简顺序：`lab.sh up` → 本技能 §1 的 bridge → `start-app` 技能起 App。
+最简顺序：`lab.sh up` → 本技能 §1.0 确认固件直连 + 起 `posture_service.py` → `start-app` 技能起 App。
+
+## 1.0 固件 1.0.3 直连（当前路径）
+
+```bash
+cd /Users/baymax/Code/smart-bottle
+# 坐姿抽查依赖：固件会 POST 到 http://<api_base 主机>:8090/infer
+tools/posture_lab/.venv/bin/python tools/posture_lab/posture_service.py --port 8090 &
+curl -s http://127.0.0.1:8090/healthz          # {"ok":true,...}
+curl -s -o /dev/null -w '%{http_code}\n' http://192.168.2.174/jpg
+# 串口应看到: # mqtt connected device_id=bottle-0001 subs=command,reminder/settings/ota
+# DB 验证: devices.id='bottle-0001' online=1 fw_version=1.0.3 weight_g/tds_ppm 随心跳更新
+```
+
+- 抽查链路：App/后端发 `posture_check` → 固件抓帧 POST `:8090/infer` → 回 `command/result` → 若 slouch/upright 上传快照 `/api/v1/app/posture/snapshot`（record_id=request_id）→ 后端写 `posture_records` → 若是 slouch 后端发 `reminder/command`（预置 WAV URL）→ 固件播 WAV 并回 `reminder` ack（`reminder_events.action=spoken`）。
+- `measure_water` 命令固件直接读 TDS 回 `{"ppm":N}`。
+- 固件 NVS `prov/posture_url` 可覆盖推理地址（默认由 `prov/api_base` 主机名拼 `:8090/infer`）。
+- `ota/command` 目前只打日志，未实现 OTA。
+- 已知未修：本机 Docker 后端容器无法访问板子 LAN `192.168.2.174:80`，`/api/v1/app/posture/live` 返回 503；`claim-auto` 对已有绑定的新设备会返回 403（检查顺序问题）。
 
 ## 0. 前置检查
 
@@ -77,7 +95,7 @@ curl -s http://192.168.2.174:81/tds
 curl -s -o /tmp/s3cam.jpg http://192.168.2.174/jpg && file /tmp/s3cam.jpg
 ```
 
-## 1. 起 bridge（称重/TDS/音频/喝水 → MQTT）
+## 1. 旧固件/桥接模式（1.0.3 固件不需要；仅旧固件或需要 bridge 喝水检测时）
 
 ```bash
 cd /Users/baymax/Code/smart-bottle
@@ -113,7 +131,7 @@ curl -s http://192.168.2.174:81/tone                # 1 kHz 测试音
 
 App 侧按 `start-app` 技能启动；设备页应显示在线、台面重量、TDS。
 
-## 2. 可选：坐姿链路
+## 2. 旧坐姿链路（1.0.3 起已由 §1.0 的 `posture_service.py` + MQTT `posture_check` 取代）
 
 坐姿需要 `posture_lab` 从板子 `/stream` 取图，并把事件 JSONL 喂给 bridge。**不能和上面的 stdin bridge 同时跑同一 device_id**；先停旧的。
 

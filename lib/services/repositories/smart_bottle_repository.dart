@@ -47,6 +47,12 @@ abstract interface class SmartBottleRepository {
 
   Future<WaterReading> measureWater({int low = 300, int high = 500});
 
+  /// 空杯归零：让设备把当前秤重记为 0，返回归零后的重量（g）。
+  Future<int> tareWeight();
+
+  /// 砝码校准：托盘上放已知克数的砝码，返回校准后的重量（g）。
+  Future<int> calibrateWeight(double knownG);
+
   Future<VoiceLibrary> loadVoices();
 
   Future<VoiceClip> addVoice(VoiceDraft draft);

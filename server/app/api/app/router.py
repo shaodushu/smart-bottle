@@ -54,6 +54,9 @@ from app.schemas.app import (
     VoiceSelectIn,
     WaterMeasureIn,
     WaterReadingOut,
+    WeightActionIn,
+    WeightCalibrateIn,
+    WeightCalibrationOut,
 )
 from app.schemas.auth_app import BindDeviceIn
 from app.schemas.provisioning import ClaimCodeOut
@@ -456,6 +459,73 @@ async def measure_water(
         ppm=ppm,
         grade=water_grade(ppm, payload.low, payload.high),  # type: ignore[arg-type]
     )
+
+
+def _weight_calibration_out(data: dict) -> WeightCalibrationOut:
+    raw_scale = data.get("scale")
+    raw_offset = data.get("offset")
+    return WeightCalibrationOut(
+        weight_g=_clamp_int(data.get("weight_g"), 0, 5000),
+        scale=float(raw_scale) if isinstance(raw_scale, (int, float)) else None,
+        offset=int(raw_offset) if isinstance(raw_offset, (int, float)) else None,
+    )
+
+
+def _weight_command_error(error: str) -> HTTPException:
+    detail = {
+        "scale_not_ready": "称重传感器未就绪",
+        "invalid_known_weight": "砝码重量需在 10–5000 g 之间",
+        "scale_invalid_weight": "校准失败：托盘重量异常，请先空杯归零再放砝码",
+    }.get(error, error or "称重操作失败")
+    return HTTPException(status_code=502, detail=detail)
+
+
+@router.post("/weight/tare", response_model=WeightCalibrationOut)
+async def tare_weight(
+    request: Request,
+    payload: WeightActionIn,
+    session: AsyncSession = Depends(get_session),
+    auth: AppAuthContext = Depends(require_app_user),
+) -> WeightCalibrationOut:
+    device, _ = await device_owned_or_404(session, auth.user.id, payload.device_id)
+    if not device.online:
+        raise HTTPException(status_code=409, detail="设备离线，称不了")
+    broker = _broker(request)
+    try:
+        result = await broker.request(device.id, "tare_weight")
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="设备没有响应，靠近一点再试") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail="MQTT 未连接，稍后再试") from exc
+    if not result.get("ok"):
+        raise _weight_command_error(str(result.get("error") or ""))
+    return _weight_calibration_out(result.get("data") or {})
+
+
+@router.post("/weight/calibrate", response_model=WeightCalibrationOut)
+async def calibrate_weight(
+    request: Request,
+    payload: WeightCalibrateIn,
+    session: AsyncSession = Depends(get_session),
+    auth: AppAuthContext = Depends(require_app_user),
+) -> WeightCalibrationOut:
+    device, _ = await device_owned_or_404(session, auth.user.id, payload.device_id)
+    if not device.online:
+        raise HTTPException(status_code=409, detail="设备离线，称不了")
+    broker = _broker(request)
+    try:
+        result = await broker.request(
+            device.id,
+            "calibrate_weight",
+            params={"known_g": payload.known_g},
+        )
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="设备没有响应，靠近一点再试") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail="MQTT 未连接，稍后再试") from exc
+    if not result.get("ok"):
+        raise _weight_command_error(str(result.get("error") or ""))
+    return _weight_calibration_out(result.get("data") or {})
 
 
 @router.get("/posture", response_model=PostureDayOut)

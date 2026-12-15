@@ -204,6 +204,38 @@ curl http://<ip>/tds
 - 1.0.1（`bottle-0001`，NVS 来自标准烧录任务）：连接 `ws://192.168.2.165:8080/mqtt` 成功，日志/后端可见 `# mqtt connected device_id=bottle-0001`、`# mqtt start uri=...`；后端 `devices.online=1`、`fw_version=1.0.1`、`ip=192.168.2.174`、`ssid=ChinaUnicom-FADA`、`rssi_dbm=-60~-62`、`uptime_s`、`device_heartbeats` 每约 30 s 新增一条，事件出现「设备上线」。
 - 1.0.2（同板只刷 app 分区 `0x10000` 保留 NVS，Flash 22.9% / RAM 23.5%）：心跳实际携带 `weight_g=0`、`tds_ppm=106`（干探头漂移 78–225）→ 后端 `devices.fw_version=1.0.2`、`weight_g=0`、`tds_ppm` 随心跳更新，`device_heartbeats` 与 `water_readings(source=heartbeat)` 落库。恢复 `hx711` 标定前曾上报 `weight_g=414223`（未标定原始计数），已在固件 1.0.2 加 `scale=1` 未标定省略保护；恢复 `?scale=401.39&tare=1` 后 `/weight` 读 0.2 g。
 
+### 命令/提醒订阅（固件 1.0.3 起；实测 2026-12-15）
+
+连接成功后固件订阅（client_id 仍需 = `device_id`）：
+
+- `command`：`posture_check` → 抓一帧 JPEG，POST 到 Mac 推理服务 `POST http://<api_base host>:8090/infer`（NVS `prov/posture_url` 可覆盖完整 URL），把服务返回的 `result/score/confidence` 回 `command/result`；若 `result != "none"` 还把同一帧 multipart 上传到 `<api_base>/api/v1/app/posture/snapshot`（`record_id` = 请求 `request_id`），并回带 `record_id` 供后端关联 `frame_id`。`measure_water` → 读当前 TDS 回 `{"ppm":N}`。其他类型回 `unsupported_command`。
+- `reminder/command`：解析 `audio_url`，非静音时先 `playWavUrl` 播后端 WAV（失败回落内置 `playPromptScene` 提示音），再在 `reminder` 回 ack（`event_id/request_id/scene/action/voice_id/reason`）；静音回 `skipped/muted`。
+- `settings`：更新 `muted`/`volume`（0–100）。
+- `ota/command`：目前只记日志，尚未执行 OTA 拉取/写盘。
+- `command/result` 失败时 `ok=false` + `error`（如 `camera_busy`/`camera_unavailable`/`posture_inference_unavailable`/`tds_sensor_unavailable`）。
+- 前提：抽查 `posture_check` 需要 Mac 上运行 `tools/posture_lab/posture_service.py --port 8090`（见 `tools/posture_lab/README.md`）；该服务按当前帧直接分类，不带校准基线。
+- 实测（`bottle-0001`，固件 1.0.3，Flash 23.4% / RAM 23.5%）：`POST /api/v1/app/posture/check` 无人时约 1.5–3 s 返回 HTTP 200 `{"record":null}`；`POST /api/v1/app/water/measure` 返回当前 ppm；模拟 slouch 时（临时 mock 服务）完整走通快照上传→`posture_records`→App frame→后端下发 `reminder/command`（预置 WAV `08abc4b2...`）→串口 `# mqtt reminder ... -> spoken`、`reminder_events` `spoken`。测试完已删 mock 记录与快照，恢复真实 `posture_service.py` 并复测 3 次 `{"record":null}`。注意：曾出现一次 `posture_check` 固件侧短暂失败（后端 12 s 超时），板子 HTTP `/jpg` 也偶发截断；随后均恢复正常，未定位，若复现先看串口 `# posture infer failed ... status=...`。
+
+### 称重喝水判定（固件 1.0.4 起；实测 2026-12-15）
+
+- `loop()` 的 `weightDrinkTick()` 在 MQTT 已连接且 HX711 已标定时每 1 s 采一次重量（`hxLock` 互斥保护，`/weight`、心跳和判定共用），沿用 bridge `--drink-on-scale` 规则：连续 3 s 稳定在 ±5 g 内算稳定；相对基线稳定下降 ≥15 g 发 `.../drink {"kind":"drank","amount_ml":N}`，稳定上升 ≥15 g 发 `{"kind":"refill","amount_ml":N}`，小幅变化只更新基线。无端起/放回语义（本机实际用法是在秤上直接喝/倒）；数据 `event_id` 为固件生成的 UUID，`away_minutes=0`。
+- 每次稳定重量变化（与上次上报差 ≥3 g）会立即发一次 heartbeat，再发 `drink` 事件（同一连接顺序保证后端 app state 先拿到新 `weight_g`），App「台面重量/今日喝水」无需等 30 s 心跳；`/weight?tare=1` 或 `?scale=` 会设置 `drinkRebaseline`，校准/归零后 3 s 重建基线，不会误报喝水。
+- 实测（1.0.4，Flash 23.4% / RAM 23.5%）：上板启动串口 `# drink baseline 86.8 g` → 立即 `# mqtt heartbeat weight=87 tds=128`（无需等 30 s），`devices.fw_version=1.0.4`、`weight_g=87`，`drink_events=0`。用临时模拟重量序列（87→62→92 g，仅替换读数函数，测完恢复源码并重刷）验证：`# drink drank 25 ml (87.0 -> 62.0 g)` → `# mqtt drink drank amount=25`、`# drink refill 30 ml (62.0 -> 92.0 g)` → `# mqtt drink refill amount=30`，后端 `drink_events` 两条 id 1/2（已删除测试行并恢复真实固件）。真实物理增减 ≥15 g 的喝水事件待用户操作复验。
+- 未实现：App 设备页「空杯归零 / 砝码校准」目前仍是本地假实现（`DeviceNotifier.zero/calibrate` 仅延迟改 UI），固件 `/weight?tare=1` / `?scale=` 已可用，但还没有 App→后端→设备命令链路。
+
+### 空杯归零 / 砝码校准命令（固件 1.0.5 起；2026-12-15 实测，App 已接通）
+
+- MQTT `command` 新增：
+  - `tare_weight`：取当前 HX711 raw 写入 `hx711/offset`（NVS），`drinkRebaseline=true`，先补发 heartbeat 再回 `command/result ok=true data={"weight_g":0,"offset":<long>}`；失败 `scale_not_ready`。
+  - `calibrate_weight`（带 `known_g`，10–5000 g）：按 `scale=(raw-offset)/known_g` 写 `hx711/scale`，`drinkRebaseline=true`，先补发 heartbeat 再回 `data={"weight_g":<实测>,"scale":<float>,"offset":<long>}`；错误 `invalid_known_weight` / `scale_not_ready` / `scale_invalid_weight`。新 scale 必须落在 10–100000 counts/g，空托盘/未归零产生的小 raw 差会被拒绝并提示先空杯归零。
+- HTTP `/weight` 新增 `?offset=<long>` 调试参数（配合 `?scale=` 可恢复标定；带 offset/scale 变更也会设 `drinkRebaseline`）。
+- 实测（1.0.5，Flash 23.4% / RAM 23.5%）：
+  - App `POST /api/v1/app/weight/tare` → 200 `{"ok":true,"weight_g":0,"scale":null,"offset":415152}`（1.6 s），`/weight` 读 0.1 g，心跳/DB `weight_g=0`。
+  - 用 `?offset=` 模拟 200 g 负载（`raw-80278`）后 `POST /api/v1/app/weight/calibrate {"known_g":200}` → 200 `{"ok":true,"weight_g":200,"scale":401.4,"offset":335061}`（2.1 s），心跳/DB 变 200；随后 `?offset=415152&scale=401.39` 恢复到空载 0.4 g、DB 0 g。
+  - 空托盘调用 `calibrate_weight 200`：最初因 `delta≈112 counts / 200 = 0.56 counts/g` 被接受（bug），已把下限从 `0.1` 提到 `10.0`；复测返回 HTTP 502 `校准失败：托盘重量异常，请先空杯归零再放砝码`，标定/weight 不变。
+  - 真机物理验证（1.0.4 起）：23:50 用户拿走约 85 g 杯子 → `drink_events` id1 `drank 85 ml`，App 首页显示 1 次/85 ml；23:59 放上约 202 g 重物 → id2 `refill 201 ml`，App 喝水记录显示「加水 不计」。测完模拟 offset 已恢复，未留测试事件。
+- App 改动：`SmartBottleRepository` 新增 `tareWeight()/calibrateWeight(knownG)`，`DeviceNotifier.zero()/calibrate()` 调真实 API（失败 toast 显示后端 detail），设备页「砝码校准」弹窗可输入砝码克数（默认 200，校验 10–5000）；iOS 模拟器与小米 15 APK 已重装。
+
 ## WiFi 凭证
 
 **正常路径是 BLE 配网**：App 绑定设备后搜索 `SB-S3-XXXX`，把 SSID/密码写到

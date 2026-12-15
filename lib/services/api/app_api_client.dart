@@ -268,6 +268,34 @@ class AppApiClient {
     return WaterReading.fromApiJson(decoded as Map<String, dynamic>);
   }
 
+  Future<int> tareWeight(String deviceId) async {
+    final decoded = await _send(
+      'POST',
+      '/app/weight/tare',
+      body: {'device_id': deviceId},
+    );
+    return _weightFromResponse(decoded);
+  }
+
+  Future<int> calibrateWeight(
+    String deviceId, {
+    required double knownG,
+  }) async {
+    final decoded = await _send(
+      'POST',
+      '/app/weight/calibrate',
+      body: {'device_id': deviceId, 'known_g': knownG},
+    );
+    return _weightFromResponse(decoded);
+  }
+
+  int _weightFromResponse(dynamic decoded) {
+    if (decoded is Map<String, dynamic>) {
+      return (decoded['weight_g'] as num?)?.toInt() ?? 0;
+    }
+    return 0;
+  }
+
   Future<PostureDay> loadPosture(String deviceId) async {
     final decoded = await _send(
       'GET',

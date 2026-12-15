@@ -19,6 +19,23 @@
 // Heartbeats carry weight_g (HX711) and tds_ppm (ADS1115 AIN1, DFRobot curve
 // at the 25 C reference) when those sensors are present and return a sample.
 //
+// MQTT commands: the firmware subscribes to .../command, .../reminder/command,
+// .../settings and .../ota/command. It answers measure_water (TDS),
+// posture_check, tare_weight (zero offset to current raw) and calibrate_weight
+// (known_g -> new counts/g scale; both persist in NVS hx711 and reset the drink
+// baseline) on .../command/result, plays reminder/command audio (WAV URL
+// or built-in prompt tones) and publishes a .../reminder ack. posture_check
+// captures one JPEG and POSTs it to the Mac posture inference helper
+// (tools/posture_lab/posture_service.py; URL = prov/posture_url, or
+// http://<api_base host>:8090/infer), then uploads the snapshot to the backend
+// for App review. There is no on-device pose model.
+//
+// Weighing/drink detection: HX711 is sampled every second while MQTT is
+// connected. Using the same on-scale rules as sb-sim bridge --drink-on-scale
+// (stable +/-5 g for 3 s, trigger >=15 g), a stable drop publishes a .../drink
+// {kind:"drank"} event, a stable rise {kind:"refill"}, and weight changes also
+// trigger an early heartbeat so the App sees the new weight immediately.
+//
 // WiFi credentials are written at pairing time over BLE and stored in NVS
 // (namespace "wifi", keys "ssid"/"pass"). secrets.h (gitignored) is only the
 // factory/prototype fallback when NVS is empty; without either the firmware
@@ -43,7 +60,9 @@
 #include "esp_http_client.h"
 #include "esp_http_server.h"
 #include "esp_psram.h"
+#include "esp_random.h"
 #include "esp_timer.h"
+#include "freertos/semphr.h"
 #include "mqtt_client.h"  // esp-mqtt from the Arduino core (supports ws:// URIs)
 
 #if __has_include("secrets.h")
@@ -99,9 +118,14 @@
 #define ADS1115_CONFIG_AIN1 0xD383
 
 #define PART_BOUNDARY "123456789000000000000987654321"
-#define FW_VERSION "1.0.2"
+#define FW_VERSION "1.0.5"
 #define MODEL "smart-bottle-s3"
 #define CHIP "esp32s3"
+// Mac posture inference helper (tools/posture_lab/posture_service.py).
+// prov/posture_url overrides this derived http://<api_base host>:PORT/infer.
+#ifndef POSTURE_INFER_PORT
+#define POSTURE_INFER_PORT 8090
+#endif
 #ifndef MQTT_HEARTBEAT_INTERVAL_MS
 #define MQTT_HEARTBEAT_INTERVAL_MS 30000UL
 #endif
@@ -127,6 +151,8 @@ static const char *STREAM_PART = "Content-Type: image/jpeg\r\nContent-Length: %u
 
 static httpd_handle_t server = NULL;
 static httpd_handle_t audioServer = NULL;
+static SemaphoreHandle_t cameraLock = NULL;
+static SemaphoreHandle_t audioLock = NULL;
 static size_t psramSize = 0;
 static uint16_t frameWidth = 0;
 static uint16_t frameHeight = 0;
@@ -144,6 +170,10 @@ static Preferences hxPrefs;
 static bool hxBegun = false;
 static float hxCountsPerGram = 1.0f;
 static long hxZeroOffset = 0;
+static SemaphoreHandle_t hxLock = NULL;
+// Set by /weight?tare=1 or ?scale=... so the drink detector re-baselines
+// instead of reporting the calibration change as a drink/refill.
+static volatile bool drinkRebaseline = false;
 
 static void logLine(const char *fmt, ...) {
   char buf[192];
@@ -298,6 +328,7 @@ static String provApiBase;
 static String provMqttUri;
 static String provMqttUser;
 static String provMqttPass;
+static String provPostureUrl;
 
 static void loadProvisioningIdentity() {
   provPrefs.begin("prov", true);
@@ -307,6 +338,7 @@ static void loadProvisioningIdentity() {
   provMqttUri = provPrefs.getString("mqtt_uri", "");
   provMqttUser = provPrefs.getString("mqtt_user", "");
   provMqttPass = provPrefs.getString("mqtt_pass", "");
+  provPostureUrl = provPrefs.getString("posture_url", "");
   provPrefs.end();
   if (provDeviceId.length() == 0) {
     logLine("# prov identity missing (factory NVS not written)");
@@ -391,6 +423,33 @@ static unsigned long lastMqttHeartbeatMs = 0;
 static String mqttUsername;
 static char mqttWillTopic[160];
 static char mqttWillPayload[192];
+// Last settings message from the backend (retained .../settings topic).
+static bool fwMuted = false;
+static int fwVolume = 60;
+
+struct PostureCheckArgs {
+  String requestId;
+};
+struct CommandArgs {
+  String requestId;
+  String type;
+};
+struct WeightCommandArgs {
+  String requestId;
+  String type;
+  double knownG;
+};
+struct ReminderArgs {
+  String requestId;
+  String scene;
+  String voiceId;
+  String audioUrl;
+};
+
+static void postureCheckTask(void *arg);
+static void measureWaterTask(void *arg);
+static void weightCommandTask(void *arg);
+static void reminderTask(void *arg);
 
 static String jsonEscape(const String &in) {
   String out;
@@ -417,6 +476,119 @@ static String jsonEscape(const String &in) {
   return out;
 }
 
+// Minimal JSON readers for small MQTT command payloads (no extra library).
+static bool jsonFindValue(const String &json, const char *key, int *posOut) {
+  String pat = "\"";
+  pat += key;
+  pat += "\"";
+  int idx = json.indexOf(pat);
+  if (idx < 0) {
+    return false;
+  }
+  int p = idx + (int)pat.length();
+  while (p < (int)json.length() && isspace((unsigned char)json[p])) {
+    p++;
+  }
+  if (p >= (int)json.length() || json[p] != ':') {
+    return false;
+  }
+  p++;
+  while (p < (int)json.length() && isspace((unsigned char)json[p])) {
+    p++;
+  }
+  if (p >= (int)json.length()) {
+    return false;
+  }
+  *posOut = p;
+  return true;
+}
+
+static bool jsonGetString(const String &json, const char *key, String &out) {
+  int p = 0;
+  if (!jsonFindValue(json, key, &p) || json[p] != '"') {
+    return false;
+  }
+  p++;
+  String val;
+  val.reserve(48);
+  while (p < (int)json.length()) {
+    char c = json[p++];
+    if (c == '"') {
+      out = val;
+      return true;
+    }
+    if (c == '\\' && p < (int)json.length()) {
+      char e = json[p++];
+      switch (e) {
+        case 'n': val += '\n'; break;
+        case 'r': val += '\r'; break;
+        case 't': val += '\t'; break;
+        case 'u': {
+          if (p + 4 <= (int)json.length()) {
+            char hex[5] = {json[p], json[p + 1], json[p + 2], json[p + 3], 0};
+            long cp = strtol(hex, nullptr, 16);
+            if (cp > 0 && cp < 0x80) {
+              val += (char)cp;
+            }
+            p += 4;
+          }
+          break;
+        }
+        default: val += e; break;
+      }
+    } else {
+      val += c;
+    }
+  }
+  return false;
+}
+
+static bool jsonGetLong(const String &json, const char *key, long &out) {
+  int p = 0;
+  if (!jsonFindValue(json, key, &p)) {
+    return false;
+  }
+  char *end = nullptr;
+  const char *start = json.c_str() + p;
+  long v = strtol(start, &end, 10);
+  if (end == start) {
+    return false;
+  }
+  out = v;
+  return true;
+}
+
+static bool jsonGetDouble(const String &json, const char *key, double &out) {
+  int p = 0;
+  if (!jsonFindValue(json, key, &p)) {
+    return false;
+  }
+  char *end = nullptr;
+  const char *start = json.c_str() + p;
+  double v = strtod(start, &end);
+  if (end == start) {
+    return false;
+  }
+  out = v;
+  return true;
+}
+
+static bool jsonGetBool(const String &json, const char *key, bool &out) {
+  int p = 0;
+  if (!jsonFindValue(json, key, &p)) {
+    return false;
+  }
+  if (strncmp(json.c_str() + p, "true", 4) == 0) {
+    out = true;
+    return true;
+  }
+  if (strncmp(json.c_str() + p, "false", 5) == 0) {
+    out = false;
+    return true;
+  }
+  return false;
+}
+
 static int publishMqtt(const char *suffix, const String &payload, bool retain) {
   if (mqttClient == nullptr || !mqttConnected) {
     return -1;
@@ -427,6 +599,75 @@ static int publishMqtt(const char *suffix, const String &payload, bool retain) {
   // enqueue() is non-blocking; publish() can block the loop for up to 10 s.
   return esp_mqtt_client_enqueue(mqttClient, topic, payload.c_str(),
                                  (int)payload.length(), 1, retain, false);
+}
+
+static void publishCommandResult(const String &requestId, const String &type,
+                                 bool ok, const String &dataJson,
+                                 const String &error) {
+  String payload;
+  payload.reserve(256 + dataJson.length());
+  payload += "{\"v\":1,\"device_id\":\"";
+  payload += jsonEscape(provDeviceId);
+  payload += "\",\"request_id\":\"";
+  payload += jsonEscape(requestId);
+  payload += "\",\"type\":\"";
+  payload += jsonEscape(type);
+  payload += "\",\"ok\":";
+  payload += (ok ? "true" : "false");
+  if (ok) {
+    payload += ",\"data\":";
+    payload += dataJson;
+  } else {
+    payload += ",\"error\":\"";
+    payload += jsonEscape(error);
+    payload += "\"";
+  }
+  payload += "}";
+  if (publishMqtt("command/result", payload, false) < 0) {
+    logLine("# mqtt command/result enqueue failed");
+  }
+  logLine("# mqtt command/result id=%s type=%s ok=%d", requestId.c_str(),
+          type.c_str(), ok ? 1 : 0);
+}
+
+static void publishReminderAck(const ReminderArgs &args, const char *action,
+                               const char *reason) {
+  String payload;
+  payload.reserve(320);
+  payload += "{\"v\":1,\"device_id\":\"";
+  payload += jsonEscape(provDeviceId);
+  payload += "\",\"event_id\":\"";
+  payload += jsonEscape(args.requestId);
+  payload += "\",\"request_id\":\"";
+  payload += jsonEscape(args.requestId);
+  payload += "\",\"scene\":\"";
+  payload += jsonEscape(args.scene);
+  payload += "\",\"action\":\"";
+  payload += action;
+  payload += "\",\"voice_id\":";
+  if (args.voiceId.length() > 0) {
+    payload += "\"";
+    payload += jsonEscape(args.voiceId);
+    payload += "\"";
+  } else {
+    payload += "null";
+  }
+  payload += ",\"reason\":";
+  if (reason != nullptr && reason[0] != '\0') {
+    payload += "\"";
+    payload += reason;
+    payload += "\"";
+  } else {
+    payload += "null";
+  }
+  payload += "}";
+  if (publishMqtt("reminder", payload, false) < 0) {
+    logLine("# mqtt reminder ack enqueue failed");
+  }
+  logLine("# mqtt reminder scene=%s voice=%s -> %s%s%s", args.scene.c_str(),
+          args.voiceId.c_str(), action,
+          (reason != nullptr && reason[0] != '\0') ? " reason=" : "",
+          (reason != nullptr && reason[0] != '\0') ? reason : "");
 }
 
 static void sendMqttHello() {
@@ -516,13 +757,24 @@ static void sendMqttHeartbeat() {
 
 static void mqttEventHandler(void *, esp_event_base_t, int32_t eventId,
                              void *eventData) {
-  (void)eventData;
+  esp_mqtt_event_handle_t event = (esp_mqtt_event_handle_t)eventData;
   switch (static_cast<esp_mqtt_event_id_t>(eventId)) {
-    case MQTT_EVENT_CONNECTED:
+    case MQTT_EVENT_CONNECTED: {
       mqttConnected = true;
       mqttJustConnected = true;
-      logLine("# mqtt connected device_id=%s", provDeviceId.c_str());
+      const char *suffixes[] = {"command", "reminder/command", "settings",
+                                "ota/command"};
+      char topic[160];
+      for (const char *suffix : suffixes) {
+        snprintf(topic, sizeof(topic), "smartbottle/v1/devices/%s/%s",
+                 provDeviceId.c_str(), suffix);
+        esp_mqtt_client_subscribe(event->client, topic, 1);
+      }
+      logLine(
+          "# mqtt connected device_id=%s subs=command,reminder/settings/ota",
+          provDeviceId.c_str());
       break;
+    }
     case MQTT_EVENT_DISCONNECTED:
       mqttConnected = false;
       logLine("# mqtt disconnected");
@@ -530,6 +782,125 @@ static void mqttEventHandler(void *, esp_event_base_t, int32_t eventId,
     case MQTT_EVENT_ERROR:
       logLine("# mqtt error");
       break;
+    case MQTT_EVENT_DATA: {
+      if (event == nullptr || event->topic == nullptr ||
+          event->data == nullptr) {
+        break;
+      }
+      if (event->data_len != event->total_data_len) {
+        logLine("# mqtt data fragmented len=%d total=%d ignored",
+                event->data_len, event->total_data_len);
+        break;
+      }
+      String topic(event->topic, event->topic_len);
+      String payload(event->data, event->data_len);
+      if (topic.endsWith("/reminder/command")) {
+        String requestId;
+        String scene;
+        String voiceId;
+        String audioUrl;
+        jsonGetString(payload, "request_id", requestId);
+        jsonGetString(payload, "scene", scene);
+        jsonGetString(payload, "voice_id", voiceId);
+        jsonGetString(payload, "audio_url", audioUrl);
+        if (requestId.length() == 0) {
+          logLine("# mqtt reminder/command missing request_id");
+          break;
+        }
+        ReminderArgs *args = new ReminderArgs();
+        args->requestId = requestId;
+        args->scene = scene.length() > 0 ? scene : String("drink");
+        args->voiceId = voiceId;
+        args->audioUrl = audioUrl;
+        logLine("# mqtt reminder/command id=%s scene=%s voice=%s url=%s",
+                args->requestId.c_str(), args->scene.c_str(),
+                args->voiceId.c_str(),
+                args->audioUrl.length() > 0 ? args->audioUrl.c_str() : "-");
+        if (xTaskCreate(reminderTask, "sb-remind", 8192, args, 1, nullptr) !=
+            pdPASS) {
+          logLine("# sb-remind task create failed");
+          delete args;
+        }
+      } else if (topic.endsWith("/ota/command")) {
+        String requestId;
+        jsonGetString(payload, "request_id", requestId);
+        logLine("# mqtt ota/command id=%s ignored (data transfer not implemented)",
+                requestId.c_str());
+      } else if (topic.endsWith("/command")) {
+        String type;
+        String requestId;
+        jsonGetString(payload, "type", type);
+        jsonGetString(payload, "request_id", requestId);
+        if (requestId.length() == 0) {
+          logLine("# mqtt command missing request_id");
+          break;
+        }
+        if (type == "posture_check") {
+          logLine("# mqtt command posture_check id=%s", requestId.c_str());
+          PostureCheckArgs *args = new PostureCheckArgs();
+          args->requestId = requestId;
+          if (xTaskCreate(postureCheckTask, "sb-posture", 10240, args, 1,
+                          nullptr) != pdPASS) {
+            logLine("# sb-posture task create failed");
+            delete args;
+            publishCommandResult(requestId, type, false, String(),
+                                 "task_create_failed");
+          }
+        } else if (type == "measure_water") {
+          logLine("# mqtt command measure_water id=%s", requestId.c_str());
+          CommandArgs *args = new CommandArgs();
+          args->requestId = requestId;
+          args->type = type;
+          if (xTaskCreate(measureWaterTask, "sb-tds", 4096, args, 1, nullptr) !=
+              pdPASS) {
+            logLine("# sb-tds task create failed");
+            delete args;
+            publishCommandResult(requestId, type, false, String(),
+                                 "task_create_failed");
+          }
+        } else if (type == "tare_weight" || type == "calibrate_weight") {
+          double knownG = 0.0;
+          if (type == "calibrate_weight" &&
+              !jsonGetDouble(payload, "known_g", knownG)) {
+            logLine("# mqtt command calibrate_weight id=%s missing known_g",
+                    requestId.c_str());
+            publishCommandResult(requestId, type, false, String(),
+                                 "invalid_known_weight");
+          } else {
+            logLine("# mqtt command %s id=%s known_g=%.1f", type.c_str(),
+                    requestId.c_str(), knownG);
+            WeightCommandArgs *args = new WeightCommandArgs();
+            args->requestId = requestId;
+            args->type = type;
+            args->knownG = knownG;
+            if (xTaskCreate(weightCommandTask, "sb-weightcmd", 4096, args, 1,
+                            nullptr) != pdPASS) {
+              logLine("# sb-weightcmd task create failed");
+              delete args;
+              publishCommandResult(requestId, type, false, String(),
+                                   "task_create_failed");
+            }
+          }
+        } else {
+          logLine("# mqtt command unsupported type=%s", type.c_str());
+          publishCommandResult(requestId, type, false, String(),
+                               "unsupported_command");
+        }
+      } else if (topic.endsWith("/settings")) {
+        bool muted = fwMuted;
+        long volume = fwVolume;
+        if (jsonGetBool(payload, "muted", muted)) {
+          fwMuted = muted;
+        }
+        if (jsonGetLong(payload, "volume", volume)) {
+          if (volume < 0) volume = 0;
+          if (volume > 100) volume = 100;
+          fwVolume = (int)volume;
+        }
+        logLine("# mqtt settings muted=%d volume=%d", fwMuted ? 1 : 0, fwVolume);
+      }
+      break;
+    }
     default:
       break;
   }
@@ -567,7 +938,8 @@ static void startMqttIfProvisioned() {
   cfg.session.last_will.retain = 1;
   cfg.session.keepalive = 30;
   cfg.network.reconnect_timeout_ms = 5000;
-  cfg.buffer.size = 1024;
+  cfg.buffer.size = 2048;
+  cfg.buffer.out_size = 1024;
 
   mqttClient = esp_mqtt_client_init(&cfg);
   if (mqttClient == nullptr) {
@@ -772,8 +1144,10 @@ static void startBleProvisioning() {
 }
 
 static esp_err_t jpgHandler(httpd_req_t *req) {
+  if (cameraLock != NULL) xSemaphoreTake(cameraLock, portMAX_DELAY);
   camera_fb_t *fb = esp_camera_fb_get();
   if (!fb) {
+    if (cameraLock != NULL) xSemaphoreGive(cameraLock);
     logLine("JPEG: empty");
     httpd_resp_send_500(req);
     return ESP_FAIL;
@@ -783,6 +1157,7 @@ static esp_err_t jpgHandler(httpd_req_t *req) {
   httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   esp_err_t res = httpd_resp_send(req, (const char *)fb->buf, fb->len);
   esp_camera_fb_return(fb);
+  if (cameraLock != NULL) xSemaphoreGive(cameraLock);
   if (res == ESP_OK) {
     framesServed++;
   }
@@ -801,8 +1176,10 @@ static esp_err_t streamHandler(httpd_req_t *req) {
   char partBuf[96];
 
   while (true) {
+    if (cameraLock != NULL) xSemaphoreTake(cameraLock, portMAX_DELAY);
     camera_fb_t *fb = esp_camera_fb_get();
     if (!fb) {
+      if (cameraLock != NULL) xSemaphoreGive(cameraLock);
       logLine("JPEG: empty");
       res = ESP_FAIL;
       break;
@@ -818,6 +1195,7 @@ static esp_err_t streamHandler(httpd_req_t *req) {
       res = httpd_resp_send_chunk(req, (const char *)fb->buf, fb->len);
     }
     esp_camera_fb_return(fb);
+    if (cameraLock != NULL) xSemaphoreGive(cameraLock);
 
     if (res != ESP_OK) {
       break;  // client went away
@@ -1076,10 +1454,16 @@ static bool readHeartbeatWeightG(long *gramsOut) {
   if (hxCountsPerGram == 1.0f) {
     return false;
   }
-  if (!hx711.wait_ready_timeout(300, 10)) {
+  if (hxLock != NULL) xSemaphoreTake(hxLock, portMAX_DELAY);
+  bool ready = hx711.wait_ready_timeout(300, 10);
+  long raw = 0;
+  if (ready) {
+    raw = hx711.read_average(3);
+  }
+  if (hxLock != NULL) xSemaphoreGive(hxLock);
+  if (!ready) {
     return false;
   }
-  long raw = hx711.read_average(3);
   float grams = (float)(raw - hxZeroOffset) / hxCountsPerGram;
   if (!isfinite(grams)) {
     return false;
@@ -1120,6 +1504,169 @@ static bool readHeartbeatTdsPpm(int *ppmOut) {
   return true;
 }
 
+// ---------------------------------------------------------------------------
+// On-scale drink detection (HX711)
+//
+// Matches the bridge's --drink-on-scale rules used on this prototype: the
+// bottle stays on the scale while drinking/pouring. A stable weight (+/-5 g
+// for 3 s) that is >=15 g below the baseline publishes kind=drank, >=15 g
+// above publishes kind=refill (1 g ~= 1 ml); smaller changes just move the
+// baseline. Weight changes also trigger an early heartbeat so the App's
+// "台面重量" updates within a few seconds instead of waiting 30 s.
+// ---------------------------------------------------------------------------
+static const float DRINK_TOLERANCE_G = 5.0f;
+static const float DRINK_TRIGGER_G = 15.0f;
+static const unsigned long DRINK_STABLE_MS = 3000UL;
+static const unsigned long DRINK_SAMPLE_MS = 1000UL;
+static bool drinkHasBaseline = false;
+static float drinkBaselineG = 0.0f;
+static bool drinkHasCandidate = false;
+static float drinkCandidateG = 0.0f;
+static unsigned long drinkCandidateSinceMs = 0;
+static unsigned long lastDrinkSampleMs = 0;
+static float lastReportedWeightG = -1000.0f;
+
+static bool readDrinkWeightG(float *gramsOut) {
+  if (!hxBegun || hxCountsPerGram == 1.0f || hxLock == NULL) {
+    return false;
+  }
+  xSemaphoreTake(hxLock, portMAX_DELAY);
+  bool ok = false;
+  if (hx711.wait_ready_timeout(120, 10)) {
+    long raw = hx711.read_average(1);
+    float grams = (float)(raw - hxZeroOffset) / hxCountsPerGram;
+    if (isfinite(grams)) {
+      *gramsOut = grams;
+      ok = true;
+    }
+  }
+  xSemaphoreGive(hxLock);
+  return ok;
+}
+
+static String newMqttEventId() {
+  uint32_t a = esp_random();
+  uint32_t b = esp_random();
+  uint32_t c = esp_random();
+  uint32_t d = esp_random();
+  char buf[40];
+  snprintf(buf, sizeof(buf), "%08lx-%04lx-4%03lx-%04lx-%04lx%08lx",
+           (unsigned long)a, (unsigned long)(b >> 16),
+           (unsigned long)(b & 0x0fff),
+           (unsigned long)(0x8000UL | ((c >> 16) & 0x3fffUL)),
+           (unsigned long)(c & 0xffffUL), (unsigned long)d);
+  return String(buf);
+}
+
+static void publishDrinkEvent(const char *kind, int amountMl) {
+  String payload;
+  payload.reserve(224);
+  payload += "{\"v\":1,\"device_id\":\"";
+  payload += jsonEscape(provDeviceId);
+  payload += "\",\"event_id\":\"";
+  payload += newMqttEventId();
+  payload += "\",\"kind\":\"";
+  payload += kind;
+  payload += "\",\"amount_ml\":";
+  payload += String(amountMl);
+  payload += ",\"away_minutes\":0}";
+  if (publishMqtt("drink", payload, false) < 0) {
+    logLine("# mqtt drink %s enqueue failed", kind);
+    return;
+  }
+  logLine("# mqtt drink %s amount=%d", kind, amountMl);
+}
+
+static void maybeReportWeightChange(float stableG, unsigned long now) {
+  if (!mqttConnected) {
+    return;
+  }
+  if (lastReportedWeightG > -500.0f &&
+      fabsf(stableG - lastReportedWeightG) < 3.0f) {
+    return;
+  }
+  sendMqttHeartbeat();
+  lastMqttHeartbeatMs = now;
+  lastReportedWeightG = stableG;
+}
+
+static void weightDrinkTick() {
+  if (!hxBegun) {
+    return;
+  }
+  unsigned long now = millis();
+  if (lastDrinkSampleMs != 0 &&
+      (unsigned long)(now - lastDrinkSampleMs) < DRINK_SAMPLE_MS) {
+    return;
+  }
+  lastDrinkSampleMs = now;
+  if (!mqttConnected) {
+    drinkHasBaseline = false;
+    drinkHasCandidate = false;
+    return;
+  }
+  if (drinkRebaseline) {
+    drinkRebaseline = false;
+    drinkHasBaseline = false;
+    drinkHasCandidate = false;
+  }
+  float rawGrams = 0.0f;
+  if (!readDrinkWeightG(&rawGrams)) {
+    return;
+  }
+  float weight = rawGrams < 0.0f ? 0.0f : rawGrams;
+
+  if (!drinkHasBaseline) {
+    if (!drinkHasCandidate ||
+        fabsf(weight - drinkCandidateG) > DRINK_TOLERANCE_G) {
+      drinkCandidateG = weight;
+      drinkCandidateSinceMs = now;
+      drinkHasCandidate = true;
+      return;
+    }
+    if ((unsigned long)(now - drinkCandidateSinceMs) < DRINK_STABLE_MS) {
+      return;
+    }
+    drinkBaselineG = drinkCandidateG;
+    drinkHasBaseline = true;
+    drinkHasCandidate = false;
+    logLine("# drink baseline %.1f g", drinkBaselineG);
+    maybeReportWeightChange(drinkBaselineG, now);
+    return;
+  }
+
+  if (!drinkHasCandidate ||
+      fabsf(weight - drinkCandidateG) > DRINK_TOLERANCE_G) {
+    drinkCandidateG = weight;
+    drinkCandidateSinceMs = now;
+    drinkHasCandidate = true;
+    return;
+  }
+  if ((unsigned long)(now - drinkCandidateSinceMs) < DRINK_STABLE_MS) {
+    return;
+  }
+  float stableWeight = drinkCandidateG;
+  float delta = drinkBaselineG - stableWeight;
+  const char *kind = nullptr;
+  int amountMl = 0;
+  if (delta >= DRINK_TRIGGER_G) {
+    kind = "drank";
+    amountMl = (int)lroundf(delta);
+  } else if (delta <= -DRINK_TRIGGER_G) {
+    kind = "refill";
+    amountMl = (int)lroundf(-delta);
+  }
+  float previousBaseline = drinkBaselineG;
+  drinkBaselineG = stableWeight;
+  drinkHasCandidate = false;
+  maybeReportWeightChange(stableWeight, now);
+  if (kind != nullptr && amountMl > 0) {
+    logLine("# drink %s %d ml (%.1f -> %.1f g)", kind, amountMl,
+            previousBaseline, stableWeight);
+    publishDrinkEvent(kind, amountMl);
+  }
+}
+
 static esp_err_t weightHandler(httpd_req_t *req) {
   initHx711();  // also opens the NVS namespace before any putFloat/putLong
 
@@ -1127,6 +1674,8 @@ static esp_err_t weightHandler(httpd_req_t *req) {
   char value[32] = "";
   bool doTare = false;
   float requestedScale = 0.0f;
+  long requestedOffset = 0;
+  bool hasRequestedOffset = false;
   if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
     if (httpd_query_key_value(query, "tare", value, sizeof(value)) == ESP_OK) {
       doTare = strcmp(value, "1") == 0 || strcmp(value, "true") == 0;
@@ -1138,15 +1687,33 @@ static esp_err_t weightHandler(httpd_req_t *req) {
         requestedScale = parsed;
       }
     }
+    if (httpd_query_key_value(query, "offset", value, sizeof(value)) == ESP_OK) {
+      char *end = NULL;
+      long parsed = strtol(value, &end, 10);
+      if (end != value) {
+        requestedOffset = parsed;
+        hasRequestedOffset = true;
+      }
+    }
   }
+
+  if (hxLock != NULL) xSemaphoreTake(hxLock, portMAX_DELAY);
   if (requestedScale > 0.0f) {
     hxCountsPerGram = requestedScale;
     hxPrefs.putFloat("scale", hxCountsPerGram);
     if (hxBegun) {
       hx711.set_scale(hxCountsPerGram);
     }
+    drinkRebaseline = true;
   }
-
+  if (hasRequestedOffset) {
+    hxZeroOffset = requestedOffset;
+    hxPrefs.putLong("offset", hxZeroOffset);
+    if (hxBegun) {
+      hx711.set_offset(hxZeroOffset);
+    }
+    drinkRebaseline = true;
+  }
   // HX711 converts at ~10 Hz: wait up to 300 ms so a request right after the
   // previous read still returns a sample instead of a spurious ready:false.
   bool ready = hxBegun && hx711.wait_ready_timeout(300, 10);
@@ -1158,11 +1725,13 @@ static esp_err_t weightHandler(httpd_req_t *req) {
     hxZeroOffset = raw;
     hx711.set_offset(hxZeroOffset);
     hxPrefs.putLong("offset", hxZeroOffset);
+    drinkRebaseline = true;
   }
   float grams = 0.0f;
   if (ready) {
     grams = (float)(raw - hxZeroOffset) / hxCountsPerGram;
   }
+  if (hxLock != NULL) xSemaphoreGive(hxLock);
 
   char buf[224];
   snprintf(
@@ -1544,6 +2113,410 @@ static esp_err_t playUrlHandler(httpd_req_t *req) {
   return httpd_resp_send(req, "{\"ok\":true}", HTTPD_RESP_USE_STRLEN);
 }
 
+// ---------------------------------------------------------------------------
+// MQTT command / reminder implementations (tasks spawned from the MQTT event
+// handler so audio playback and HTTP calls never block the MQTT task).
+// ---------------------------------------------------------------------------
+static uint8_t *captureJpegCopy(size_t *lenOut) {
+  *lenOut = 0;
+  if (cameraLock == NULL) {
+    return nullptr;
+  }
+  xSemaphoreTake(cameraLock, portMAX_DELAY);
+  camera_fb_t *fb = esp_camera_fb_get();
+  uint8_t *copy = nullptr;
+  if (fb != nullptr && fb->len > 0) {
+    copy = (uint8_t *)malloc(fb->len);
+    if (copy != nullptr) {
+      memcpy(copy, fb->buf, fb->len);
+      *lenOut = fb->len;
+    }
+  }
+  if (fb != nullptr) {
+    esp_camera_fb_return(fb);
+  }
+  xSemaphoreGive(cameraLock);
+  return copy;
+}
+
+static String resolvePostureInferUrl() {
+  if (provPostureUrl.length() > 0) {
+    return provPostureUrl;
+  }
+  String base = provApiBase;
+  while (base.endsWith("/")) {
+    base.remove(base.length() - 1);
+  }
+  int scheme = base.indexOf("://");
+  int hostStart = scheme >= 0 ? scheme + 3 : 0;
+  int hostEnd = base.length();
+  int slash = base.indexOf('/', hostStart);
+  if (slash >= 0) {
+    hostEnd = slash;
+  }
+  String hostPort = base.substring(hostStart, hostEnd);
+  int colon = hostPort.indexOf(':');
+  String host = colon >= 0 ? hostPort.substring(0, colon) : hostPort;
+  if (host.length() == 0) {
+    return "";
+  }
+  return "http://" + host + ":" + String(POSTURE_INFER_PORT) + "/infer";
+}
+
+static bool inferPostureFrame(const String &url, const uint8_t *jpg, size_t len,
+                              String &respOut, int *statusOut) {
+  if (url.length() == 0 || jpg == nullptr || len == 0) {
+    return false;
+  }
+  esp_http_client_config_t cfg = {};
+  cfg.url = url.c_str();
+  cfg.timeout_ms = 15000;
+  cfg.buffer_size = 1024;
+  cfg.method = HTTP_METHOD_POST;
+  esp_http_client_handle_t client = esp_http_client_init(&cfg);
+  if (client == nullptr) {
+    return false;
+  }
+  esp_http_client_set_header(client, "Content-Type", "image/jpeg");
+  bool ok = false;
+  if (esp_http_client_open(client, (int)len) == ESP_OK) {
+    size_t sent = 0;
+    while (sent < len) {
+      int n = esp_http_client_write(client, (const char *)(jpg + sent),
+                                    (int)(len - sent));
+      if (n <= 0) {
+        break;
+      }
+      sent += (size_t)n;
+    }
+    if (sent == len) {
+      esp_http_client_fetch_headers(client);
+      int status = esp_http_client_get_status_code(client);
+      if (statusOut != nullptr) {
+        *statusOut = status;
+      }
+      if (status == 200) {
+        char buf[512];
+        String body;
+        while (body.length() < 2048) {
+          int n = esp_http_client_read(client, buf, sizeof(buf) - 1);
+          if (n <= 0) {
+            break;
+          }
+          buf[n] = '\0';
+          body += buf;
+        }
+        if (body.length() > 0) {
+          respOut = body;
+          ok = true;
+        }
+      }
+    }
+  }
+  esp_http_client_close(client);
+  esp_http_client_cleanup(client);
+  return ok;
+}
+
+static bool uploadPostureSnapshot(const String &apiBase, const String &recordId,
+                                  const char *kind, long score,
+                                  double confidence, const uint8_t *jpg,
+                                  size_t len) {
+  if (apiBase.length() == 0 || jpg == nullptr || len == 0) {
+    return false;
+  }
+  String base = apiBase;
+  while (base.endsWith("/")) {
+    base.remove(base.length() - 1);
+  }
+  String url = base + "/api/v1/app/posture/snapshot";
+  String boundary = "----sbfw" + String((unsigned long)millis());
+  String pre;
+  pre.reserve(640);
+  pre += "--" + boundary +
+         "\r\nContent-Disposition: form-data; name=\"device_id\"\r\n\r\n" +
+         provDeviceId + "\r\n";
+  pre += "--" + boundary +
+         "\r\nContent-Disposition: form-data; name=\"record_id\"\r\n\r\n" +
+         recordId + "\r\n";
+  pre += "--" + boundary +
+         "\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\n" +
+         String(kind) + "\r\n";
+  pre += "--" + boundary +
+         "\r\nContent-Disposition: form-data; name=\"score\"\r\n\r\n" +
+         String(score) + "\r\n";
+  pre += "--" + boundary +
+         "\r\nContent-Disposition: form-data; name=\"confidence\"\r\n\r\n" +
+         String(confidence, 3) + "\r\n";
+  pre += "--" + boundary +
+         "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"frame.jpg\"\r\n"
+         "Content-Type: image/jpeg\r\n\r\n";
+  String post = "\r\n--" + boundary + "--\r\n";
+  size_t total = pre.length() + len + post.length();
+  uint8_t *body = (uint8_t *)malloc(total);
+  if (body == nullptr) {
+    return false;
+  }
+  memcpy(body, pre.c_str(), pre.length());
+  memcpy(body + pre.length(), jpg, len);
+  memcpy(body + pre.length() + len, post.c_str(), post.length());
+  String contentType = "multipart/form-data; boundary=" + boundary;
+
+  esp_http_client_config_t cfg = {};
+  cfg.url = url.c_str();
+  cfg.timeout_ms = 8000;
+  cfg.buffer_size = 2048;
+  cfg.method = HTTP_METHOD_POST;
+  esp_http_client_handle_t client = esp_http_client_init(&cfg);
+  bool ok = false;
+  if (client != nullptr) {
+    esp_http_client_set_header(client, "Content-Type", contentType.c_str());
+    esp_http_client_set_post_field(client, (const char *)body, (int)total);
+    esp_err_t err = esp_http_client_perform(client);
+    int status = esp_http_client_get_status_code(client);
+    ok = err == ESP_OK && status >= 200 && status < 300;
+    logLine("# posture snapshot upload status=%d err=%d bytes=%u", status,
+            (int)err, (unsigned)len);
+    esp_http_client_cleanup(client);
+  }
+  free(body);
+  return ok;
+}
+
+static bool playPromptScene(const String &scene, uint32_t volumePct) {
+  if (scene == "posture") {
+    return playSequence(POSTURE_PROMPT,
+                        sizeof(POSTURE_PROMPT) / sizeof(POSTURE_PROMPT[0]),
+                        volumePct);
+  }
+  return playSequence(DRINK_PROMPT,
+                      sizeof(DRINK_PROMPT) / sizeof(DRINK_PROMPT[0]),
+                      volumePct);
+}
+
+static void postureCheckTask(void *arg) {
+  PostureCheckArgs *args = (PostureCheckArgs *)arg;
+  String requestId = args->requestId;
+  delete args;
+
+  if (streamActive) {
+    logLine("# posture_check camera busy (stream active)");
+    publishCommandResult(requestId, "posture_check", false, String(),
+                         "camera_busy");
+    vTaskDelete(nullptr);
+    return;
+  }
+  size_t jpgLen = 0;
+  uint8_t *jpg = captureJpegCopy(&jpgLen);
+  if (jpg == nullptr || jpgLen == 0) {
+    logLine("# posture_check camera unavailable");
+    if (jpg != nullptr) {
+      free(jpg);
+    }
+    publishCommandResult(requestId, "posture_check", false, String(),
+                         "camera_unavailable");
+    vTaskDelete(nullptr);
+    return;
+  }
+
+  String url = resolvePostureInferUrl();
+  String resp;
+  int status = 0;
+  bool ok = inferPostureFrame(url, jpg, jpgLen, resp, &status);
+  if (!ok) {
+    logLine("# posture infer failed url=%s status=%d", url.c_str(), status);
+    free(jpg);
+    publishCommandResult(requestId, "posture_check", false, String(),
+                         "posture_inference_unavailable");
+    vTaskDelete(nullptr);
+    return;
+  }
+  String result;
+  long score = 0;
+  double confidence = 0.0;
+  jsonGetString(resp, "result", result);
+  jsonGetLong(resp, "score", score);
+  jsonGetDouble(resp, "confidence", confidence);
+  logLine("# posture infer result=%s score=%ld conf=%.3f",
+          result.c_str(), score, confidence);
+  if (result != "upright" && result != "slouch" && result != "none") {
+    free(jpg);
+    publishCommandResult(requestId, "posture_check", false, String(),
+                         "posture_inference_invalid");
+    vTaskDelete(nullptr);
+    return;
+  }
+  String data;
+  data.reserve(192);
+  data += "{\"result\":\"";
+  data += result;
+  data += "\"";
+  if (result != "none") {
+    data += ",\"score\":";
+    data += String(score);
+    data += ",\"confidence\":";
+    data += String(confidence, 3);
+    data += ",\"record_id\":\"";
+    data += jsonEscape(requestId);
+    data += "\"";
+    uploadPostureSnapshot(provApiBase, requestId, result.c_str(), score,
+                          confidence, jpg, jpgLen);
+  }
+  data += "}";
+  free(jpg);
+  publishCommandResult(requestId, "posture_check", true, data, String());
+  vTaskDelete(nullptr);
+}
+
+static void measureWaterTask(void *arg) {
+  CommandArgs *args = (CommandArgs *)arg;
+  String requestId = args->requestId;
+  String type = args->type;
+  delete args;
+  int ppm = 0;
+  if (!readHeartbeatTdsPpm(&ppm)) {
+    publishCommandResult(requestId, type, false, String(),
+                         "tds_sensor_unavailable");
+  } else {
+    logLine("# measure_water ppm=%d", ppm);
+    publishCommandResult(requestId, type, true,
+                         "{\"ppm\":" + String(ppm) + "}", String());
+  }
+  vTaskDelete(nullptr);
+}
+
+static void weightCommandTask(void *arg) {
+  WeightCommandArgs *args = (WeightCommandArgs *)arg;
+  String requestId = args->requestId;
+  String type = args->type;
+  double knownG = args->knownG;
+  delete args;
+
+  if (!hxBegun) {
+    logLine("# weight %s failed: scale not ready", type.c_str());
+    publishCommandResult(requestId, type, false, String(), "scale_not_ready");
+    vTaskDelete(nullptr);
+    return;
+  }
+
+  if (hxLock != NULL) xSemaphoreTake(hxLock, portMAX_DELAY);
+  bool ready = hx711.wait_ready_timeout(500, 10);
+  long raw = 0;
+  if (ready) {
+    raw = hx711.read_average(5);
+  }
+  if (type == "tare_weight") {
+    if (!ready) {
+      if (hxLock != NULL) xSemaphoreGive(hxLock);
+      logLine("# weight tare failed: not ready");
+      publishCommandResult(requestId, type, false, String(),
+                           "scale_not_ready");
+      vTaskDelete(nullptr);
+      return;
+    }
+    hxZeroOffset = raw;
+    hx711.set_offset(hxZeroOffset);
+    hxPrefs.putLong("offset", hxZeroOffset);
+    drinkRebaseline = true;
+    if (hxLock != NULL) xSemaphoreGive(hxLock);
+    logLine("# weight tare offset=%ld raw=%ld", hxZeroOffset, raw);
+    sendMqttHeartbeat();
+    lastMqttHeartbeatMs = millis();
+    publishCommandResult(
+        requestId, type, true,
+        "{\"weight_g\":0,\"offset\":" + String(hxZeroOffset) + "}",
+        String());
+  } else {
+    if (knownG < 10.0 || knownG > 5000.0) {
+      if (hxLock != NULL) xSemaphoreGive(hxLock);
+      logLine("# weight calibrate failed: invalid known_g=%.1f", knownG);
+      publishCommandResult(requestId, type, false, String(),
+                           "invalid_known_weight");
+      vTaskDelete(nullptr);
+      return;
+    }
+    if (!ready) {
+      if (hxLock != NULL) xSemaphoreGive(hxLock);
+      logLine("# weight calibrate failed: not ready");
+      publishCommandResult(requestId, type, false, String(),
+                           "scale_not_ready");
+      vTaskDelete(nullptr);
+      return;
+    }
+    long delta = raw - hxZeroOffset;
+    float newScale =
+        delta > 0 ? (float)delta / (float)knownG : -1.0f;
+    // An empty/mis-tared tray yields a few counts of noise; at 200 g that is
+    // <1 counts/g, far outside any real HX711 load cell (this rig is ~401).
+    if (!isfinite(newScale) || newScale < 10.0f || newScale > 100000.0f) {
+      if (hxLock != NULL) xSemaphoreGive(hxLock);
+      logLine("# weight calibrate failed: raw=%ld offset=%ld delta=%ld",
+              raw, hxZeroOffset, delta);
+      publishCommandResult(requestId, type, false, String(),
+                           "scale_invalid_weight");
+      vTaskDelete(nullptr);
+      return;
+    }
+    hxCountsPerGram = newScale;
+    hxPrefs.putFloat("scale", hxCountsPerGram);
+    hx711.set_scale(hxCountsPerGram);
+    drinkRebaseline = true;
+    long measured = lroundf((float)delta / hxCountsPerGram);
+    long offset = hxZeroOffset;
+    if (hxLock != NULL) xSemaphoreGive(hxLock);
+    logLine("# weight calibrate known_g=%.1f raw=%ld offset=%ld scale=%.4f",
+            knownG, raw, offset, hxCountsPerGram);
+    sendMqttHeartbeat();
+    lastMqttHeartbeatMs = millis();
+    publishCommandResult(
+        requestId, type, true,
+        "{\"weight_g\":" + String(measured) +
+            ",\"scale\":" + String(hxCountsPerGram, 4) +
+            ",\"offset\":" + String(offset) + "}",
+        String());
+  }
+  vTaskDelete(nullptr);
+}
+
+static void reminderTask(void *arg) {
+  ReminderArgs *args = (ReminderArgs *)arg;
+  ReminderArgs local = *args;
+  delete args;
+  if (fwMuted) {
+    publishReminderAck(local, "skipped", "muted");
+    vTaskDelete(nullptr);
+    return;
+  }
+  if (audioLock != NULL) {
+    xSemaphoreTake(audioLock, portMAX_DELAY);
+  }
+  uint32_t volume = (uint32_t)fwVolume;
+  bool ok = false;
+  if (local.audioUrl.length() > 0) {
+    logLine("# reminder play wav url=%s volume=%u", local.audioUrl.c_str(),
+            (unsigned)volume);
+    ok = playWavUrl(local.audioUrl.c_str(), volume);
+    if (!ok) {
+      logLine("# reminder wav failed, fallback builtin scene=%s",
+              local.scene.c_str());
+    }
+  }
+  if (!ok) {
+    logLine("# reminder play prompt scene=%s volume=%u", local.scene.c_str(),
+            (unsigned)volume);
+    ok = playPromptScene(local.scene, volume);
+  }
+  if (audioLock != NULL) {
+    xSemaphoreGive(audioLock);
+  }
+  if (ok) {
+    publishReminderAck(local, "spoken", nullptr);
+  } else {
+    publishReminderAck(local, "skipped", "audio_unavailable");
+  }
+  vTaskDelete(nullptr);
+}
+
 static void startServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.server_port = 80;
@@ -1610,6 +2583,9 @@ void setup() {
   Serial0.begin(115200);
   delay(300);
   logLine("# cam boot");
+  cameraLock = xSemaphoreCreateMutex();
+  audioLock = xSemaphoreCreateMutex();
+  hxLock = xSemaphoreCreateMutex();
 
   // psramFound() is always true under CONFIG_SPIRAM_BOOT_INIT (the qio_opi
   // sdkconfig sets it), so ask the IDF driver for the real size instead.
@@ -1639,6 +2615,7 @@ void loop() {
   static int64_t nextLogUs = 0;
 
   mqttTick();
+  weightDrinkTick();
 
   if (rebootAtMs != 0 && (int32_t)(millis() - rebootAtMs) >= 0) {
     logLine("# rebooting to apply wifi credentials");
@@ -1658,11 +2635,14 @@ void loop() {
   }
   nextLogUs = nowUs + 3000000;
 
+  if (cameraLock != NULL) xSemaphoreTake(cameraLock, portMAX_DELAY);
   camera_fb_t *fb = esp_camera_fb_get();
   if (!fb) {
+    if (cameraLock != NULL) xSemaphoreGive(cameraLock);
     logLine("JPEG: empty");
     return;
   }
   logLine("JPEG: %ux%u len=%u seq=%u", (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->len, (unsigned)++seq);
   esp_camera_fb_return(fb);
+  if (cameraLock != NULL) xSemaphoreGive(cameraLock);
 }

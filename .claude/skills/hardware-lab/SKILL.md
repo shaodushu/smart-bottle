@@ -7,9 +7,9 @@ description: 智能水杯硬件模拟实验台：启动本机 Compose、双型�
 
 没有真机时，用本机 MQTT + 双型号模拟器 + Wokwi 网页/串口桥验证设备在线、心跳、水质、OTA 与后台展示。
 
-## 当前真机（2026-12-13）
+## 当前真机（2026-12-15）
 
-真机 `s3cam-posture-01` 在 `192.168.2.174`（ESP32-S3-CAM + OV2640 + HX711 + TDS/ADS1115 + MAX98357A）。启动顺序：`lab.sh up` → `start-hardware` 技能的 bridge → `start-app` 技能的 Flutter 命令。下面「快速开始」里的 `sim dock/base` 只在没有真机时用；当前后台只保留真机，不要再启动模拟设备。
+真机在 `192.168.2.174`（ESP32-S3-CAM + OV2640 + HX711 + TDS/ADS1115 + MAX98357A），当前激活/配网为 `bottle-0001`（`smart-bottle-s3`），固件 **1.0.5** 直连 MQTT，**不需要 bridge**：自己上报 hello/status/heartbeat（含 weight_g/tds_ppm），订阅 `command`/`reminder/command`/`settings`/`ota/command`，响应 `posture_check`（抓帧 POST Mac `:8090/infer`，上传快照 `/api/v1/app/posture/snapshot`，回 `command/result`）、`measure_water`（读 TDS 回 ppm）、`tare_weight`（当前 raw 写 offset）、`calibrate_weight`（`known_g` → `(raw-offset)/known_g` 写 scale；空托盘/异常读数拒绝为 `scale_invalid_weight`），收到 `reminder/command` 播 `audio_url` WAV 并回 `reminder` ack；`ota/command` 仅记日志。**1.0.4 起每 1 s 用 HX711 做秤上喝水判定**：稳定 ±5 g/3 s 后，降 ≥15 g 发 `drink drank`、升 ≥15 g 发 `drink refill`（1 g≈1 ml），并在发 drink 前补发 heartbeat 更新 App 台面重量/今日喝水；`/weight?tare=1`、`?scale=`、`?offset=` 后重建基线。**1.0.5 起 App 设备页「空杯归零 / 砝码校准」走 `POST /api/v1/app/weight/tare` `/weight/calibrate` → MQTT 命令 → 固件写 NVS `hx711` 并回结果；`/weight?offset=<raw>` 可恢复 offset。**`posture_check` 前先起 `tools/posture_lab/.venv/bin/python tools/posture_lab/posture_service.py --port 8090`。启动顺序：`lab.sh up` → 起 posture_service → `start-app`。旧 `s3cam-posture-01` + `sb-sim bridge` 只适用 1.0.2 之前固件或 bridge 喝水检测；下面「快速开始」里的 `sim dock/base` 只在没有真机时用；当前后台只保留真机，不要再启动模拟设备。
 
 ## 快速开始
 

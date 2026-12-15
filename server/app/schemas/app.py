@@ -197,6 +197,22 @@ class PostureCheckIn(BaseModel):
     device_id: str
 
 
+class WeightActionIn(BaseModel):
+    device_id: str
+
+
+class WeightCalibrateIn(BaseModel):
+    device_id: str
+    known_g: float = Field(ge=10, le=5000)
+
+
+class WeightCalibrationOut(BaseModel):
+    ok: bool = True
+    weight_g: int
+    scale: float | None = None
+    offset: int | None = None
+
+
 class VoiceAddIn(BaseModel):
     device_id: str
     scene: Literal["drink", "posture"]

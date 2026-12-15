@@ -121,6 +121,14 @@ class ApiSmartBottleRepository implements SmartBottleRepository {
   }
 
   @override
+  Future<int> tareWeight() => _client.tareWeight(_requireDevice);
+
+  @override
+  Future<int> calibrateWeight(double knownG) {
+    return _client.calibrateWeight(_requireDevice, knownG: knownG);
+  }
+
+  @override
   Future<VoiceLibrary> loadVoices() => _client.loadVoices(_requireDevice);
 
   @override

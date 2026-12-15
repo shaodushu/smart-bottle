@@ -123,7 +123,12 @@ class ReminderPayload(BasePayload):
 
 class CommandResultPayload(BasePayload):
     request_id: str
-    type: Literal["measure_water", "posture_check"]
+    type: Literal[
+        "measure_water",
+        "posture_check",
+        "tare_weight",
+        "calibrate_weight",
+    ]
     ok: bool = True
     data: dict | None = None
     error: str | None = None

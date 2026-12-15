@@ -29,6 +29,7 @@ class CommandBroker:
         command_type: str,
         *,
         timeout: float | None = None,
+        params: dict | None = None,
     ) -> dict:
         mqtt = self.mqtt
         if mqtt is None or not mqtt.is_connected:
@@ -38,15 +39,18 @@ class CommandBroker:
         future: asyncio.Future[dict] = loop.create_future()
         key = (device_id, request_id)
         self._pending[key] = future
+        message = {
+            "v": 1,
+            "type": command_type,
+            "request_id": request_id,
+            "issued_at": utcnow().isoformat(),
+        }
+        if params:
+            message.update(params)
         try:
             await mqtt.publish(
                 topic_for(self.settings, device_id, "command"),
-                {
-                    "v": 1,
-                    "type": command_type,
-                    "request_id": request_id,
-                    "issued_at": utcnow().isoformat(),
-                },
+                message,
             )
             return await asyncio.wait_for(
                 future,

@@ -280,35 +280,96 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await ref.read(deviceProvider.notifier).zero();
-    if (mounted) showAppToast(context, '已空杯归零', tone: AppToastTone.success);
+    final message = await ref.read(deviceProvider.notifier).zero();
+    if (!mounted) return;
+    if (message == null) {
+      showAppToast(context, '已空杯归零', tone: AppToastTone.success);
+    } else {
+      showAppToast(context, message, tone: AppToastTone.error);
+    }
   }
 
   Future<void> _calibrate() async {
     final device = ref.read(deviceProvider);
-    final confirmed = await showCupertinoDialog<bool>(
+    final controller = TextEditingController(text: '200');
+    String? inputError;
+    final knownG = await showCupertinoDialog<double>(
       context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('开始砝码校准？'),
-        content: Text(
-          '把已知重量的砝码放在托盘中央，校准期间不要移动。'
-          '当前读数 ${device.weightG} g。',
-        ),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('开始校准'),
-          ),
-        ],
-      ),
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return CupertinoAlertDialog(
+              title: const Text('砝码校准'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '把已知重量的砝码放在托盘中央，输入克数后开始校准。'
+                    '当前读数 ${device.weightG} g。',
+                  ),
+                  const SizedBox(height: 10),
+                  CupertinoTextField(
+                    controller: controller,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    textAlign: TextAlign.center,
+                    placeholder: '砝码重量 (g)',
+                    onChanged: (_) {
+                      if (inputError != null) {
+                        setDialogState(() => inputError = null);
+                      }
+                    },
+                  ),
+                  if (inputError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      inputError!,
+                      style: const TextStyle(
+                        color: CupertinoColors.systemRed,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                CupertinoDialogAction(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('取消'),
+                ),
+                CupertinoDialogAction(
+                  isDefaultAction: true,
+                  onPressed: () {
+                    final parsed = double.tryParse(controller.text.trim());
+                    if (parsed == null || parsed < 10 || parsed > 5000) {
+                      setDialogState(
+                        () => inputError = '请输入 10–5000 g 的砝码重量',
+                      );
+                      return;
+                    }
+                    Navigator.of(dialogContext).pop(parsed);
+                  },
+                  child: const Text('开始校准'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
-    if (confirmed != true || !mounted) return;
-    await ref.read(deviceProvider.notifier).calibrate();
-    if (mounted) showAppToast(context, '校准完成', tone: AppToastTone.success);
+    controller.dispose();
+    if (knownG == null || !mounted) return;
+    final message = await ref.read(deviceProvider.notifier).calibrate(knownG);
+    if (!mounted) return;
+    if (message == null) {
+      final label = knownG == knownG.roundToDouble()
+          ? knownG.toStringAsFixed(0)
+          : knownG.toStringAsFixed(1);
+      showAppToast(context, '校准完成：$label g', tone: AppToastTone.success);
+    } else {
+      showAppToast(context, message, tone: AppToastTone.error);
+    }
   }
 
   Future<void> _confirmUnbind() async {

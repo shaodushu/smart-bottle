@@ -137,6 +137,31 @@ void main() {
             200,
           );
         }
+        if (request.url.path.endsWith('/app/weight/tare')) {
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'ok': true,
+                'weight_g': 0,
+                'offset': 414186,
+              }),
+            ),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/app/weight/calibrate')) {
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'ok': true,
+                'weight_g': 200,
+                'scale': 401.39,
+                'offset': 414186,
+              }),
+            ),
+            200,
+          );
+        }
         return http.Response.bytes(
           utf8.encode(jsonEncode({'detail': '未授权'})),
           401,
@@ -151,6 +176,19 @@ void main() {
     final reading = await client.measureWater('sim-dock-01');
     expect(reading.ppm, 168);
     expect(reading.grade.label, '优');
+
+    final tared = await client.tareWeight('sim-dock-01');
+    expect(tared, 0);
+    final calibrated = await client.calibrateWeight(
+      'sim-dock-01',
+      knownG: 200,
+    );
+    expect(calibrated, 200);
+    expect(requests.last.url.path, '/api/v1/app/weight/calibrate');
+    expect(jsonDecode(requests.last.body), {
+      'device_id': 'sim-dock-01',
+      'known_g': 200.0,
+    });
   });
 
   test('AppApiClient surfaces server detail on errors', () async {

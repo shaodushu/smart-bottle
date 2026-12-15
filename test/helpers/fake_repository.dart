@@ -121,6 +121,12 @@ class FakeSmartBottleRepository implements SmartBottleRepository {
   }
 
   @override
+  Future<int> tareWeight() async => 0;
+
+  @override
+  Future<int> calibrateWeight(double knownG) async => knownG.round();
+
+  @override
   Future<VoiceLibrary> loadVoices() async => FakeSeed.voices;
 
   @override

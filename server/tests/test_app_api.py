@@ -15,13 +15,33 @@ from tests.conftest import (
 
 
 class FakeBroker:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, dict]] = []
+
     async def request(self, device_id: str, command_type: str, **kwargs):
+        self.calls.append((device_id, command_type, kwargs))
         if command_type == "measure_water":
             return {
                 "ok": True,
                 "type": command_type,
                 "request_id": "cmd-water-1",
                 "data": {"ppm": 168, "water_temp_c": 24.5, "turbidity_ntu": 0.7},
+                "error": None,
+            }
+        if command_type == "tare_weight":
+            return {
+                "ok": True,
+                "type": command_type,
+                "request_id": "cmd-tare-1",
+                "data": {"weight_g": 0, "offset": 414186},
+                "error": None,
+            }
+        if command_type == "calibrate_weight":
+            return {
+                "ok": True,
+                "type": command_type,
+                "request_id": "cmd-cal-1",
+                "data": {"weight_g": 200, "scale": 401.39, "offset": 414186},
                 "error": None,
             }
         return {
@@ -242,6 +262,37 @@ async def test_app_measure_and_posture_check(client, app) -> None:
     assert checked.status_code == 200, checked.text
     assert checked.json()["record"]["result"] == "upright"
     assert checked.json()["record"]["score"] == 91
+
+    broker = app.state.command_broker
+    broker.calls.clear()
+    tared = await client.post(
+        "/api/v1/app/weight/tare",
+        json={"device_id": "sim-dock-01"},
+        headers=headers,
+    )
+    assert tared.status_code == 200, tared.text
+    assert tared.json() == {
+        "ok": True,
+        "weight_g": 0,
+        "scale": None,
+        "offset": 414186,
+    }
+    calibrated = await client.post(
+        "/api/v1/app/weight/calibrate",
+        json={"device_id": "sim-dock-01", "known_g": 200},
+        headers=headers,
+    )
+    assert calibrated.status_code == 200, calibrated.text
+    assert calibrated.json()["weight_g"] == 200
+    assert calibrated.json()["scale"] == 401.39
+    assert broker.calls[-1][1] == "calibrate_weight"
+    assert broker.calls[-1][2]["params"] == {"known_g": 200.0}
+    too_small = await client.post(
+        "/api/v1/app/weight/calibrate",
+        json={"device_id": "sim-dock-01", "known_g": 5},
+        headers=headers,
+    )
+    assert too_small.status_code == 422
 
 
 @pytest.mark.asyncio
