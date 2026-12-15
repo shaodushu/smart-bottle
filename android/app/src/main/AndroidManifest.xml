@@ -7,7 +7,15 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <!-- 原生扫描附近 WiFi：Android 13+ 额外声明「附近设备」权限（不用于定位）。
+         注意 WifiManager.startScan()/getScanResults() 在 Android 13+ 仍需 ACCESS_FINE_LOCATION，
+         所以定位权限不能按 maxSdkVersion 截断，运行时也要一并申请 + 要求系统定位开关打开。 -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation"/>
+    <!-- 录音：新建语音 → 录音（记录提示音）。运行时由系统弹麦克风授权。 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="喝一杯水"
         android:name="${applicationName}"

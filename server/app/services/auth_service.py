@@ -79,6 +79,7 @@ async def issue_email_code(
             email=email,
             purpose=purpose,
             code_hash=hash_email_code(code, settings.credential_secret),
+            code_plain=code,
             expires_at=now + timedelta(seconds=settings.email_code_ttl_seconds),
             requested_ip=requested_ip,
             created_at=now,

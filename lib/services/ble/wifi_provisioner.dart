@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import 'provisioning_protocol.dart';
@@ -43,10 +45,35 @@ class BleWifiProvisioner implements WifiProvisioner {
   static const Duration _connectTimeout = Duration(seconds: 15);
   static const Duration _statusTimeout = Duration(seconds: 12);
 
+
+  static const MethodChannel _nativeChannel = MethodChannel('smart_bottle/wifi');
+
+  /// Android 12+ 必须运行时授予「附近的设备/蓝牙」权限，否则 BLE 扫描结果为空。
+  Future<void> _ensureAndroidBlePermission() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final result = await _nativeChannel.invokeMethod<String>(
+        'requestBlePermissions',
+      );
+      if (result != 'granted') {
+        throw const WifiProvisionException(
+          '没有蓝牙权限，请在系统设置里允许本 App 使用蓝牙',
+        );
+      }
+    } on PlatformException catch (error) {
+      throw WifiProvisionException(
+        error.message ?? '没有蓝牙权限，请在系统设置里允许本 App 使用蓝牙',
+      );
+    } on MissingPluginException {
+      // 测试环境/非 Android 没有该通道，交给 flutter_blue_plus 自行处理。
+    }
+  }
+
   @override
   Future<List<ProvisioningDevice>> scan({
     Duration timeout = const Duration(seconds: 8),
   }) async {
+    await _ensureAndroidBlePermission();
     if (!await FlutterBluePlus.isSupported) {
       throw const WifiProvisionException('当前设备不支持蓝牙');
     }
@@ -117,6 +144,7 @@ class BleWifiProvisioner implements WifiProvisioner {
     required String ssid,
     required String password,
   }) async {
+    await _ensureAndroidBlePermission();
     final target = BluetoothDevice.fromId(device.id);
     StreamSubscription<List<int>>? statusSub;
     try {

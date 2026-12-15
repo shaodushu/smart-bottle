@@ -35,11 +35,14 @@ class AppApiClient {
     String? token,
     this.onUnauthorized,
   }) : _client = client ?? http.Client(),
-       _baseUrl = baseUrl ?? ApiConfig.apiBaseUrl,
+       _baseUrlOverride = baseUrl,
        token = token ?? '';
 
   final http.Client _client;
-  final String _baseUrl;
+  final String? _baseUrlOverride;
+
+  /// 每次请求时读取，服务器地址在运行期可随网络切换（见 ApiConfig.resolveHost）。
+  String get _baseUrl => _baseUrlOverride ?? ApiConfig.apiBaseUrl;
 
   /// 401 时通知上层清会话；未带 token 的请求（登录/注册）不触发。
   void Function()? onUnauthorized;
@@ -59,6 +62,27 @@ class AppApiClient {
   }
 
   Future<dynamic> _send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Map<String, dynamic>? body,
+  }) async {
+    try {
+      return await _sendOnce(method, path, query: query, body: body);
+    } on AppApiException {
+      rethrow;
+    } catch (_) {
+      // 连不上时可能是网络/服务器地址变了（电脑在热点与 WiFi 间切换）：
+      // 重新探测一次候选地址，变了就用新地址重试。
+      if (ApiConfig.hasMultipleHosts &&
+          await ApiConfig.resolveHost(force: true, deep: true)) {
+        return _sendOnce(method, path, query: query, body: body);
+      }
+      rethrow;
+    }
+  }
+
+  Future<dynamic> _sendOnce(
     String method,
     String path, {
     Map<String, String>? query,

@@ -508,6 +508,8 @@ class EmailCode(Base):
     email: Mapped[str] = mapped_column(String(254), index=True)
     purpose: Mapped[str] = mapped_column(String(16))
     code_hash: Mapped[str] = mapped_column(String(64))
+    # 仅测试用：明文验证码，供管理后台「验证码记录」页查看（上线前应移除/关闭）。
+    code_plain: Mapped[str | None] = mapped_column(String(8), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     consumed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
