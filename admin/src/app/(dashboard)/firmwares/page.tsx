@@ -33,6 +33,7 @@ import { formatBytes, formatDateTime, modelLabel } from "@/lib/format";
 import type { Firmware, Page } from "@/lib/types";
 
 const MODELS = [
+  { value: "smart-bottle-s3", label: "喝一杯水" },
   { value: "desk-dock-s3", label: "桌面基座 S3" },
   { value: "bottle-base-c3", label: "检测底座 C3" },
 ];

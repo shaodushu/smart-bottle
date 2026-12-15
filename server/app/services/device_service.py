@@ -35,6 +35,16 @@ def normalize_model(raw: str | None) -> str:
     return DeviceModel.UNKNOWN.value
 
 
+def apply_reported_model(device: Device, raw: str | None) -> None:
+    """记录设备上报型号：smart-bottle-s3 超出旧 CHECK 约束，存入 hardware_model。"""
+    value = str(raw or "").strip().lower()
+    if not value:
+        return
+    device.model = normalize_model(value)
+    if value == DeviceModel.SMART_BOTTLE.value:
+        device.hardware_model = value
+
+
 def _clamp_int(value, minimum: int | None = None, maximum: int | None = None) -> int | None:
     if value is None:
         return None
@@ -137,8 +147,7 @@ async def handle_hello(
 ) -> Device:
     device, _created = await get_or_create_device(session, device_id, payload.get("model"))
     now = utcnow()
-    if payload.get("model"):
-        device.model = normalize_model(payload.get("model"))
+    apply_reported_model(device, payload.get("model"))
     if payload.get("fw_version"):
         device.fw_version = str(payload["fw_version"])[:32]
     if payload.get("chip"):
@@ -160,8 +169,7 @@ async def handle_heartbeat(
 ) -> Device:
     device, _created = await get_or_create_device(session, device_id, payload.get("model"))
     now = utcnow()
-    if payload.get("model"):
-        device.model = normalize_model(payload.get("model"))
+    apply_reported_model(device, payload.get("model"))
 
     new_fw = str(payload["fw_version"])[:32] if payload.get("fw_version") else None
     if new_fw and device.fw_version and new_fw != device.fw_version:
@@ -246,8 +254,7 @@ async def handle_status(
 ) -> Device:
     device, _created = await get_or_create_device(session, device_id, payload.get("model"))
     now = utcnow()
-    if payload.get("model"):
-        device.model = normalize_model(payload.get("model"))
+    apply_reported_model(device, payload.get("model"))
     if payload.get("fw_version"):
         device.fw_version = str(payload["fw_version"])[:32]
     if payload.get("ip"):

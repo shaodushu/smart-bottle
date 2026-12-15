@@ -20,7 +20,11 @@ from app.services.signing import sign_download_token, verify_download_token
 from app.services.storage import safe_resolve, stream_upload_to_file
 
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-ALLOWED_MODELS = {DeviceModel.DESK_DOCK.value, DeviceModel.BOTTLE_BASE.value}
+ALLOWED_MODELS = {
+    DeviceModel.DESK_DOCK.value,
+    DeviceModel.BOTTLE_BASE.value,
+    DeviceModel.SMART_BOTTLE.value,
+}
 
 
 def normalize_version(raw: str) -> str:

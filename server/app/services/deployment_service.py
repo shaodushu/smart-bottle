@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -63,14 +63,20 @@ async def _resolve_targets(
         missing = [item for item in ids if item not in found]
         if missing:
             raise HTTPException(status_code=422, detail=f"设备不存在：{', '.join(missing[:5])}")
-        mismatched = [item.id for item in devices if item.model != firmware.model]
+        mismatched = [
+            item.id
+            for item in devices
+            if (item.hardware_model or item.model) != firmware.model
+        ]
         if mismatched:
             raise HTTPException(
                 status_code=422,
                 detail=f"设备型号与固件不匹配：{', '.join(mismatched[:5])}",
             )
     else:
-        statement = select(Device).where(Device.model == firmware.model)
+        statement = select(Device).where(
+            or_(Device.model == firmware.model, Device.hardware_model == firmware.model)
+        )
         devices = list((await session.execute(statement)).scalars())
 
     if online_only:
@@ -536,7 +542,7 @@ async def build_task_out(session: AsyncSession, task: UpgradeTask) -> TaskOut:
         device=TaskDevice(
             id=device.id,
             name=device.name,
-            model=device.model,
+            model=device.hardware_model or device.model,
             online=device.online,
         )
         if device

@@ -6,6 +6,7 @@ from enum import StrEnum
 class DeviceModel(StrEnum):
     DESK_DOCK = "desk-dock-s3"
     BOTTLE_BASE = "bottle-base-c3"
+    SMART_BOTTLE = "smart-bottle-s3"
     UNKNOWN = "unknown"
 
 

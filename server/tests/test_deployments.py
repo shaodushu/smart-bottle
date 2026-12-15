@@ -210,3 +210,40 @@ async def test_failed_task_retry_and_cancel(client, app) -> None:
     assert cancelled.json()["cancelled"] == 1
     detail = await client.get(f"/api/v1/admin/deployments/{deployment_id}")
     assert detail.json()["status"] == "cancelled"
+
+@pytest.mark.asyncio
+async def test_smart_bottle_firmware_upload_and_targeting(client, app) -> None:
+    csrf = await login(client)
+    await _create_device(app, "bottle-01", model="smart-bottle-s3", fw_version="1.0.1")
+    await _create_device(app, "dock-01", model="desk-dock-s3", fw_version="1.0.0")
+
+    async with app.state.session_factory() as session:
+        bottle = await session.get(Device, "bottle-01")
+        assert bottle is not None
+        assert bottle.model == "unknown"
+        assert bottle.hardware_model == "smart-bottle-s3"
+
+    upload = await upload_firmware(client, csrf, model="smart-bottle-s3", version="1.0.2")
+    assert upload.status_code == 201, upload.text
+    firmware_id = upload.json()["id"]
+
+    created = await client.post(
+        "/api/v1/admin/deployments",
+        json={"firmware_id": firmware_id, "target_type": "all"},
+        headers=write_headers(csrf),
+    )
+    assert created.status_code == 201, created.text
+    deployment = created.json()["deployment"]
+    assert deployment["total_count"] == 1
+    assert deployment["target"]["device_ids"] == ["bottle-01"]
+
+    mismatched = await client.post(
+        "/api/v1/admin/deployments",
+        json={
+            "firmware_id": firmware_id,
+            "target_type": "devices",
+            "device_ids": ["dock-01"],
+        },
+        headers=write_headers(csrf),
+    )
+    assert mismatched.status_code == 422
