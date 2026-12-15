@@ -401,7 +401,7 @@ class JpegPollerSource(FrameSource):
             elapsed = time.monotonic() - started
             self._stop.wait(max(0.0, self.period - elapsed))
 
-    def _wait_first_frame(self, timeout: float = 5.0) -> bool:
+    def _wait_first_frame(self, timeout: float = 20.0) -> bool:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             with self._lock:

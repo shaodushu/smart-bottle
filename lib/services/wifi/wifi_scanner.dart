@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+
 import '../../config/api_config.dart';
 
 /// 扫描到的 WiFi 热点。
@@ -26,6 +28,9 @@ class WifiNetwork {
 /// 避开 GUI 进程里 systemEncoding 与 netsh 输出编码不一致的问题。
 class WifiScanner {
   const WifiScanner._();
+
+  /// 最近一次扫描失败的原因（权限被拒/定位未开等），供界面展示。
+  static String? lastError;
 
   static const String _psScript = r'''
 param([string]$Out)
@@ -87,10 +92,54 @@ $netshOut = netsh wlan show networks mode=bssid 2>&1 | Out-String
     }
   }
 
+  /// Android 原生扫描（WifiManager，手机自己扫附近热点；云端版也能用）。
+  static Future<List<WifiNetwork>> _scanAndroidNative() async {
+    try {
+      const channel = MethodChannel('smart_bottle/wifi');
+      final raw = await channel.invokeMethod<String>('scanNetworks');
+      if (raw == null || raw.isEmpty) return const [];
+      final data = jsonDecode(raw);
+      final list = <WifiNetwork>[];
+      if (data is List) {
+        for (final item in data) {
+          if (item is Map) {
+            final ssid = '${item['ssid'] ?? ''}'.trim();
+            if (ssid.isEmpty) continue;
+            list.add(
+              WifiNetwork(
+                ssid: ssid,
+                signal: int.tryParse('${item['signal'] ?? 0}') ?? 0,
+                band: '${item['band'] ?? ''}',
+              ),
+            );
+          }
+        }
+      }
+      list.sort((a, b) {
+        if (a.is24G != b.is24G) return a.is24G ? -1 : 1;
+        return b.signal.compareTo(a.signal);
+      });
+      if (list.isNotEmpty) lastError = null;
+      return list;
+    } on PlatformException catch (e) {
+      lastError = e.message ?? '扫描附近 WiFi 失败';
+      await _debug('android native scan error: ${e.code} ${e.message}');
+      return const [];
+    } catch (e) {
+      await _debug('android native scan EX $e');
+      return const [];
+    }
+  }
+
   static Future<List<WifiNetwork>> scan() async {
-    if (!Platform.isWindows) return const [];
+    lastError = null;
     await _debug('scan start');
-    // 1) 优先后端代扫：App 进程在部分 Windows 环境下没有位置权限/临时目录
+    // 0) Android 优先用手机原生扫描（WifiManager），这样云端版也能自动列出附近 WiFi。
+    if (Platform.isAndroid) {
+      final native = await _scanAndroidNative();
+      if (native.isNotEmpty) return native;
+    }
+    // 1) 后端代扫：App 进程在部分 Windows 环境下没有位置权限/临时目录
     //    写权限，直接跑 netsh 会被系统拒绝；后端进程权限正常。
     try {
       final client = HttpClient()
@@ -126,6 +175,8 @@ $netshOut = netsh wlan show networks mode=bssid 2>&1 | Out-String
     } catch (e) {
       await _debug('backend scan EX $e');
     }
+    // Android 手机不能跑 netsh/wlanapi：后端代扫拿不到结果就只能手动输入。
+    if (!Platform.isWindows) return const [];
     // 2) 本机直接扫描（后端不可用时的兜底）
     const base = r'E:\做个杯子\_meta';
     final script = File('$base\\sb_wifi_scan.ps1');

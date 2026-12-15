@@ -75,6 +75,21 @@ class BootstrapNotifier extends StateNotifier<BootstrapState> {
         return false;
       }
     }
+    if (!device.paired && _ref.read(authProvider).isLoggedIn) {
+      // 换手机/重装后本机没有绑定记录，但账号名下已有设备：自动接回第一台
+      // （服务端开启配网自动绑定时 claim-auto 对已绑定设备是幂等的）。
+      try {
+        final options = await repository.listDevices();
+        if (options.isNotEmpty) {
+          final adopted = await repository.claimAuto(options.first.id);
+          await _ref.read(deviceProvider.notifier).bind(adopted);
+          await _ref.read(settingsProvider.notifier).completeOnboarding();
+          device = adopted;
+        }
+      } catch (error) {
+        debugPrint('bootstrap: adopt bound device failed $error');
+      }
+    }
     if (!device.paired || device.id.isEmpty) return false;
     if (repository is ApiSmartBottleRepository &&
         (repository.deviceId == null || repository.deviceId!.isEmpty)) {
@@ -134,7 +149,8 @@ final bootstrapProvider =
       });
       final initial = ref.read(deviceProvider);
       if ((initial.paired && initial.id.isNotEmpty) ||
-          ApiConfig.presetDeviceId.isNotEmpty) {
+          ApiConfig.presetDeviceId.isNotEmpty ||
+          ref.read(authProvider).isLoggedIn) {
         Future.microtask(() {
           notifier.refresh();
         });

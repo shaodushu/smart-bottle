@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -73,7 +75,12 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
     setState(() {
       _scanningWifi = false;
       _wifiNetworks = networks;
-      _wifiScanError = networks.isEmpty ? '没找到附近 WiFi，请确认电脑无线网卡已开启。' : null;
+      _wifiScanError = networks.isEmpty
+          ? (WifiScanner.lastError ??
+                ((Platform.isAndroid || Platform.isIOS)
+                    ? '没扫到附近 WiFi：请确认已允许「位置信息（精确位置）」权限并打开系统定位开关，点「刷新」重试；也可以直接手动输入名称。'
+                    : '没找到附近 WiFi，请确认电脑无线网卡已开启。'))
+          : null;
     });
   }
 

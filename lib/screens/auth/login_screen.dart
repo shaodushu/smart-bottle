@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../config/app_config.dart';
+import '../../config/api_config.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/bootstrap_provider.dart';
 import '../../providers/device_provider.dart';
@@ -28,6 +29,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   late final FocusNode _emailFocus;
   late final FocusNode _codeFocus;
   bool _sendingCode = false;
+  bool _rescanning = false;
   String? _emailError;
   String? _codeError;
   String _lastEmailText = '';
@@ -267,6 +269,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                         ),
                                       ],
                                     ),
+                                    const SizedBox(height: 8),
+                                    GestureDetector(
+                                      onTap: _rescanServer,
+                                      behavior: HitTestBehavior.opaque,
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            CupertinoIcons.wifi,
+                                            size: 12,
+                                            color: tokens.sub,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            _rescanning
+                                                ? '正在检测服务器…'
+                                                : '服务器：${ApiConfig.activeHost} · 重新检测',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              letterSpacing: 0.2,
+                                              color: tokens.sub,
+                                              decoration:
+                                                  TextDecoration.underline,
+                                              decorationColor: tokens.sub,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -283,6 +315,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         ],
       ),
     );
+  }
+
+  /// 一键重新检测服务器：手机在「家里 WiFi / 手机热点」之间切换后点这里即可。
+  Future<void> _rescanServer() async {
+    if (_rescanning) return;
+    setState(() => _rescanning = true);
+    final changed = await ApiConfig.resolveHost(force: true, deep: true);
+    if (!mounted) return;
+    setState(() => _rescanning = false);
+    showAppToast(
+      context,
+      changed
+          ? '已切换到服务器 ${ApiConfig.activeHost}'
+          : '当前服务器：${ApiConfig.activeHost}',
+      tone: AppToastTone.success,
+    );
+    if (ref.read(authProvider).isLoggedIn) {
+      await ref.read(authProvider.notifier).refreshMe();
+    }
   }
 
   Future<void> _sendCode() async {
