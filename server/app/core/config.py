@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     """All runtime configuration comes from environment variables / .env."""
 
     app_name: str = "Smart Bottle Device API"
-    app_version: str = "0.2.0"
+    app_version: str = "0.3.0"
     app_env: str = "production"
     enable_docs: bool = True
     log_level: str = "INFO"
