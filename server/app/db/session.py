@@ -66,6 +66,9 @@ def _ensure_sqlite_columns(sync_connection) -> None:  # noqa: ANN001
         "app_users": {
             "avatar": "VARCHAR(16) NOT NULL DEFAULT ''",
         },
+        "email_codes": {
+            "code_plain": "VARCHAR(8)",
+        },
         "voice_clips": {
             "audio_path": "VARCHAR(256)",
             "audio_sha256": "VARCHAR(64)",

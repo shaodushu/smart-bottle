@@ -7,6 +7,7 @@ import {
   CloudUploadOutlined,
   DashboardOutlined,
   DesktopOutlined,
+  KeyOutlined,
   LogoutOutlined,
   RocketOutlined,
   TeamOutlined,
@@ -30,6 +31,7 @@ const items: MenuProps["items"] = [
   { key: "/events", icon: <BellOutlined />, label: "设备事件" },
   { key: "/audit", icon: <AuditOutlined />, label: "审计日志" },
   { key: "/onboarding", icon: <ApiOutlined />, label: "设备接入" },
+  { key: "/email-codes", icon: <KeyOutlined />, label: "验证码记录" },
 ];
 
 export default function AppShell({

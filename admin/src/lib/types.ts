@@ -372,3 +372,17 @@ export interface Station {
   last_used_at: string | null;
   revoked_at: string | null;
 }
+
+/** 临时测试页：邮箱验证码发送记录（含明文验证码）。 */
+export interface EmailCodeRecord {
+  id: number;
+  email: string;
+  purpose: string;
+  code: string | null;
+  status: "valid" | "expired" | "used";
+  attempts: number;
+  expires_at: string;
+  consumed_at: string | null;
+  created_at: string;
+  requested_ip: string | null;
+}

@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from app.api.admin.auth import router as auth_router
 from app.api.admin.deployments import router as deployments_router
 from app.api.admin.devices import router as devices_router
+from app.api.admin.email_codes import router as admin_email_codes_router
 from app.api.admin.events import router as events_router
 from app.api.admin.firmwares import router as firmwares_router
 from app.api.admin.provisioning import router as admin_provisioning_router
@@ -186,6 +187,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(stats_router)
     app.include_router(users_router)
     app.include_router(events_router)
+    app.include_router(admin_email_codes_router)
     app.include_router(device_download_router)
     app.include_router(device_activate_router)
     app.include_router(admin_provisioning_router)
