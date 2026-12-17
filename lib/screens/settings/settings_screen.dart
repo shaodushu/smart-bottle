@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +9,7 @@ import '../../providers/settings_provider.dart';
 import '../../router/route_paths.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_list.dart';
+import '../../widgets/app_icon.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_section_label.dart';
 
@@ -137,13 +137,13 @@ class _Value extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               color: tokens.sub,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
         if (showChevron) ...[
           const SizedBox(width: 2),
-          Icon(CupertinoIcons.chevron_forward, size: 17, color: tokens.sub),
+          AppIcon(AppIcons.chevronRight, size: 17, color: tokens.sub),
         ],
       ],
     );

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/device_provider.dart';
 import '../theme/app_tokens.dart';
 import '../utils/copywriting.dart';
+import 'app_icon.dart';
 
 enum BannerTone { warning, danger }
 
@@ -45,25 +46,34 @@ class StatusBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final (background, foreground) = switch (tone) {
-      BannerTone.warning => (tokens.warnBg, tokens.warnInk),
-      BannerTone.danger => (tokens.badBg, tokens.badInk),
+    final (background, foreground, icon) = switch (tone) {
+      BannerTone.warning => (
+        tokens.warnBg,
+        tokens.warnInk,
+        AppIcons.warnTriangle,
+      ),
+      BannerTone.danger => (tokens.badBg, tokens.badInk, AppIcons.errorCircle),
     };
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-      decoration: BoxDecoration(color: background),
+      decoration: BoxDecoration(
+        color: background,
+        border: Border(
+          bottom: BorderSide(color: foreground.withValues(alpha: 0.25)),
+        ),
+      ),
       child: Row(
         children: [
-          Icon(CupertinoIcons.info, size: 15, color: foreground),
+          AppIcon(icon, size: 15, color: foreground),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
               text,
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: foreground,
               ),
             ),
@@ -79,9 +89,10 @@ class StatusBanner extends StatelessWidget {
                   actionLabel!,
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w500,
                     color: foreground,
                     decoration: TextDecoration.underline,
+                    decorationColor: foreground,
                   ),
                 ),
               ),

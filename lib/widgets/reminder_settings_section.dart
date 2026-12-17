@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +8,8 @@ import '../providers/reminder_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/voice_providers.dart';
 import '../router/route_paths.dart';
+import 'app_icon.dart';
+import 'app_dialog.dart';
 import '../theme/app_tokens.dart';
 import '../utils/copywriting.dart';
 import '../widgets/app_button.dart';
@@ -136,11 +137,7 @@ class _ReminderSettingsSectionState
                       if (clips[i].id == current?.id)
                         const AppChip(label: '当前', tone: AppChipTone.blue)
                       else
-                        Icon(
-                          CupertinoIcons.circle,
-                          size: 20,
-                          color: tokens.line,
-                        ),
+                        AppIcon(AppIcons.circle, size: 20, color: tokens.line),
                       if (!clips[i].isBuiltin) ...[
                         const SizedBox(width: 2),
                         GestureDetector(
@@ -152,8 +149,8 @@ class _ReminderSettingsSectionState
                             child: SizedBox(
                               width: 36,
                               height: 44,
-                              child: Icon(
-                                CupertinoIcons.pencil,
+                              child: AppIcon(
+                                AppIcons.pencil,
                                 size: 17,
                                 color: tokens.sub,
                               ),
@@ -170,8 +167,8 @@ class _ReminderSettingsSectionState
                             child: SizedBox(
                               width: 44,
                               height: 44,
-                              child: Icon(
-                                CupertinoIcons.trash,
+                              child: AppIcon(
+                                AppIcons.trash,
                                 size: 18,
                                 color: tokens.bad,
                               ),
@@ -200,7 +197,7 @@ class _ReminderSettingsSectionState
         const SizedBox(height: 12),
         AppButton(
           label: '新建语音',
-          icon: CupertinoIcons.add,
+          icon: AppIcons.plus,
           variant: AppButtonVariant.soft,
           expand: true,
           onPressed: () =>
@@ -223,36 +220,12 @@ class _ReminderSettingsSectionState
 
   Future<void> _renameVoice(VoiceClip clip) async {
     final controller = TextEditingController(text: clip.name);
-    final result = await showCupertinoDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        return CupertinoAlertDialog(
-          title: const Text('修改名称'),
-          content: Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: CupertinoTextField(
-              controller: controller,
-              autofocus: true,
-              maxLength: 20,
-              placeholder: '给这条语音起个名字',
-              textInputAction: TextInputAction.done,
-              onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-            ),
-          ),
-          actions: [
-            CupertinoDialogAction(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('取消'),
-            ),
-            CupertinoDialogAction(
-              isDefaultAction: true,
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(controller.text),
-              child: const Text('确定'),
-            ),
-          ],
-        );
-      },
+    final result = await showAppInputDialog(
+      context,
+      title: '修改名称',
+      controller: controller,
+      placeholder: '给这条语音起个名字',
+      validator: (value) => value.isEmpty ? '名称不能为空' : null,
     );
     controller.dispose();
     if (result == null || !mounted) return;
@@ -275,23 +248,12 @@ class _ReminderSettingsSectionState
 
   Future<void> _deleteVoice(String id) async {
     final scene = ref.read(reminderProvider).scene;
-    final confirmed = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('删除这条语音？'),
-        content: const Text('删除后无法恢复；当前提醒会改用下一条语音。'),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          CupertinoDialogAction(
-            isDestructiveAction: true,
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: '删除这条语音？',
+      message: '删除后无法恢复；当前提醒会改用下一条语音。',
+      confirmLabel: '删除',
+      destructive: true,
     );
     if (confirmed != true || !mounted) return;
     await ref.read(voiceLibraryProvider.notifier).remove(scene, id);
@@ -409,12 +371,12 @@ class _Value extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             color: tokens.sub,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
           ),
         ),
         if (showChevron) ...[
           const SizedBox(width: 2),
-          Icon(CupertinoIcons.chevron_forward, size: 17, color: tokens.sub),
+          AppIcon(AppIcons.chevronRight, size: 17, color: tokens.sub),
         ],
       ],
     );

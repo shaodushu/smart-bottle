@@ -1,9 +1,10 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
 import 'app_card.dart';
+import 'app_icon.dart';
 import 'press_scale.dart';
+import 'sketch/wavy_divider.dart';
 
 class AppList extends StatelessWidget {
   const AppList({super.key, required this.children});
@@ -67,7 +68,7 @@ class AppListRow extends StatelessWidget {
         if (trailing != null)
           trailing!
         else if (showChevron)
-          Icon(CupertinoIcons.chevron_forward, size: 18, color: tokens.sub),
+          AppIcon(AppIcons.chevronRight, size: 16, color: tokens.sub),
       ],
     );
 
@@ -79,9 +80,24 @@ class AppListRow extends StatelessWidget {
         decoration: BoxDecoration(
           border: isLast
               ? null
-              : Border(bottom: BorderSide(color: tokens.line, width: 0.7)),
+              : Border(
+                  bottom: BorderSide(
+                    color: tokens.line.withValues(alpha: 0.0),
+                    width: 0,
+                  ),
+                ),
         ),
-        child: content,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            content,
+            if (!isLast)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: WavyDivider(color: tokens.line, seed: title.length + 3),
+              ),
+          ],
+        ),
       ),
     );
   }

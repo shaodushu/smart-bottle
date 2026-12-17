@@ -2,9 +2,9 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
-/// 全站设计令牌。
+/// 全站设计令牌（手绘手账风）。
 ///
-/// 只保留一套 iOS 皮肤：颜色与少量形态值集中在这里，页面不再分支主题。
+/// 颜色与少量形态值集中在这里，页面不再分支主题。
 @immutable
 class AppTokens extends ThemeExtension<AppTokens> {
   const AppTokens({
@@ -29,21 +29,45 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.badBg,
     required this.badInk,
     required this.grayBg,
+    required this.highlight,
+    required this.tapeWarm,
+    required this.tapeSage,
+    required this.tapeRose,
+    required this.shadow,
+    required this.stroke,
+    required this.strokeBold,
     required this.radius,
     required this.buttonHeight,
   });
 
+  /// 窗口外底色（宽屏两侧）。
   final Color appBg;
+
+  /// 纸页底色。
   final Color screenBg;
+
+  /// 主墨色（主文字、墨线描边）。
   final Color fg;
+
+  /// 次墨色（次级文字）。
   final Color sub;
+
+  /// 铅笔分隔线。
   final Color line;
+
+  /// 卡片纸色。
   final Color card;
+
+  /// 蜡笔蓝：主按钮、强调、选中态。
   final Color accent;
+
+  /// 强调底上的文字色。
   final Color accentInk;
+
+  /// 强调色浅底。
   final Color accentSoft;
 
-  /// 小号蓝色文字用更深的蓝，保证白底下的对比度。
+  /// 小号蓝色文字用更深的蓝，保证浅纸底下的对比度。
   final Color accentText;
   final Color orange;
   final Color good;
@@ -55,32 +79,59 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color bad;
   final Color badBg;
   final Color badInk;
+
+  /// 轨道、未选中底。
   final Color grayBg;
+
+  /// 荧光笔黄（只做标题/重点底纹）。
+  final Color highlight;
+
+  /// 和纸胶带色。
+  final Color tapeWarm;
+  final Color tapeSage;
+  final Color tapeRose;
+
+  /// 墨线偏移阴影色（配合 alpha 使用）。
+  final Color shadow;
+
+  /// 常规墨线描边宽度。
+  final double stroke;
+
+  /// 加粗墨线描边宽度（按钮/主卡）。
+  final double strokeBold;
+
   final double radius;
   final double buttonHeight;
 
   static const AppTokens ios = AppTokens(
-    appBg: Color(0xFFE5E5EA),
-    screenBg: Color(0xFFF2F2F7),
-    fg: Color(0xFF000000),
-    sub: Color(0xFF6C6C70),
-    line: Color(0xFFE3E3E8),
-    card: Color(0xFFFFFFFF),
-    accent: Color(0xFF007AFF),
+    appBg: Color(0xFFE8DFC9),
+    screenBg: Color(0xFFF7F1E3),
+    fg: Color(0xFF2B2620),
+    sub: Color(0xFF6B6152),
+    line: Color(0xFFD9CEB8),
+    card: Color(0xFFFFFCF4),
+    accent: Color(0xFF2F6EA5),
     accentInk: Color(0xFFFFFFFF),
-    accentSoft: Color(0xFFEAF2FF),
-    accentText: Color(0xFF0062CC),
-    orange: Color(0xFFFF9500),
-    good: Color(0xFF34C759),
-    goodBg: Color(0xFFEAF9ED),
-    goodInk: Color(0xFF1D6B31),
-    warn: Color(0xFFFF9500),
-    warnBg: Color(0xFFFFF4E5),
-    warnInk: Color(0xFF8A4B00),
-    bad: Color(0xFFFF3B30),
-    badBg: Color(0xFFFFEBEA),
-    badInk: Color(0xFFB3261E),
-    grayBg: Color(0xFFF2F2F7),
+    accentSoft: Color(0xFFEAF2F8),
+    accentText: Color(0xFF255A88),
+    orange: Color(0xFFC97B1E),
+    good: Color(0xFF4F8A5B),
+    goodBg: Color(0xFFE4F0DF),
+    goodInk: Color(0xFF2F5E3A),
+    warn: Color(0xFFC97B1E),
+    warnBg: Color(0xFFFCEFD5),
+    warnInk: Color(0xFF7A4710),
+    bad: Color(0xFFC2453A),
+    badBg: Color(0xFFF9E1DC),
+    badInk: Color(0xFF8A2A22),
+    grayBg: Color(0xFFEFE7D6),
+    highlight: Color(0xFFFFE08A),
+    tapeWarm: Color(0xFFF2D59B),
+    tapeSage: Color(0xFFD9E4C5),
+    tapeRose: Color(0xFFF3C9C1),
+    shadow: Color(0xFF2B2620),
+    stroke: 1.6,
+    strokeBold: 2.2,
     radius: 16,
     buttonHeight: 50,
   );
@@ -108,6 +159,13 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? badBg,
     Color? badInk,
     Color? grayBg,
+    Color? highlight,
+    Color? tapeWarm,
+    Color? tapeSage,
+    Color? tapeRose,
+    Color? shadow,
+    double? stroke,
+    double? strokeBold,
     double? radius,
     double? buttonHeight,
   }) {
@@ -133,6 +191,13 @@ class AppTokens extends ThemeExtension<AppTokens> {
       badBg: badBg ?? this.badBg,
       badInk: badInk ?? this.badInk,
       grayBg: grayBg ?? this.grayBg,
+      highlight: highlight ?? this.highlight,
+      tapeWarm: tapeWarm ?? this.tapeWarm,
+      tapeSage: tapeSage ?? this.tapeSage,
+      tapeRose: tapeRose ?? this.tapeRose,
+      shadow: shadow ?? this.shadow,
+      stroke: stroke ?? this.stroke,
+      strokeBold: strokeBold ?? this.strokeBold,
       radius: radius ?? this.radius,
       buttonHeight: buttonHeight ?? this.buttonHeight,
     );
@@ -163,6 +228,13 @@ class AppTokens extends ThemeExtension<AppTokens> {
       badBg: Color.lerp(badBg, other.badBg, t)!,
       badInk: Color.lerp(badInk, other.badInk, t)!,
       grayBg: Color.lerp(grayBg, other.grayBg, t)!,
+      highlight: Color.lerp(highlight, other.highlight, t)!,
+      tapeWarm: Color.lerp(tapeWarm, other.tapeWarm, t)!,
+      tapeSage: Color.lerp(tapeSage, other.tapeSage, t)!,
+      tapeRose: Color.lerp(tapeRose, other.tapeRose, t)!,
+      shadow: Color.lerp(shadow, other.shadow, t)!,
+      stroke: lerpDouble(stroke, other.stroke, t)!,
+      strokeBold: lerpDouble(strokeBold, other.strokeBold, t)!,
       radius: lerpDouble(radius, other.radius, t)!,
       buttonHeight: lerpDouble(buttonHeight, other.buttonHeight, t)!,
     );

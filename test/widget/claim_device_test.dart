@@ -38,7 +38,7 @@ Future<TestHarness> _pump(WidgetTester tester) async {
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: harness.container,
-      child: MaterialApp.router(theme: AppTheme.ios(), routerConfig: router),
+      child: MaterialApp.router(theme: AppTheme.journal(), routerConfig: router),
     ),
   );
   await tester.pumpAndSettle();

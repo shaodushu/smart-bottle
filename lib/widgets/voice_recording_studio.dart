@@ -1,12 +1,13 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
 import 'app_button.dart';
 import 'app_card.dart';
+import 'app_icon.dart';
+import 'sketch/sketch_box.dart';
 
 /// 「新建语音 → 录音」页的录音工作台：
 /// 空闲时是大话筒 + 开始录音；录音中显示参考式控制条（× 取消 / 波形 / ↑ 确认）；
@@ -91,10 +92,7 @@ class _IdleMic extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Text(
-          '点击话筒开始录音',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
+        Text('点击话筒开始录音', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 6),
         Text(
           '建议 1–5 秒；录完先试听，保存后才会出现在语音库',
@@ -104,7 +102,7 @@ class _IdleMic extends StatelessWidget {
         const SizedBox(height: 18),
         AppButton(
           label: '开始录音',
-          icon: CupertinoIcons.mic_fill,
+          icon: AppIcons.mic,
           expand: true,
           onPressed: onStart,
         ),
@@ -137,36 +135,20 @@ class _RecordingBar extends StatelessWidget {
     return Column(
       children: [
         const SizedBox(height: 12),
-        Text(
-          '正在录音…',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
+        Text('正在录音…', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 14),
-        Container(
+        SketchBox(
+          fill: tokens.card,
+          stroke: tokens.fg.withValues(alpha: 0.78),
+          strokeWidth: 1.8,
+          radius: 24,
+          seed: 14,
+          shadow: true,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                tokens.accent,
-                Color.lerp(tokens.accent, Colors.deepPurple, 0.35) ??
-                    tokens.accent,
-              ],
-            ),
-            borderRadius: BorderRadius.circular(26),
-            boxShadow: [
-              BoxShadow(
-                color: tokens.accent.withValues(alpha: 0.28),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
           child: Row(
             children: [
               _BarButton(
-                icon: CupertinoIcons.xmark,
+                icon: AppIcons.close,
                 label: '取消录音',
                 onTap: onCancel,
                 translucent: true,
@@ -175,14 +157,14 @@ class _RecordingBar extends StatelessWidget {
               Expanded(
                 child: Column(
                   children: [
-                    const _RecordingWave(color: Colors.white),
+                    _RecordingWave(color: tokens.accent),
                     const SizedBox(height: 6),
                     Text(
-                      '点击 ✓ 确认，✕ 取消',
+                      '点右侧箭头确认，左侧叉号取消',
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white.withValues(alpha: 0.92),
+                        fontWeight: FontWeight.w500,
+                        color: tokens.sub,
                       ),
                     ),
                   ],
@@ -190,7 +172,7 @@ class _RecordingBar extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               _BarButton(
-                icon: CupertinoIcons.arrow_up,
+                icon: AppIcons.arrowUp,
                 label: '确认录音',
                 onTap: onConfirm,
                 translucent: false,
@@ -222,7 +204,7 @@ class _BarButton extends StatelessWidget {
     required this.translucent,
   });
 
-  final IconData icon;
+  final String icon;
   final String label;
   final VoidCallback onTap;
   final bool translucent;
@@ -230,21 +212,27 @@ class _BarButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final bg = translucent
-        ? Colors.white.withValues(alpha: 0.26)
-        : Colors.white;
-    final fg = translucent ? Colors.white : tokens.accent;
+    final fill = translucent ? tokens.grayBg : tokens.accent;
+    final fg = translucent ? tokens.sub : tokens.accentInk;
     return Semantics(
       button: true,
       label: label,
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
-        child: Container(
+        child: SizedBox(
           width: 46,
           height: 46,
-          decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-          child: Icon(icon, size: 20, color: fg),
+          child: SketchBox(
+            fill: fill,
+            stroke: tokens.fg.withValues(alpha: 0.65),
+            strokeWidth: 1.4,
+            radius: 23,
+            seed: 5,
+            shadow: !translucent,
+            doubleStroke: false,
+            child: Center(child: AppIcon(icon, size: 20, color: fg)),
+          ),
         ),
       ),
     );
@@ -276,17 +264,24 @@ class _RecordedCard extends StatelessWidget {
                 width: AppSize.minTap,
                 height: AppSize.minTap,
                 child: Center(
-                  child: Container(
+                  child: SizedBox(
                     width: 36,
                     height: 36,
-                    decoration: BoxDecoration(
-                      color: tokens.accent,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      CupertinoIcons.mic_fill,
-                      color: tokens.accentInk,
-                      size: 18,
+                    child: SketchBox(
+                      fill: tokens.accent,
+                      stroke: tokens.fg.withValues(alpha: 0.7),
+                      strokeWidth: 1.3,
+                      radius: 18,
+                      seed: 7,
+                      shadow: false,
+                      doubleStroke: false,
+                      child: Center(
+                        child: AppIcon(
+                          AppIcons.mic,
+                          color: tokens.accentInk,
+                          size: 18,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -296,10 +291,7 @@ class _RecordedCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '录音完成',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
+                    Text('录音完成', style: Theme.of(context).textTheme.titleSmall),
                     const SizedBox(height: 2),
                     Text(
                       '${clipSeconds.toStringAsFixed(1)} 秒 · 16 kHz · 单声道',
@@ -308,11 +300,7 @@ class _RecordedCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(
-                CupertinoIcons.checkmark_seal_fill,
-                size: 22,
-                color: CupertinoColors.activeGreen,
-              ),
+              AppIcon(AppIcons.sealCheck, size: 22, color: tokens.good),
             ],
           ),
         ),
@@ -322,9 +310,7 @@ class _RecordedCard extends StatelessWidget {
             Expanded(
               child: AppButton(
                 label: isPreviewing ? '停止试听' : '试听',
-                icon: isPreviewing
-                    ? CupertinoIcons.stop_fill
-                    : CupertinoIcons.play_fill,
+                icon: isPreviewing ? AppIcons.stop : AppIcons.play,
                 expand: true,
                 onPressed: onPreview,
               ),
@@ -333,7 +319,7 @@ class _RecordedCard extends StatelessWidget {
             Expanded(
               child: AppButton(
                 label: '重新录制',
-                icon: CupertinoIcons.arrow_counterclockwise,
+                icon: AppIcons.undo,
                 variant: AppButtonVariant.soft,
                 expand: true,
                 onPressed: onReRecord,
@@ -396,7 +382,8 @@ class _RecordingWaveState extends State<_RecordingWave>
             children: List.generate(bars, (i) {
               final phase = i * 0.62;
               final wobble =
-                  0.5 + 0.5 * math.sin(t * 2 + phase) * math.sin(t + phase * 0.7);
+                  0.5 +
+                  0.5 * math.sin(t * 2 + phase) * math.sin(t + phase * 0.7);
               final h = 6 + 22 * wobble.clamp(0.0, 1.0);
               return Container(
                 width: 3,
@@ -416,7 +403,11 @@ class _RecordingWaveState extends State<_RecordingWave>
 
 /// 自己画的大话筒：胶囊麦克风 + 弧形托架 + 立杆 + 底座。
 class _MicPainter extends CustomPainter {
-  const _MicPainter({required this.accent, required this.soft, required this.ink});
+  const _MicPainter({
+    required this.accent,
+    required this.soft,
+    required this.ink,
+  });
 
   final Color accent;
   final Color soft;
@@ -502,5 +493,7 @@ class _MicPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MicPainter oldDelegate) =>
-      oldDelegate.accent != accent || oldDelegate.soft != soft || oldDelegate.ink != ink;
+      oldDelegate.accent != accent ||
+      oldDelegate.soft != soft ||
+      oldDelegate.ink != ink;
 }

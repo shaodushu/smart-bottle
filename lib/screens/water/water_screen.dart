@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,6 +8,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/water_provider.dart';
 import '../../utils/copywriting.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_icon.dart';
 import '../../widgets/app_chip.dart';
 import '../../widgets/app_list.dart';
 import '../../widgets/app_scaffold.dart';
@@ -61,11 +61,7 @@ class _WaterScreenState extends ConsumerState<WaterScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  CupertinoIcons.pause_circle,
-                  size: 20,
-                  color: tokens.sub,
-                ),
+                AppIcon(AppIcons.pauseCircle, size: 20, color: tokens.sub),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -77,7 +73,7 @@ class _WaterScreenState extends ConsumerState<WaterScreen> {
                             '暂未开启检测',
                             style: TextStyle(
                               fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w500,
                               color: tokens.fg,
                             ),
                           ),

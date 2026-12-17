@@ -152,7 +152,8 @@ $netshOut = netsh wlan show networks mode=bssid 2>&1 | Out-String
       await _debug('backend scan status=${resp.statusCode} len=${body.length}');
       if (resp.statusCode == 200) {
         final data = jsonDecode(body);
-        final raw = (data is Map ? data['networks'] : null) as List<dynamic>? ??
+        final raw =
+            (data is Map ? data['networks'] : null) as List<dynamic>? ??
             const [];
         final list = <WifiNetwork>[];
         for (final item in raw) {
@@ -186,18 +187,15 @@ $netshOut = netsh wlan show networks mode=bssid 2>&1 | Out-String
       await script.writeAsString(_psScript, flush: true);
       if (await out.exists()) await out.delete();
       const ps = r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe';
-      final r = await Process.run(
-        ps,
-        [
-          '-NoProfile',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-File',
-          script.path,
-          '-Out',
-          out.path,
-        ],
-      ).timeout(const Duration(seconds: 35));
+      final r = await Process.run(ps, [
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        script.path,
+        '-Out',
+        out.path,
+      ]).timeout(const Duration(seconds: 35));
       await _debug(
         'ps done exit=${r.exitCode} outExists=${await out.exists()} stderr=${r.stderr}',
       );

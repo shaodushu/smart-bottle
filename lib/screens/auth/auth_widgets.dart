@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_motion.dart';
 import '../../theme/app_tokens.dart';
-import '../../widgets/mascot_view.dart';
+import '../../widgets/app_icon.dart';
+import '../../widgets/sketch/sketch_box.dart';
+import '../../widgets/sketch/washi_tape.dart';
+import '../../widgets/sketch/wavy_divider.dart';
 
 /// 表单错误提示条。
 class AuthErrorBox extends StatelessWidget {
@@ -19,11 +22,7 @@ class AuthErrorBox extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 1),
-          child: Icon(
-            CupertinoIcons.exclamationmark_circle,
-            size: 15,
-            color: tokens.bad,
-          ),
+          child: AppIcon(AppIcons.errorCircle, size: 15, color: tokens.bad),
         ),
         const SizedBox(width: 6),
         Expanded(
@@ -61,8 +60,8 @@ class AuthLink extends StatelessWidget {
           label,
           style: TextStyle(
             fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: tokens.accent,
+            fontWeight: FontWeight.w500,
+            color: tokens.accentText,
           ),
         ),
       ),
@@ -70,65 +69,50 @@ class AuthLink extends StatelessWidget {
   }
 }
 
-/// iOS 主屏图标式的品牌标识：圆角方形底色 + 白色水滴。
+/// 手账相框式品牌插画（登录页主视觉）。：圆角方形底色 + 白色水滴。
 class AuthAppMark extends StatelessWidget {
-  const AuthAppMark({super.key, this.size = 84});
+  const AuthAppMark({super.key, this.size = 210});
 
   final double size;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final radius = size * 0.26;
-
-    return Container(
+    return SizedBox(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(radius),
-        boxShadow: [
-          BoxShadow(
-            color: tokens.accent.withValues(alpha: 0.22),
-            blurRadius: size * 0.3,
-            offset: Offset(0, size * 0.12),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          SketchBox(
+            fill: tokens.card,
+            stroke: tokens.fg.withValues(alpha: 0.72),
+            strokeWidth: 1.8,
+            radius: 20,
+            seed: 5,
+            shadow: true,
+            doubleStroke: false,
+            padding: const EdgeInsets.all(8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.asset(
+                'assets/art/illustrations/hero_login.png',
+                fit: BoxFit.cover,
+              ),
+            ),
+          ),
+          Positioned(
+            top: -8,
+            right: 18,
+            child: WashiTape(color: tokens.tapeSage, seed: 3),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: Center(child: MascotView(size: size * 0.72)),
-      ),
     );
   }
 }
 
-/// 顶部柔和光晕，模拟 iOS 大面积留白上的环境光。
-class AuthAmbientGlow extends StatelessWidget {
-  const AuthAmbientGlow({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    return IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(0, -1.05),
-            radius: 0.95,
-            colors: [
-              tokens.accent.withValues(alpha: 0.13),
-              tokens.accent.withValues(alpha: 0),
-            ],
-            stops: const [0, 1],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Apple 式分组卡片：聚焦时整组描边变蓝。
+/// 手绘表单分组卡片：聚焦时墨线换成蜡笔蓝。
 class AuthGroupCard extends StatelessWidget {
   const AuthGroupCard({super.key, required this.focused, required this.child});
 
@@ -138,17 +122,14 @@ class AuthGroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    return AnimatedContainer(
-      duration: AppMotion.control,
-      curve: AppMotion.out,
-      decoration: BoxDecoration(
-        color: tokens.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: focused ? tokens.accent.withValues(alpha: 0.55) : tokens.line,
-          width: focused ? 1.2 : 1,
-        ),
-      ),
+    return SketchBox(
+      fill: tokens.card,
+      stroke: focused ? tokens.accent : tokens.fg.withValues(alpha: 0.55),
+      strokeWidth: focused ? 1.9 : 1.5,
+      radius: 16,
+      seed: 15,
+      shadow: true,
+      doubleStroke: false,
       child: child,
     );
   }
@@ -160,11 +141,9 @@ class AuthGroupDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Divider(
-      height: 1,
-      thickness: 0.7,
-      indent: 54,
-      color: context.tokens.line,
+    return Padding(
+      padding: const EdgeInsets.only(left: 54),
+      child: WavyDivider(color: context.tokens.line, seed: 4),
     );
   }
 }
@@ -193,7 +172,7 @@ class AuthFieldRow extends StatelessWidget {
 
   final TextEditingController controller;
   final FocusNode focusNode;
-  final IconData icon;
+  final String icon;
   final String hint;
   final bool focused;
   final String? label;
@@ -227,7 +206,7 @@ class AuthFieldRow extends StatelessWidget {
               color: focused ? tokens.accentSoft : Colors.transparent,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(
+            child: AppIcon(
               icon,
               size: 18,
               color: focused ? tokens.accent : tokens.sub,
@@ -257,7 +236,7 @@ class AuthFieldRow extends StatelessWidget {
                             letterSpacing: 0.1,
                             color: errorText != null
                                 ? tokens.bad
-                                : (focused ? tokens.accent : tokens.sub),
+                                : (focused ? tokens.accentText : tokens.sub),
                           ),
                         ),
                       CupertinoTextField(
@@ -360,14 +339,14 @@ class AuthBackButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(CupertinoIcons.back, size: 15, color: tokens.accent),
+            AppIcon(AppIcons.backArrow, size: 15, color: tokens.accentText),
             const SizedBox(width: 3),
             Text(
               label,
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w500,
-                color: tokens.accent,
+                color: tokens.accentText,
               ),
             ),
           ],
@@ -407,8 +386,8 @@ class AuthSendCodeAction extends StatelessWidget {
               maxLines: 1,
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: enabled ? tokens.accent : tokens.sub,
+                fontWeight: FontWeight.w500,
+                color: enabled ? tokens.accentText : tokens.sub,
               ),
             ),
           ),

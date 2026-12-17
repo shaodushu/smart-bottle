@@ -47,9 +47,7 @@ class AppSnapshot {
     );
     return AppSnapshot(
       settings: settings,
-      user: UserProfile(
-        name: rawUser['name'] as String? ?? '',
-      ),
+      user: UserProfile(name: rawUser['name'] as String? ?? ''),
       device: Device.fromApiJson(rawDevice),
       drinkDays: rawDays
           .whereType<Map<String, dynamic>>()

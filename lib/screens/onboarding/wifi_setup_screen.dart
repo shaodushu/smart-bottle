@@ -16,10 +16,12 @@ import '../../services/wifi/wifi_scanner.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_icon.dart';
 import '../../widgets/app_list.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/sketch/sketch_box.dart';
 import '../auth/auth_widgets.dart';
 
 /// 把家庭 WiFi 通过 BLE 写入设备。
@@ -107,19 +109,20 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
         GestureDetector(
           onTap: () => setState(() => _wifiDropdownOpen = !_wifiDropdownOpen),
           behavior: HitTestBehavior.opaque,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            decoration: BoxDecoration(
-              color: tokens.card,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: _wifiDropdownOpen ? tokens.accent : tokens.line,
-                width: _wifiDropdownOpen ? 1.2 : 1,
-              ),
-            ),
+          child: SketchBox(
+            fill: tokens.card,
+            stroke: _wifiDropdownOpen
+                ? tokens.accent
+                : tokens.fg.withValues(alpha: 0.5),
+            strokeWidth: _wifiDropdownOpen ? 1.8 : 1.4,
+            radius: 14,
+            seed: 9,
+            shadow: true,
+            doubleStroke: false,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             child: Row(
               children: [
-                Icon(CupertinoIcons.wifi, size: 18, color: tokens.accent),
+                AppIcon(AppIcons.wifi, size: 18, color: tokens.accent),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -128,15 +131,13 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: selected.isEmpty ? tokens.sub : tokens.fg,
                     ),
                   ),
                 ),
-                Icon(
-                  _wifiDropdownOpen
-                      ? CupertinoIcons.chevron_up
-                      : CupertinoIcons.chevron_down,
+                AppIcon(
+                  _wifiDropdownOpen ? AppIcons.chevronUp : AppIcons.chevronDown,
                   size: 16,
                   color: tokens.sub,
                 ),
@@ -145,24 +146,28 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
           ),
         ),
         if (_wifiDropdownOpen)
-          Container(
-            margin: const EdgeInsets.only(top: 6),
-            decoration: BoxDecoration(
-              color: tokens.card,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: tokens.line),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Column(
-                children: [
-                  for (var i = 0; i < _wifiNetworks.length; i++)
-                    _wifiDropdownItem(
-                      context,
-                      _wifiNetworks[i],
-                      isLast: i == _wifiNetworks.length - 1,
-                    ),
-                ],
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: SketchBox(
+              fill: tokens.card,
+              stroke: tokens.fg.withValues(alpha: 0.45),
+              strokeWidth: 1.3,
+              radius: 14,
+              seed: 10,
+              shadow: true,
+              doubleStroke: false,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < _wifiNetworks.length; i++)
+                      _wifiDropdownItem(
+                        context,
+                        _wifiNetworks[i],
+                        isLast: i == _wifiNetworks.length - 1,
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -200,8 +205,8 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
         ),
         child: Row(
           children: [
-            Icon(
-              CupertinoIcons.wifi,
+            AppIcon(
+              AppIcons.wifi,
               size: 16,
               color: net.is24G ? tokens.accent : tokens.sub,
             ),
@@ -213,7 +218,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: tokens.fg,
                 ),
               ),
@@ -227,10 +232,8 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            Icon(
-              selected
-                  ? CupertinoIcons.checkmark_circle_fill
-                  : CupertinoIcons.circle,
+            AppIcon(
+              selected ? AppIcons.checkCircle : AppIcons.circle,
               size: 18,
               color: selected ? tokens.accent : tokens.line,
             ),
@@ -239,7 +242,6 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
       ),
     );
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -292,7 +294,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
                 const SizedBox(height: 12),
                 AppButton(
                   label: '重新扫描',
-                  icon: CupertinoIcons.arrow_clockwise,
+                  icon: AppIcons.refresh,
                   expand: true,
                   onPressed: () => notifier.scan(),
                 ),
@@ -359,7 +361,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
               AuthFieldRow(
                 controller: _ssidController,
                 focusNode: _ssidFocus,
-                icon: CupertinoIcons.wifi,
+                icon: AppIcons.wifi,
                 hint: 'WiFi 名称（2.4G）',
                 focused: _ssidFocus.hasFocus,
                 enabled: !busy,
@@ -370,7 +372,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
               AuthFieldRow(
                 controller: _passwordController,
                 focusNode: _passwordFocus,
-                icon: CupertinoIcons.lock,
+                icon: AppIcons.lock,
                 hint: 'WiFi 密码',
                 focused: _passwordFocus.hasFocus,
                 enabled: !busy,
@@ -381,10 +383,8 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
                   behavior: HitTestBehavior.opaque,
                   child: Padding(
                     padding: const EdgeInsets.only(left: 6),
-                    child: Icon(
-                      _obscurePassword
-                          ? CupertinoIcons.eye
-                          : CupertinoIcons.eye_slash,
+                    child: AppIcon(
+                      _obscurePassword ? AppIcons.eye : AppIcons.eyeOff,
                       size: 20,
                       color: context.tokens.sub,
                     ),
@@ -474,11 +474,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
           await ref.read(settingsProvider.notifier).completeOnboarding();
           ref.read(bootstrapProvider.notifier).refresh();
           if (!mounted) return;
-          showAppToast(
-            context,
-            '设备已绑定到当前账号',
-            tone: AppToastTone.success,
-          );
+          showAppToast(context, '设备已绑定到当前账号', tone: AppToastTone.success);
           context.go(RoutePaths.home);
           return;
         } on AppApiException catch (error) {
@@ -526,17 +522,13 @@ class _DeviceRow extends StatelessWidget {
       subtitle: '信号 ${device.rssi} dBm',
       isLast: isLast,
       onTap: enabled ? onTap : null,
-      leading: Icon(
-        CupertinoIcons.bluetooth,
+      leading: AppIcon(
+        AppIcons.bluetooth,
         size: 20,
         color: selected ? tokens.accent : tokens.sub,
       ),
       trailing: selected
-          ? Icon(
-              CupertinoIcons.checkmark_circle_fill,
-              size: 20,
-              color: tokens.accent,
-            )
+          ? AppIcon(AppIcons.checkCircle, size: 20, color: tokens.accent)
           : null,
     );
   }

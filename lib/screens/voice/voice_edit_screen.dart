@@ -14,6 +14,8 @@ import '../../providers/voice_providers.dart';
 import '../../services/voice/voice_player.dart';
 import '../../services/voice/voice_recorder.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/app_icon.dart';
+import '../../widgets/sketch/sketch_box.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_list.dart';
 import '../../widgets/app_scaffold.dart';
@@ -206,7 +208,7 @@ class _VoiceEditScreenState extends ConsumerState<VoiceEditScreen> {
               '保存',
               style: TextStyle(
                 fontSize: 17,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: tokens.accent,
               ),
             ),
@@ -368,10 +370,10 @@ class _BuiltinPicker extends StatelessWidget {
                         child: SizedBox(
                           width: 40,
                           height: 40,
-                          child: Icon(
-                            CupertinoIcons.play_circle_fill,
+                          child: AppIcon(
+                            AppIcons.playCircle,
                             size: 22,
-                            color: tokens.accent,
+                            color: tokens.accentText,
                           ),
                         ),
                       ),
@@ -380,8 +382,8 @@ class _BuiltinPicker extends StatelessWidget {
                       '选用',
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: tokens.accent,
+                        fontWeight: FontWeight.w500,
+                        color: tokens.accentText,
                       ),
                     ),
                   ],
@@ -402,15 +404,18 @@ class _ErrorBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    return Container(
+    return SketchBox(
+      fill: tokens.badBg,
+      stroke: tokens.bad.withValues(alpha: 0.45),
+      strokeWidth: 1.2,
+      radius: 12,
+      seed: 6,
+      shadow: false,
+      doubleStroke: false,
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: tokens.badBg,
-        borderRadius: BorderRadius.circular(12),
-      ),
       child: Text(
         message,
-        style: TextStyle(fontSize: 12, height: 1.5, color: tokens.bad),
+        style: TextStyle(fontSize: 12, height: 1.5, color: tokens.badInk),
       ),
     );
   }

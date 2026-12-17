@@ -140,7 +140,7 @@ class _ThresholdRow extends StatelessWidget {
               '$value ppm',
               style: TextStyle(
                 fontSize: 17,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: tokens.fg,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -171,7 +171,7 @@ class _Value extends StatelessWidget {
       style: TextStyle(
         fontSize: 12,
         color: tokens.sub,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w500,
       ),
     );
   }

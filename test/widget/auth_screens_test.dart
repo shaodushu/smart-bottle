@@ -41,7 +41,7 @@ Future<void> _pumpAuthScreen(
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
-        theme: AppTheme.ios(),
+        theme: AppTheme.journal(),
         locale: const Locale('zh', 'CN'),
         supportedLocales: const [Locale('zh', 'CN')],
         localizationsDelegates: const [

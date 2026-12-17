@@ -45,8 +45,9 @@ class BleWifiProvisioner implements WifiProvisioner {
   static const Duration _connectTimeout = Duration(seconds: 15);
   static const Duration _statusTimeout = Duration(seconds: 12);
 
-
-  static const MethodChannel _nativeChannel = MethodChannel('smart_bottle/wifi');
+  static const MethodChannel _nativeChannel = MethodChannel(
+    'smart_bottle/wifi',
+  );
 
   /// Android 12+ 必须运行时授予「附近的设备/蓝牙」权限，否则 BLE 扫描结果为空。
   Future<void> _ensureAndroidBlePermission() async {
@@ -56,9 +57,7 @@ class BleWifiProvisioner implements WifiProvisioner {
         'requestBlePermissions',
       );
       if (result != 'granted') {
-        throw const WifiProvisionException(
-          '没有蓝牙权限，请在系统设置里允许本 App 使用蓝牙',
-        );
+        throw const WifiProvisionException('没有蓝牙权限，请在系统设置里允许本 App 使用蓝牙');
       }
     } on PlatformException catch (error) {
       throw WifiProvisionException(

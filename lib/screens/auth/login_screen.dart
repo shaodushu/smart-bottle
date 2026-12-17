@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,7 +10,9 @@ import '../../providers/device_provider.dart';
 import '../../router/route_paths.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/app_icon.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/sketch/paper_background.dart';
 import 'auth_common.dart';
 import 'auth_widgets.dart';
 
@@ -99,220 +100,212 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
     return Scaffold(
       backgroundColor: tokens.screenBg,
-      body: Stack(
-        children: [
-          const Positioned.fill(child: AuthAmbientGlow()),
-          SafeArea(
-            child: Column(
-              children: [
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      return SingleChildScrollView(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: constraints.maxHeight - 48,
-                          ),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 380),
-                              child: AuthEntrance(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const AuthAppMark(),
-                                    const SizedBox(height: 22),
-                                    Text(
-                                      '${AppConfig.appName} · ${AppConfig.appSubtitle}',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: 0.5,
-                                        color: tokens.sub,
-                                      ),
+      body: PaperBackground(
+        child: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight - 48,
+                        ),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 380),
+                            child: AuthEntrance(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const AuthAppMark(size: 210),
+                                  const SizedBox(height: 22),
+                                  Text(
+                                    '${AppConfig.appName} · ${AppConfig.appSubtitle}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      letterSpacing: 0.5,
+                                      color: tokens.sub,
                                     ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      '欢迎回来',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .displaySmall
-                                          ?.copyWith(
-                                            fontSize: 28,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: -0.6,
-                                            height: 1.15,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      '输入邮箱验证码即可登录，无需密码。',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w400,
-                                        height: 1.55,
-                                        color: tokens.sub,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 30),
-                                    AuthGroupCard(
-                                      focused: _groupFocused,
-                                      child: AutofillGroup(
-                                        child: Column(
-                                          children: [
-                                            AuthFieldRow(
-                                              controller: _email,
-                                              focusNode: _emailFocus,
-                                              icon: CupertinoIcons.mail,
-                                              hint: '邮箱',
-                                              errorText: _emailError,
-                                              focused: _emailFocus.hasFocus,
-                                              enabled: !auth.busy,
-                                              keyboardType:
-                                                  TextInputType.emailAddress,
-                                              textInputAction:
-                                                  TextInputAction.next,
-                                              autofillHints: const [
-                                                AutofillHints.email,
-                                              ],
-                                              onSubmitted: (_) =>
-                                                  _codeFocus.requestFocus(),
-                                            ),
-                                            const AuthGroupDivider(),
-                                            AuthFieldRow(
-                                              controller: _code,
-                                              focusNode: _codeFocus,
-                                              icon: CupertinoIcons.chat_bubble,
-                                              hint: '验证码',
-                                              errorText: _codeError,
-                                              focused: _codeFocus.hasFocus,
-                                              enabled: !auth.busy,
-                                              keyboardType:
-                                                  TextInputType.number,
-                                              textInputAction:
-                                                  TextInputAction.done,
-                                              autofillHints: const [
-                                                AutofillHints.oneTimeCode,
-                                              ],
-                                              onSubmitted: (_) => _submit(),
-                                              trailing: AuthSendCodeAction(
-                                                enabled:
-                                                    !codeSending &&
-                                                    !_sendingCode &&
-                                                    !auth.busy,
-                                                label: codeSending
-                                                    ? '${codeSecondsLeft}s 后重发'
-                                                    : _sendingCode
-                                                    ? '发送中…'
-                                                    : '获取验证码',
-                                                onTap: _sendCode,
-                                              ),
-                                            ),
-                                          ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    '欢迎回来',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .displaySmall
+                                        ?.copyWith(
+                                          fontSize: 26,
+                                          fontWeight: FontWeight.w500,
+                                          height: 1.15,
                                         ),
-                                      ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    '输入邮箱验证码即可登录，无需密码。',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.55,
+                                      color: tokens.sub,
                                     ),
-                                    if (auth.error != null) ...[
-                                      const SizedBox(height: 10),
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 4,
-                                        ),
-                                        child: AuthErrorBox(
-                                          message: auth.error!,
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 20),
-                                    AppButton(
-                                      label: auth.busy ? '正在登录…' : '登录',
-                                      loading: auth.busy,
-                                      expand: true,
-                                      height: 52,
-                                      onPressed: auth.busy || _sendingCode
-                                          ? null
-                                          : _submit,
-                                    ),
-                                    const SizedBox(height: 18),
-                                    Text(
-                                      '未注册的邮箱会自动创建账号，昵称和头像由系统随机分配。',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w400,
-                                        height: 1.55,
-                                        color: tokens.sub,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 14),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          CupertinoIcons.lock,
-                                          size: 11,
-                                          color: tokens.sub,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          '数据只关联你自己的账号',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            letterSpacing: 0.2,
-                                            color: tokens.sub,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    GestureDetector(
-                                      onTap: _rescanServer,
-                                      behavior: HitTestBehavior.opaque,
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
+                                  ),
+                                  const SizedBox(height: 30),
+                                  AuthGroupCard(
+                                    focused: _groupFocused,
+                                    child: AutofillGroup(
+                                      child: Column(
                                         children: [
-                                          Icon(
-                                            CupertinoIcons.wifi,
-                                            size: 12,
-                                            color: tokens.sub,
+                                          AuthFieldRow(
+                                            controller: _email,
+                                            focusNode: _emailFocus,
+                                            icon: AppIcons.mail,
+                                            hint: '邮箱',
+                                            errorText: _emailError,
+                                            focused: _emailFocus.hasFocus,
+                                            enabled: !auth.busy,
+                                            keyboardType:
+                                                TextInputType.emailAddress,
+                                            textInputAction:
+                                                TextInputAction.next,
+                                            autofillHints: const [
+                                              AutofillHints.email,
+                                            ],
+                                            onSubmitted: (_) =>
+                                                _codeFocus.requestFocus(),
                                           ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            _rescanning
-                                                ? '正在检测服务器…'
-                                                : '服务器：${ApiConfig.activeHost} · 重新检测',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              letterSpacing: 0.2,
-                                              color: tokens.sub,
-                                              decoration:
-                                                  TextDecoration.underline,
-                                              decorationColor: tokens.sub,
+                                          const AuthGroupDivider(),
+                                          AuthFieldRow(
+                                            controller: _code,
+                                            focusNode: _codeFocus,
+                                            icon: AppIcons.chatBubble,
+                                            hint: '验证码',
+                                            errorText: _codeError,
+                                            focused: _codeFocus.hasFocus,
+                                            enabled: !auth.busy,
+                                            keyboardType: TextInputType.number,
+                                            textInputAction:
+                                                TextInputAction.done,
+                                            autofillHints: const [
+                                              AutofillHints.oneTimeCode,
+                                            ],
+                                            onSubmitted: (_) => _submit(),
+                                            trailing: AuthSendCodeAction(
+                                              enabled:
+                                                  !codeSending &&
+                                                  !_sendingCode &&
+                                                  !auth.busy,
+                                              label: codeSending
+                                                  ? '${codeSecondsLeft}s 后重发'
+                                                  : _sendingCode
+                                                  ? '发送中…'
+                                                  : '获取验证码',
+                                              onTap: _sendCode,
                                             ),
                                           ),
                                         ],
                                       ),
                                     ),
+                                  ),
+                                  if (auth.error != null) ...[
+                                    const SizedBox(height: 10),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                      ),
+                                      child: AuthErrorBox(message: auth.error!),
+                                    ),
                                   ],
-                                ),
+                                  const SizedBox(height: 20),
+                                  AppButton(
+                                    label: auth.busy ? '正在登录…' : '登录',
+                                    loading: auth.busy,
+                                    expand: true,
+                                    height: 52,
+                                    onPressed: auth.busy || _sendingCode
+                                        ? null
+                                        : _submit,
+                                  ),
+                                  const SizedBox(height: 18),
+                                  Text(
+                                    '未注册的邮箱会自动创建账号，昵称和头像由系统随机分配。',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.55,
+                                      color: tokens.sub,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      AppIcon(
+                                        AppIcons.lock,
+                                        size: 12,
+                                        color: tokens.sub,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '数据只关联你自己的账号',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          letterSpacing: 0.2,
+                                          color: tokens.sub,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  GestureDetector(
+                                    onTap: _rescanServer,
+                                    behavior: HitTestBehavior.opaque,
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        AppIcon(
+                                          AppIcons.wifi,
+                                          size: 13,
+                                          color: tokens.sub,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          _rescanning
+                                              ? '正在检测服务器…'
+                                              : '服务器：${ApiConfig.activeHost} · 重新检测',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            letterSpacing: 0.2,
+                                            color: tokens.sub,
+                                            decoration:
+                                                TextDecoration.underline,
+                                            decorationColor: tokens.sub,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    );
+                  },
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

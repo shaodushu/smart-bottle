@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
+import 'sketch/rough.dart';
 
 /// 固定尺度趋势线：纵轴始终从 0 开始，并画出优 / 一般 / 偏高阈值带。
 class Sparkline extends StatelessWidget {
@@ -119,10 +120,17 @@ class _SparklinePainter extends CustomPainter {
 
     final baselinePaint = Paint()
       ..color = baseline
-      ..strokeWidth = 1;
-    canvas.drawLine(
-      Offset(padding, size.height - padding),
-      Offset(padding + plotWidth, size.height - padding),
+      ..strokeWidth = 1.1
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(
+      wavyLinePath(
+        Offset(padding, size.height - padding),
+        Offset(padding + plotWidth, size.height - padding),
+        amplitude: 0.9,
+        wavelength: 14,
+        seed: 9,
+      ),
       baselinePaint,
     );
 
@@ -147,13 +155,35 @@ class _SparklinePainter extends CustomPainter {
     final linePaint = Paint()
       ..color = accent
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
+      ..strokeWidth = 2.8
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(path, linePaint);
 
+    // 第二遍蜡笔叠线
+    canvas.save();
+    canvas.translate(0.5, -0.6);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = accent.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.restore();
+
     final dotPaint = Paint()..color = accent;
-    canvas.drawCircle(points.last, 3.5, dotPaint);
+    canvas.drawCircle(points.last, 4.0, dotPaint);
+    canvas.drawCircle(
+      points.last,
+      4.0,
+      Paint()
+        ..color = accent.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
   }
 
   void _drawThreshold(

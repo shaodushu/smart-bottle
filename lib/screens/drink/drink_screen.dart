@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,11 +11,13 @@ import '../../utils/copywriting.dart';
 import '../../utils/date_formats.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_chip.dart';
+import '../../widgets/app_icon.dart';
 import '../../widgets/app_list.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_section_label.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/ring_progress.dart';
+import '../../widgets/sketch/hand_number.dart';
 import '../../widgets/week_bars.dart';
 
 class DrinkScreen extends ConsumerWidget {
@@ -145,11 +146,7 @@ class _DateNav extends StatelessWidget {
       height: 48,
       child: Row(
         children: [
-          _Arrow(
-            icon: CupertinoIcons.chevron_left,
-            enabled: canGoBack,
-            onTap: onBack,
-          ),
+          _Arrow(icon: AppIcons.chevronLeft, enabled: canGoBack, onTap: onBack),
           Expanded(
             child: Center(
               child: Text(
@@ -174,8 +171,8 @@ class _DateNav extends StatelessWidget {
                       '今天',
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.accent,
+                        fontWeight: FontWeight.w500,
+                        color: tokens.accentText,
                       ),
                     ),
                   ),
@@ -183,7 +180,7 @@ class _DateNav extends StatelessWidget {
               ),
             ),
           _Arrow(
-            icon: CupertinoIcons.chevron_forward,
+            icon: AppIcons.chevronRight,
             enabled: canGoForward,
             onTap: onForward,
           ),
@@ -200,7 +197,7 @@ class _Arrow extends StatelessWidget {
     required this.onTap,
   });
 
-  final IconData icon;
+  final String icon;
   final bool enabled;
   final VoidCallback onTap;
 
@@ -210,13 +207,17 @@ class _Arrow extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
-      label: icon == CupertinoIcons.chevron_back ? '前一天' : '后一天',
+      label: icon == AppIcons.chevronLeft ? '前一天' : '后一天',
       child: GestureDetector(
         onTap: enabled ? onTap : null,
         behavior: HitTestBehavior.opaque,
         child: Padding(
           padding: const EdgeInsets.all(10),
-          child: Icon(icon, size: 24, color: enabled ? tokens.fg : tokens.line),
+          child: AppIcon(
+            icon,
+            size: 22,
+            color: enabled ? tokens.fg : tokens.line,
+          ),
         ),
       ),
     );
@@ -252,9 +253,9 @@ class _SummaryCard extends StatelessWidget {
                 Text(
                   '$count 次 · $totalMl ml',
                   style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    height: 1.2,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w500,
+                    height: 1.25,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -303,14 +304,10 @@ class _MiniStat extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
+              HandNumber(
                 value,
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w700,
-                  color: tokens.fg,
-                  height: 1,
-                ),
+                style: const TextStyle(fontSize: 26, height: 1.0),
+                color: tokens.fg,
               ),
               const SizedBox(width: 4),
               Padding(

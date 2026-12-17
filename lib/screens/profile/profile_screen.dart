@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,9 +7,12 @@ import '../../providers/device_provider.dart';
 import '../../router/route_paths.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_dialog.dart';
+import '../../widgets/app_icon.dart';
 import '../../widgets/app_list.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_section_label.dart';
+import '../../widgets/sketch/sketch_box.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -28,22 +30,28 @@ class ProfileScreen extends ConsumerWidget {
         AppCard(
           child: Row(
             children: [
-              Container(
+              SizedBox(
                 width: 46,
                 height: 46,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: tokens.accentSoft,
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  user?.avatar.isNotEmpty == true
-                      ? user!.avatar
-                      : _initial(user?.label ?? '?'),
-                  style: TextStyle(
-                    fontSize: user?.avatar.isNotEmpty == true ? 24 : 18,
-                    fontWeight: FontWeight.w700,
-                    color: tokens.accent,
+                child: SketchBox(
+                  fill: tokens.accentSoft,
+                  stroke: tokens.accent.withValues(alpha: 0.55),
+                  strokeWidth: 1.4,
+                  radius: 23,
+                  seed: 6,
+                  shadow: false,
+                  doubleStroke: false,
+                  child: Center(
+                    child: Text(
+                      user?.avatar.isNotEmpty == true
+                          ? user!.avatar
+                          : _initial(user?.label ?? '?'),
+                      style: TextStyle(
+                        fontSize: user?.avatar.isNotEmpty == true ? 24 : 18,
+                        fontWeight: FontWeight.w500,
+                        color: tokens.accentText,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -70,8 +78,8 @@ class ProfileScreen extends ConsumerWidget {
             AppListRow(
               title: '退出登录',
               subtitle: '清空本机缓存，回到登录页',
-              trailing: Icon(
-                CupertinoIcons.square_arrow_right,
+              trailing: AppIcon(
+                AppIcons.squareArrowRight,
                 size: 18,
                 color: tokens.bad,
               ),
@@ -95,23 +103,12 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (context) => CupertinoAlertDialog(
-        title: const Text('退出登录？'),
-        content: const Text('会清空本机的设备绑定和缓存，需要用账号重新登录。'),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
-          ),
-          CupertinoDialogAction(
-            isDestructiveAction: true,
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('退出'),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: '退出登录？',
+      message: '会清空本机的设备绑定和缓存，需要用账号重新登录。',
+      confirmLabel: '退出',
+      destructive: true,
     );
     if (confirmed != true || !context.mounted) return;
     await ref.read(deviceProvider.notifier).clearLocal();

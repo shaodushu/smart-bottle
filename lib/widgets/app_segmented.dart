@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_motion.dart';
 import '../theme/app_tokens.dart';
+import 'sketch/sketch_box.dart';
 
 class AppSegmented<T> extends StatelessWidget {
   const AppSegmented({
@@ -21,12 +21,15 @@ class AppSegmented<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
 
-    return Container(
+    return SketchBox(
+      fill: tokens.grayBg,
+      stroke: tokens.line,
+      strokeWidth: 1.2,
+      radius: 12,
+      seed: 21,
+      shadow: false,
+      doubleStroke: false,
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: tokens.grayBg,
-        borderRadius: BorderRadius.circular(12),
-      ),
       child: Row(
         children: [
           for (final value in values)
@@ -39,38 +42,40 @@ class AppSegmented<T> extends StatelessWidget {
                 child: GestureDetector(
                   onTap: () => onChanged(value),
                   behavior: HitTestBehavior.opaque,
-                  child: AnimatedContainer(
-                    duration: AppMotion.control,
-                    curve: AppMotion.out,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: value == selected
-                          ? tokens.card
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(9),
-                      boxShadow: value == selected
-                          ? const [
-                              BoxShadow(
-                                color: Color(0x0A000000),
-                                blurRadius: 4,
-                                offset: Offset(0, 1),
+                  child: value == selected
+                      ? SketchBox(
+                          fill: tokens.card,
+                          stroke: tokens.fg.withValues(alpha: 0.62),
+                          strokeWidth: 1.2,
+                          radius: 9,
+                          seed: 4,
+                          shadow: false,
+                          doubleStroke: false,
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Center(
+                            child: Text(
+                              labelBuilder(value),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: tokens.fg,
                               ),
-                            ]
-                          : null,
-                    ),
-                    child: Center(
-                      child: Text(
-                        labelBuilder(value),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: value == selected
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: value == selected ? tokens.fg : tokens.sub,
+                            ),
+                          ),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Center(
+                            child: Text(
+                              labelBuilder(value),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w400,
+                                color: tokens.sub,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
                 ),
               ),
             ),

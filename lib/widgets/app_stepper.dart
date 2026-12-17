@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart';
 
 import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
+import 'app_icon.dart';
+import 'sketch/sketch_box.dart';
 
 class AppStepper extends StatelessWidget {
   const AppStepper({
@@ -31,7 +33,7 @@ class AppStepper extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         _StepButton(
-          icon: CupertinoIcons.minus,
+          icon: AppIcons.minus,
           enabled: canDecrease,
           onTap: canDecrease
               ? () => onChanged((value - step).clamp(min, max))
@@ -43,14 +45,14 @@ class AppStepper extends StatelessWidget {
             '$value$suffix',
             style: TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: tokens.fg,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ),
         _StepButton(
-          icon: CupertinoIcons.add,
+          icon: AppIcons.plus,
           enabled: canIncrease,
           onTap: canIncrease
               ? () => onChanged((value + step).clamp(min, max))
@@ -68,7 +70,7 @@ class _StepButton extends StatelessWidget {
     required this.onTap,
   });
 
-  final IconData icon;
+  final String icon;
   final bool enabled;
   final VoidCallback? onTap;
 
@@ -87,14 +89,21 @@ class _StepButton extends StatelessWidget {
             width: AppSize.minTap,
             height: AppSize.minTap,
             child: Center(
-              child: Container(
+              child: SizedBox(
                 width: 32,
                 height: 32,
-                decoration: BoxDecoration(
-                  color: tokens.grayBg,
-                  borderRadius: BorderRadius.circular(AppRadius.small),
+                child: SketchBox(
+                  fill: tokens.grayBg,
+                  stroke: tokens.fg.withValues(alpha: 0.55),
+                  strokeWidth: 1.2,
+                  radius: AppRadius.small,
+                  seed: 8,
+                  shadow: false,
+                  doubleStroke: false,
+                  child: Center(
+                    child: AppIcon(icon, size: 15, color: tokens.fg),
+                  ),
                 ),
-                child: Icon(icon, size: 17, color: tokens.fg),
               ),
             ),
           ),

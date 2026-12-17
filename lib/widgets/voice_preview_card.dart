@@ -11,6 +11,8 @@ import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/app_toast.dart';
 import 'app_card.dart';
+import 'app_icon.dart';
+import 'sketch/sketch_box.dart';
 
 /// 「当前语音」卡片：右侧是「试听」按钮，点击后在 App 内播放当前语音。
 class VoicePreviewCard extends ConsumerStatefulWidget {
@@ -104,17 +106,24 @@ class _VoicePreviewCardState extends ConsumerState<VoicePreviewCard> {
               width: AppSize.minTap,
               height: AppSize.minTap,
               child: Center(
-                child: Container(
+                child: SizedBox(
                   width: 36,
                   height: 36,
-                  decoration: BoxDecoration(
-                    color: circleColor,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    CupertinoIcons.music_note,
-                    color: tokens.accentInk,
-                    size: 20,
+                  child: SketchBox(
+                    fill: circleColor,
+                    stroke: tokens.fg.withValues(alpha: 0.7),
+                    strokeWidth: 1.3,
+                    radius: 18,
+                    seed: 7,
+                    shadow: false,
+                    doubleStroke: false,
+                    child: Center(
+                      child: AppIcon(
+                        AppIcons.musicNote,
+                        color: tokens.accentInk,
+                        size: 20,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -150,43 +159,46 @@ class _VoicePreviewCardState extends ConsumerState<VoicePreviewCard> {
               child: GestureDetector(
                 onTap: clip == null ? null : _togglePreview,
                 behavior: HitTestBehavior.opaque,
-                child: Container(
+                child: SizedBox(
                   height: 34,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: _playing ? tokens.accent : tokens.accentSoft,
-                    borderRadius: BorderRadius.circular(17),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_loading)
-                        SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CupertinoActivityIndicator(
-                            radius: 7,
-                            color: tokens.accent,
+                  child: SketchBox(
+                    fill: _playing ? tokens.accent : tokens.accentSoft,
+                    stroke: tokens.fg.withValues(alpha: 0.45),
+                    strokeWidth: 1.2,
+                    radius: 17,
+                    seed: 9,
+                    shadow: false,
+                    doubleStroke: false,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_loading)
+                          SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CupertinoActivityIndicator(
+                              radius: 7,
+                              color: tokens.accent,
+                            ),
+                          )
+                        else
+                          AppIcon(
+                            _playing ? AppIcons.stop : AppIcons.play,
+                            size: 13,
+                            color: _playing ? tokens.accentInk : tokens.accent,
                           ),
-                        )
-                      else
-                        Icon(
-                          _playing
-                              ? CupertinoIcons.stop_fill
-                              : CupertinoIcons.play_fill,
-                          size: 13,
-                          color: _playing ? tokens.accentInk : tokens.accent,
+                        const SizedBox(width: 5),
+                        Text(
+                          _playing ? '停止' : '试听',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: _playing ? tokens.accentInk : tokens.accent,
+                          ),
                         ),
-                      const SizedBox(width: 5),
-                      Text(
-                        _playing ? '停止' : '试听',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: _playing ? tokens.accentInk : tokens.accent,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

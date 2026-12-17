@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +11,7 @@ import '../../router/route_paths.dart';
 import '../../services/api/app_api_client.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/app_icon.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
@@ -74,7 +74,7 @@ class _ClaimDeviceScreenState extends ConsumerState<ClaimDeviceScreen> {
         if (!_sent)
           AppButton(
             label: _sending ? '正在发送…' : '发送认领码到 $email',
-            icon: CupertinoIcons.mail,
+            icon: AppIcons.mail,
             loading: _sending,
             expand: true,
             onPressed: _sending ? null : _sendCode,
@@ -111,7 +111,7 @@ class _ClaimDeviceScreenState extends ConsumerState<ClaimDeviceScreen> {
             child: AuthFieldRow(
               controller: _codeController,
               focusNode: _codeFocus,
-              icon: CupertinoIcons.number,
+              icon: AppIcons.number,
               hint: '6 位认领码',
               focused: _codeFocus.hasFocus,
               textInputAction: TextInputAction.done,

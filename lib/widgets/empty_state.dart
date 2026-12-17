@@ -8,17 +8,19 @@ class EmptyState extends StatelessWidget {
     required this.title,
     required this.body,
     this.hint,
+    this.mood = MascotMood.sleepy,
   });
 
   final String title;
   final String body;
   final String? hint;
+  final MascotMood mood;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        const MascotView(size: 54, gray: true),
+        MascotView(size: 64, mood: mood),
         const SizedBox(height: 16),
         Text(
           title,

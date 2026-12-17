@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
+import 'sketch/sketch_box.dart';
 
 class WeekBars extends StatelessWidget {
   const WeekBars({
@@ -43,12 +44,19 @@ class WeekBars extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Container(
-                  height: height,
-                  margin: const EdgeInsets.symmetric(horizontal: 6),
-                  decoration: BoxDecoration(
-                    color: selected ? tokens.accent : tokens.grayBg,
-                    borderRadius: BorderRadius.circular(6),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: SketchBox(
+                    fill: selected ? tokens.accent : tokens.grayBg,
+                    stroke: selected
+                        ? tokens.fg.withValues(alpha: 0.55)
+                        : tokens.line,
+                    strokeWidth: 1.1,
+                    radius: 6,
+                    seed: index + 5,
+                    shadow: false,
+                    doubleStroke: false,
+                    child: SizedBox(height: height, width: double.infinity),
                   ),
                 ),
                 const SizedBox(height: 6),

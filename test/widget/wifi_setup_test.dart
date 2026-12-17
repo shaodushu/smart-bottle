@@ -22,7 +22,7 @@ Future<TestHarness> _pump(
     UncontrolledProviderScope(
       container: harness.container,
       child: MaterialApp(
-        theme: AppTheme.ios(),
+        theme: AppTheme.journal(),
         home: const WifiSetupScreen(deviceId: 'test-01'),
       ),
     ),

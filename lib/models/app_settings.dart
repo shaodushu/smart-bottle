@@ -197,8 +197,7 @@ class AppSettings {
           (json['posture_reminder_rounds'] as num?)?.toInt() ??
           defaults.postureReminderRounds,
       drinkDailyCap:
-          (json['drink_daily_cap'] as num?)?.toInt() ??
-          defaults.drinkDailyCap,
+          (json['drink_daily_cap'] as num?)?.toInt() ?? defaults.drinkDailyCap,
       postureDailyCap:
           (json['posture_daily_cap'] as num?)?.toInt() ??
           defaults.postureDailyCap,

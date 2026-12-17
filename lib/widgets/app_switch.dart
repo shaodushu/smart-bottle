@@ -36,6 +36,8 @@ class AppSwitch extends StatelessWidget {
               child: CupertinoSwitch(
                 value: value,
                 activeTrackColor: tokens.accent,
+                inactiveTrackColor: tokens.grayBg,
+                inactiveThumbColor: tokens.card,
                 onChanged: _interactive ? (next) => onChanged!(next) : null,
               ),
             ),

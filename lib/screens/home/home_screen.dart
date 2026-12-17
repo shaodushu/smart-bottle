@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,11 +22,16 @@ import '../../utils/date_formats.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_chip.dart';
+import '../../widgets/app_icon.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/mascot_view.dart';
 import '../../widgets/press_scale.dart';
 import '../../widgets/ring_progress.dart';
 import '../../widgets/sparkline.dart';
+import '../../widgets/sketch/hand_number.dart';
+import '../../widgets/sketch/sketch_box.dart';
+import '../../widgets/sketch/sticky_note.dart';
+import '../../widgets/sketch/washi_tape.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -77,20 +81,8 @@ class HomeScreen extends ConsumerWidget {
           ? user.greeting(now)
           : '${user.greeting(now)}，${user.name}',
       showBack: false,
-      // 顶部极淡的蓝色氛围，向下很快回到页面底色，避免影响卡片对比度。
-      background: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [tokens.accentSoft, tokens.screenBg, tokens.screenBg],
-            stops: const [0.0, 0.30, 1.0],
-          ),
-        ),
-      ),
-      navBarBackgroundColor: tokens.screenBg.withValues(alpha: 0.30),
       trailing: _HeaderIcon(
-        icon: CupertinoIcons.add,
+        icon: AppIcons.plus,
         label: '添加设备',
         onTap: () => context.push(RoutePaths.addDevice),
       ),
@@ -173,7 +165,7 @@ class _HeaderIcon extends StatelessWidget {
     required this.onTap,
   });
 
-  final IconData icon;
+  final String icon;
   final String label;
   final VoidCallback onTap;
 
@@ -191,7 +183,7 @@ class _HeaderIcon extends StatelessWidget {
           // 命中区固定 44pt，图标右对齐，让加号的视觉右缘与 20pt 内容边距对齐。
           child: Align(
             alignment: Alignment.centerRight,
-            child: Icon(icon, size: 22, color: tokens.accent),
+            child: AppIcon(icon, size: 22, color: tokens.accent),
           ),
         ),
       ),
@@ -218,28 +210,27 @@ class _Roast extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        MascotView(size: 56, gray: offline),
+        MascotView(
+          size: 62,
+          mood: offline ? MascotMood.offline : MascotMood.smug,
+        ),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
+              SizedBox(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: tokens.card,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.55,
-                    color: tokens.fg,
+                child: StickyNote(
+                  seed: 12,
+                  tapeColor: tokens.tapeWarm,
+                  child: Text(
+                    text,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.55,
+                      color: tokens.fg,
+                    ),
                   ),
                 ),
               ),
@@ -279,21 +270,24 @@ class _QuickReply extends StatelessWidget {
       child: SizedBox(
         height: 44,
         child: Center(
-          child: Container(
-            height: 28,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: primary ? tokens.accent : tokens.grayBg,
-              borderRadius: BorderRadius.circular(14),
-            ),
+          child: SketchBox(
+            fill: primary ? tokens.accent : tokens.card,
+            stroke: primary
+                ? tokens.fg.withValues(alpha: 0.72)
+                : tokens.fg.withValues(alpha: 0.45),
+            strokeWidth: 1.3,
+            radius: 12,
+            seed: 6,
+            shadow: primary,
+            doubleStroke: false,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Text(
               label,
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: primary ? FontWeight.w700 : FontWeight.w400,
+                fontWeight: primary ? FontWeight.w500 : FontWeight.w400,
                 color: primary ? tokens.accentInk : tokens.sub,
-                height: 1,
+                height: 1.1,
               ),
             ),
           ),
@@ -339,81 +333,96 @@ class _DrinkProgressCard extends StatelessWidget {
     final commentFg = empty
         ? tokens.sub
         : (done ? tokens.goodInk : tokens.warnInk);
-    return AppCard(
-      onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Column(
-        children: [
-          Row(
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        AppCard(
+          onTap: onTap,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Column(
             children: [
-              Text('今日喝水', style: Theme.of(context).textTheme.titleSmall),
-              const Spacer(),
-              AppChip(label: empty ? '还没开始' : '完成 $percent%', tone: chipTone),
-              const SizedBox(width: 4),
-              Icon(CupertinoIcons.chevron_forward, size: 14, color: tokens.sub),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+              Row(
+                children: [
+                  Text('今日喝水', style: Theme.of(context).textTheme.titleSmall),
+                  const Spacer(),
+                  AppChip(
+                    label: empty ? '还没开始' : '完成 $percent%',
+                    tone: chipTone,
+                  ),
+                  const SizedBox(width: 4),
+                  AppIcon(AppIcons.chevronRight, size: 14, color: tokens.sub),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        TweenAnimationBuilder<int>(
-                          tween: IntTween(begin: 0, end: count),
-                          duration: AppMotion.progress,
-                          curve: AppMotion.out,
-                          builder: (context, animatedCount, _) => Text(
-                            '$animatedCount',
-                            style: AppType.metricM.copyWith(color: tokens.fg),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 1),
-                          child: Text(
-                            ' / $goal 次',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: tokens.sub,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            TweenAnimationBuilder<int>(
+                              tween: IntTween(begin: 0, end: count),
+                              duration: AppMotion.progress,
+                              curve: AppMotion.out,
+                              builder: (context, animatedCount, _) =>
+                                  HandNumber(
+                                    '$animatedCount',
+                                    style: AppType.metricL,
+                                    color: tokens.fg,
+                                  ),
                             ),
-                          ),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 1),
+                              child: Text(
+                                ' / $goal 次',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: tokens.sub,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          empty
+                              ? '还没记录'
+                              : '$totalMl ml'
+                                    '${lastDrankLabel == null ? '' : ' · 最近 $lastDrankLabel'}',
+                          style: TextStyle(fontSize: 11, color: tokens.sub),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      empty
-                          ? '还没记录'
-                          : '$totalMl ml'
-                                '${lastDrankLabel == null ? '' : ' · 最近 $lastDrankLabel'}',
-                      style: TextStyle(fontSize: 11, color: tokens.sub),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 12),
+                  StatRing(
+                    value: count,
+                    target: goal,
+                    size: 44,
+                    showLabel: false,
+                    strokeWidth: 6,
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              StatRing(
-                value: count,
-                target: goal,
-                size: 44,
-                showLabel: false,
-                strokeWidth: 6,
+              const SizedBox(height: 8),
+              _Commentary(
+                text: _drinkComment(count: count, goal: goal, empty: empty),
+                background: commentBg,
+                foreground: commentFg,
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          _Commentary(
-            text: _drinkComment(count: count, goal: goal, empty: empty),
-            background: commentBg,
-            foreground: commentFg,
-          ),
-        ],
-      ),
+        ),
+        Positioned(
+          top: -7,
+          right: 24,
+          child: WashiTape(color: tokens.tapeWarm, width: 56, seed: 4),
+        ),
+      ],
     );
   }
 }
@@ -526,7 +535,7 @@ class _WaterCard extends StatelessWidget {
               else if (water != null)
                 AppChip(label: grade!.label, tone: chipTone),
               const SizedBox(width: 4),
-              Icon(CupertinoIcons.chevron_forward, size: 14, color: tokens.sub),
+              AppIcon(AppIcons.chevronRight, size: 14, color: tokens.sub),
             ],
           ),
           const SizedBox(height: 8),
@@ -554,7 +563,7 @@ class _WaterCard extends StatelessWidget {
                               ' ppm',
                               style: TextStyle(
                                 fontSize: 11,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                                 color: tokens.sub,
                               ),
                             ),
@@ -566,8 +575,8 @@ class _WaterCard extends StatelessWidget {
                       tdsActive
                           ? (water?.dateLabel ?? '把探头放进水里再测')
                           : (water == null
-                              ? 'TDS 暂未开启检测'
-                              : '最近一次 · ${water.dateLabel}'),
+                                ? 'TDS 暂未开启检测'
+                                : '最近一次 · ${water.dateLabel}'),
                       style: TextStyle(fontSize: 11, color: tokens.sub),
                     ),
                   ],
@@ -638,7 +647,7 @@ class _PostureCard extends StatelessWidget {
                     : (slouchCount > 0 ? AppChipTone.warn : AppChipTone.good),
               ),
               const SizedBox(width: 4),
-              Icon(CupertinoIcons.chevron_forward, size: 14, color: tokens.sub),
+              AppIcon(AppIcons.chevronRight, size: 14, color: tokens.sub),
             ],
           ),
           const SizedBox(height: 8),
@@ -655,7 +664,7 @@ class _PostureCard extends StatelessWidget {
                           '平均 ',
                           style: TextStyle(
                             fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                             color: tokens.sub,
                           ),
                         ),
@@ -667,7 +676,7 @@ class _PostureCard extends StatelessWidget {
                           ' 分',
                           style: TextStyle(
                             fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                             color: tokens.sub,
                           ),
                         ),
@@ -675,7 +684,9 @@ class _PostureCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      hasData ? '抽查 $checks 次 · 坐姿良好 $uprightCount 次' : '今天还没抽查',
+                      hasData
+                          ? '抽查 $checks 次 · 坐姿良好 $uprightCount 次'
+                          : '今天还没抽查',
                       style: TextStyle(fontSize: 11, color: tokens.sub),
                     ),
                   ],
@@ -748,25 +759,30 @@ class _Commentary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SizedBox(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const MascotView(size: 18),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(fontSize: 11, height: 1.5, color: foreground),
+      child: SketchBox(
+        fill: background,
+        stroke: foreground.withValues(alpha: 0.32),
+        strokeWidth: 1.1,
+        radius: 10,
+        seed: 8,
+        shadow: false,
+        doubleStroke: false,
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const MascotView(size: 18),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(fontSize: 11, height: 1.5, color: foreground),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

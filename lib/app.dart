@@ -39,7 +39,7 @@ class _SmartBottleAppState extends ConsumerState<SmartBottleApp> {
 
     return MaterialApp.router(
       title: AppConfig.appName,
-      theme: AppTheme.ios(),
+      theme: AppTheme.journal(),
       themeMode: ThemeMode.light,
       routerConfig: router,
       locale: const Locale('zh', 'CN'),

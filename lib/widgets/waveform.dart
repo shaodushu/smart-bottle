@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
@@ -31,12 +33,15 @@ class Waveform extends StatelessWidget {
             final scale = _pattern[index % _pattern.length];
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: 1.5),
-              child: Container(
-                width: 3,
-                height: height * scale,
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(2),
+              child: Transform.rotate(
+                angle: (index.isEven ? 0.05 : -0.06) * math.sin(index + 1),
+                child: Container(
+                  width: 3.2,
+                  height: height * scale,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
             );

@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +5,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../providers/bootstrap_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/app_icon.dart';
+import '../../widgets/sketch/highlighter.dart';
+import '../../widgets/sketch/paper_background.dart';
+import '../../widgets/sketch/wavy_divider.dart';
 import '../../widgets/status_banner.dart';
 
 class AppShell extends ConsumerWidget {
@@ -56,52 +58,134 @@ class AppShell extends ConsumerWidget {
   }
 }
 
+class _TabItem {
+  const _TabItem({
+    required this.label,
+    required this.icon,
+    required this.activeIcon,
+  });
+
+  final String label;
+  final String icon;
+  final String activeIcon;
+}
+
 class _AppBottomNav extends StatelessWidget {
   const _AppBottomNav({required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
   static const _items = [
-    BottomNavigationBarItem(
-      icon: Icon(CupertinoIcons.house),
-      activeIcon: Icon(CupertinoIcons.house_fill),
-      label: '首页',
-    ),
-    BottomNavigationBarItem(
-      icon: Icon(CupertinoIcons.drop),
-      activeIcon: Icon(CupertinoIcons.drop_fill),
-      label: '喝水',
-    ),
-    BottomNavigationBarItem(
-      icon: Icon(CupertinoIcons.person),
-      activeIcon: Icon(CupertinoIcons.person_fill),
+    _TabItem(label: '首页', icon: AppIcons.home, activeIcon: AppIcons.homeFill),
+    _TabItem(label: '喝水', icon: AppIcons.drop, activeIcon: AppIcons.dropFill),
+    _TabItem(
       label: '坐姿',
+      icon: AppIcons.posture,
+      activeIcon: AppIcons.postureFill,
     ),
-    BottomNavigationBarItem(
-      icon: Icon(CupertinoIcons.person_crop_circle),
-      activeIcon: Icon(CupertinoIcons.person_crop_circle_fill),
+    _TabItem(
       label: '我的',
+      icon: AppIcons.profile,
+      activeIcon: AppIcons.profileFill,
     ),
   ];
+
+  void _select(int index) {
+    navigationShell.goBranch(
+      index,
+      initialLocation: index == navigationShell.currentIndex,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: CupertinoTabBar(
-          currentIndex: navigationShell.currentIndex,
-          onTap: (index) => navigationShell.goBranch(
-            index,
-            initialLocation: index == navigationShell.currentIndex,
+    return PaperBackground(
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            WavyDivider(color: tokens.line, seed: 11),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: Row(
+                children: [
+                  for (var i = 0; i < _items.length; i++)
+                    Expanded(
+                      child: _TabButton(
+                        item: _items[i],
+                        active: i == navigationShell.currentIndex,
+                        index: i,
+                        onTap: () => _select(i),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TabButton extends StatelessWidget {
+  const _TabButton({
+    required this.item,
+    required this.active,
+    required this.index,
+    required this.onTap,
+  });
+
+  final _TabItem item;
+  final bool active;
+  final int index;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final color = active ? tokens.accent : tokens.sub;
+    final label = Text(
+      item.label,
+      style: TextStyle(
+        fontSize: 11.5,
+        fontWeight: active ? FontWeight.w500 : FontWeight.w400,
+        color: color,
+        height: 1.15,
+      ),
+    );
+    return Semantics(
+      button: true,
+      selected: active,
+      label: item.label,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          height: 50,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AppIcon(
+                active ? item.activeIcon : item.icon,
+                size: 24,
+                color: color,
+              ),
+              const SizedBox(height: 2),
+              if (active)
+                Highlighter(
+                  seed: index + 3,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: label,
+                  ),
+                )
+              else
+                label,
+            ],
           ),
-          backgroundColor: Colors.white.withValues(alpha: 0.86),
-          activeColor: tokens.accent,
-          inactiveColor: tokens.sub,
-          iconSize: 26,
-          border: Border(top: BorderSide(color: tokens.line, width: 0.5)),
-          items: _items,
         ),
       ),
     );

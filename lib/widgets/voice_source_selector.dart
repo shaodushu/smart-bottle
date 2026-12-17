@@ -3,6 +3,8 @@ import 'package:flutter/cupertino.dart';
 import '../models/voice.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
+import 'app_icon.dart';
+import 'sketch/sketch_box.dart';
 
 class VoiceSourceSelector extends StatelessWidget {
   const VoiceSourceSelector({
@@ -15,9 +17,9 @@ class VoiceSourceSelector extends StatelessWidget {
   final ValueChanged<VoiceSource> onChanged;
 
   static const _icons = {
-    VoiceSource.builtin: CupertinoIcons.music_note,
-    VoiceSource.text: CupertinoIcons.textformat,
-    VoiceSource.recording: CupertinoIcons.mic_fill,
+    VoiceSource.builtin: AppIcons.musicNote,
+    VoiceSource.text: AppIcons.textformat,
+    VoiceSource.recording: AppIcons.mic,
   };
 
   static const _sources = [
@@ -44,30 +46,37 @@ class VoiceSourceSelector extends StatelessWidget {
               child: GestureDetector(
                 onTap: () => onChanged(source),
                 behavior: HitTestBehavior.opaque,
-                child: Container(
+                child: SizedBox(
                   height: 64,
-                  decoration: BoxDecoration(
-                    color: isSelected ? tokens.accent : tokens.card,
-                    borderRadius: BorderRadius.circular(AppRadius.button),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        _icons[source],
-                        size: 18,
-                        color: isSelected ? tokens.accentInk : tokens.sub,
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        source.label,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: isSelected ? tokens.accentInk : tokens.fg,
+                  child: SketchBox(
+                    fill: isSelected ? tokens.accent : tokens.card,
+                    stroke: isSelected
+                        ? tokens.fg.withValues(alpha: 0.7)
+                        : tokens.fg.withValues(alpha: 0.45),
+                    strokeWidth: 1.4,
+                    radius: AppRadius.button,
+                    seed: 11,
+                    shadow: isSelected,
+                    doubleStroke: false,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AppIcon(
+                          _icons[source]!,
+                          size: 18,
+                          color: isSelected ? tokens.accentInk : tokens.sub,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 5),
+                        Text(
+                          source.label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: isSelected ? tokens.accentInk : tokens.fg,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

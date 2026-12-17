@@ -1,10 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_motion.dart';
 import '../theme/app_tokens.dart';
+import 'app_icon.dart';
+import 'sketch/sketch_box.dart';
 
 enum AppToastTone { info, success, warning, error }
 
@@ -66,16 +67,10 @@ class _AppToastBubbleState extends State<_AppToastBubble> {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final (icon, color) = switch (widget.tone) {
-      AppToastTone.success => (
-        CupertinoIcons.checkmark_circle_fill,
-        tokens.good,
-      ),
-      AppToastTone.warning => (
-        CupertinoIcons.exclamationmark_triangle_fill,
-        tokens.warn,
-      ),
-      AppToastTone.error => (CupertinoIcons.xmark_octagon_fill, tokens.bad),
-      AppToastTone.info => (CupertinoIcons.info_circle_fill, tokens.accent),
+      AppToastTone.success => (AppIcons.checkCircle, tokens.good),
+      AppToastTone.warning => (AppIcons.warnTriangle, tokens.warn),
+      AppToastTone.error => (AppIcons.octagonX, tokens.bad),
+      AppToastTone.info => (AppIcons.infoCircle, tokens.accent),
     };
     final bottom = MediaQuery.viewPaddingOf(context).bottom + 76;
 
@@ -98,37 +93,32 @@ class _AppToastBubbleState extends State<_AppToastBubble> {
             ),
             child: Material(
               color: Colors.transparent,
-              child: Container(
+              child: SketchBox(
+                fill: tokens.card,
+                stroke: tokens.fg.withValues(alpha: 0.8),
+                strokeWidth: 1.6,
+                radius: 12,
+                seed: 19,
+                shadow: true,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 11,
                 ),
-                decoration: BoxDecoration(
-                  color: const Color(0xF21C1C1E),
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x33000000),
-                      blurRadius: 18,
-                      offset: Offset(0, 6),
-                    ),
-                  ],
-                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(icon, size: 18, color: color),
+                    AppIcon(icon, size: 18, color: color),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         widget.message,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w500,
                           height: 1.35,
-                          color: Colors.white,
+                          color: tokens.fg,
                         ),
                       ),
                     ),

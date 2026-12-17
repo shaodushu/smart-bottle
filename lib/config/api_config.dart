@@ -50,7 +50,10 @@ class ApiConfig {
   ///
   /// [deep] 为 true 且候选地址都不通时，会用本机 WiFi IP 推断 /24 网段扫描
   /// 8080 端口的 `/healthz`（电脑在热点/家里 WiFi 下 IP 变了也能自动找到）。
-  static Future<bool> resolveHost({bool force = false, bool deep = false}) async {
+  static Future<bool> resolveHost({
+    bool force = false,
+    bool deep = false,
+  }) async {
     // 只有编译时传了 API_HOSTS 才探测/扫网段（云端单地址包不受影响）。
     if (_hostsEnv.trim().isEmpty) return false;
     if (!force && _probed) return false;

@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,7 +6,9 @@ import '../../providers/device_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../router/route_paths.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/app_icon.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/app_dialog.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_chip.dart';
 import '../../widgets/app_list.dart';
@@ -113,7 +114,7 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
                     '${device.weightG}',
                     style: TextStyle(
                       fontSize: 38,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w500,
                       height: 1,
                       color: offline ? tokens.sub : tokens.fg,
                     ),
@@ -151,7 +152,7 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
                     settings.muted ? '静音' : '${_volume.round()}',
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w500,
                       color: tokens.fg,
                     ),
                   ),
@@ -190,8 +191,8 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
             AppListRow(
               title: '空杯归零',
               subtitle: '把空杯放上去，点一下重新归零',
-              trailing: Icon(
-                CupertinoIcons.chevron_forward,
+              trailing: AppIcon(
+                AppIcons.chevronRight,
                 size: 18,
                 color: offline ? tokens.line : tokens.sub,
               ),
@@ -208,8 +209,8 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(width: 2),
-                  Icon(
-                    CupertinoIcons.chevron_forward,
+                  AppIcon(
+                    AppIcons.chevronRight,
                     size: 18,
                     color: offline ? tokens.line : tokens.sub,
                   ),
@@ -258,26 +259,14 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
 
   Future<void> _zero() async {
     final device = ref.read(deviceProvider);
-    final confirmed = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('空杯归零？'),
-        content: Text(
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: '空杯归零？',
+      message:
           '请先确认托盘上没有杯子或水。当前读数 ${device.weightG} g，'
           '归零后之后的水量都从这个重量开始算。',
-        ),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          CupertinoDialogAction(
-            isDestructiveAction: true,
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('归零'),
-          ),
-        ],
-      ),
+      confirmLabel: '归零',
+      destructive: true,
     );
     if (confirmed != true || !mounted) return;
     final message = await ref.read(deviceProvider.notifier).zero();
@@ -292,72 +281,26 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
   Future<void> _calibrate() async {
     final device = ref.read(deviceProvider);
     final controller = TextEditingController(text: '200');
-    String? inputError;
-    final knownG = await showCupertinoDialog<double>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return CupertinoAlertDialog(
-              title: const Text('砝码校准'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '把已知重量的砝码放在托盘中央，输入克数后开始校准。'
-                    '当前读数 ${device.weightG} g。',
-                  ),
-                  const SizedBox(height: 10),
-                  CupertinoTextField(
-                    controller: controller,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    textAlign: TextAlign.center,
-                    placeholder: '砝码重量 (g)',
-                    onChanged: (_) {
-                      if (inputError != null) {
-                        setDialogState(() => inputError = null);
-                      }
-                    },
-                  ),
-                  if (inputError != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      inputError!,
-                      style: const TextStyle(
-                        color: CupertinoColors.systemRed,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                CupertinoDialogAction(
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: const Text('取消'),
-                ),
-                CupertinoDialogAction(
-                  isDefaultAction: true,
-                  onPressed: () {
-                    final parsed = double.tryParse(controller.text.trim());
-                    if (parsed == null || parsed < 10 || parsed > 5000) {
-                      setDialogState(
-                        () => inputError = '请输入 10–5000 g 的砝码重量',
-                      );
-                      return;
-                    }
-                    Navigator.of(dialogContext).pop(parsed);
-                  },
-                  child: const Text('开始校准'),
-                ),
-              ],
-            );
-          },
-        );
+    final input = await showAppInputDialog(
+      context,
+      title: '砝码校准',
+      message:
+          '把已知重量的砝码放在托盘中央，输入克数后开始校准。'
+          '当前读数 ${device.weightG} g。',
+      controller: controller,
+      placeholder: '砝码重量 (g)',
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textAlign: TextAlign.center,
+      confirmLabel: '开始校准',
+      validator: (value) {
+        final parsed = double.tryParse(value);
+        if (parsed == null || parsed < 10 || parsed > 5000) {
+          return '请输入 10–5000 g 的砝码重量';
+        }
+        return null;
       },
     );
+    final knownG = double.tryParse(input ?? '');
     controller.dispose();
     if (knownG == null || !mounted) return;
     final message = await ref.read(deviceProvider.notifier).calibrate(knownG);
@@ -373,23 +316,12 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
   }
 
   Future<void> _confirmUnbind() async {
-    final confirmed = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('解绑设备？'),
-        content: const Text('会清空本地设备绑定，回到添加设备。'),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          CupertinoDialogAction(
-            isDestructiveAction: true,
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('解绑'),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: '解绑设备？',
+      message: '会清空本地设备绑定，回到添加设备。',
+      confirmLabel: '解绑',
+      destructive: true,
     );
     if (confirmed != true || !mounted) return;
     await ref.read(deviceProvider.notifier).unbind();

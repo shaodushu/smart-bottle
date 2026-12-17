@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
+import 'sketch/paper_background.dart';
+import 'sketch/wavy_divider.dart';
 
-/// iOS 页面骨架：大标题随滚动折叠的 Cupertino 导航栏 + sliver 内容。
+/// 手账页面骨架：纸张底 + Cupertino 大标题折叠导航栏 + 波浪分隔线 + sliver 内容。
 class AppPageScaffold extends StatelessWidget {
   const AppPageScaffold({
     super.key,
@@ -15,7 +17,7 @@ class AppPageScaffold extends StatelessWidget {
     this.scrollController,
     this.padding = const EdgeInsets.fromLTRB(
       AppSpace.page,
-      AppSpace.xs,
+      AppSpace.sm,
       AppSpace.page,
       28,
     ),
@@ -34,7 +36,7 @@ class AppPageScaffold extends StatelessWidget {
   final ScrollViewKeyboardDismissBehavior keyboardDismissBehavior;
   final Widget? bottomNavigationBar;
 
-  /// 铺在整页内容与导航栏下方的背景层，用于首页这类需要轻微氛围渐变的页面。
+  /// 叠在纸张底上的氛围层（可选）。
   final Widget? background;
 
   /// 导航栏底色；传入半透明色时会保留 Cupertino 的毛玻璃效果。
@@ -60,7 +62,21 @@ class AppPageScaffold extends StatelessWidget {
           trailing: trailing,
           backgroundColor:
               navBarBackgroundColor ?? tokens.screenBg.withValues(alpha: 0.94),
-          border: Border(bottom: BorderSide(color: tokens.line, width: 0.5)),
+          border: Border(
+            bottom: BorderSide(
+              color: tokens.line.withValues(alpha: 0.55),
+              width: 0.8,
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: padding.horizontal / 2),
+            child: WavyDivider(
+              color: tokens.line,
+              seed: (title.length % 7) + 2,
+            ),
+          ),
         ),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -76,9 +92,9 @@ class AppPageScaffold extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: tokens.screenBg,
-      body: background == null
-          ? scrollView
-          : Stack(fit: StackFit.expand, children: [background!, scrollView]),
+      body: PaperBackground(
+        child: Stack(fit: StackFit.expand, children: [?background, scrollView]),
+      ),
       bottomNavigationBar: bottomNavigationBar,
     );
   }

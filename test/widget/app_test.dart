@@ -8,6 +8,7 @@ import 'package:smart_bottle/utils/copywriting.dart';
 import 'package:smart_bottle/widgets/app_scaffold.dart';
 
 import '../helpers/test_harness.dart';
+import 'package:smart_bottle/widgets/app_icon.dart';
 
 Future<TestHarness> pumpApp(
   WidgetTester tester, {
@@ -281,7 +282,7 @@ void main() {
     await pumpApp(tester);
     await tester.tap(find.text('喝水'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(CupertinoIcons.chevron_left));
+    await tester.tap(find.byWidgetPredicate((w) => w is AppIcon && w.name == AppIcons.chevronLeft));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
     await tester.pumpAndSettle();

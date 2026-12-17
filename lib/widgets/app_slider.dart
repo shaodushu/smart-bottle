@@ -24,6 +24,7 @@ class AppSlider extends StatelessWidget {
     return CupertinoSlider(
       value: normalized,
       activeColor: tokens.accent,
+      thumbColor: tokens.card,
       onChanged: enabled
           ? (next) => onChanged?.call((next * 100).roundToDouble())
           : null,

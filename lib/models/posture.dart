@@ -141,10 +141,8 @@ class PostureDay {
 
   PostureDay addRecord(PostureRecord record) {
     // 抽查复用「最近一轮识别」那条记录：同一时间戳的就替换，避免重复。
-    final list = [
-      ...records.where((item) => item.time != record.time),
-      record,
-    ]..sort((a, b) => b.time.compareTo(a.time));
+    final list = [...records.where((item) => item.time != record.time), record]
+      ..sort((a, b) => b.time.compareTo(a.time));
     return PostureDay(date: date, records: list.take(10).toList());
   }
 

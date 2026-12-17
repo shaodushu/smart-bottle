@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +9,7 @@ import '../../providers/pairing_provider.dart';
 import '../../router/route_paths.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/app_icon.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_toast.dart';
 import '../auth/auth_widgets.dart';
@@ -78,7 +78,7 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
           child: AuthFieldRow(
             controller: _deviceIdController,
             focusNode: _deviceIdFocus,
-            icon: CupertinoIcons.rectangle_stack,
+            icon: AppIcons.rectangleStack,
             hint: '设备 ID，例如 cam-0001',
             focused: _deviceIdFocus.hasFocus,
             textInputAction: TextInputAction.done,
@@ -100,7 +100,7 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
         const SizedBox(height: 14),
         AppButton(
           label: '下一步：连接设备 WiFi',
-          icon: CupertinoIcons.wifi,
+          icon: AppIcons.wifi,
           expand: true,
           onPressed: connecting ? null : _goWifi,
         ),
@@ -126,7 +126,7 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
             child: AuthFieldRow(
               controller: _bindCodeController,
               focusNode: _bindCodeFocus,
-              icon: CupertinoIcons.lock,
+              icon: AppIcons.lock,
               hint: '旧设备绑定码',
               focused: _bindCodeFocus.hasFocus,
               textInputAction: TextInputAction.done,

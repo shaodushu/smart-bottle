@@ -277,10 +277,7 @@ class AppApiClient {
     return _weightFromResponse(decoded);
   }
 
-  Future<int> calibrateWeight(
-    String deviceId, {
-    required double knownG,
-  }) async {
+  Future<int> calibrateWeight(String deviceId, {required double knownG}) async {
     final decoded = await _send(
       'POST',
       '/app/weight/calibrate',
@@ -342,16 +339,19 @@ class AppApiClient {
     if (token.isNotEmpty) {
       request.headers['Authorization'] = 'Bearer $token';
     }
-    final streamed = await _client.send(request).timeout(
-      ApiConfig.requestTimeout,
-    );
+    final streamed = await _client
+        .send(request)
+        .timeout(ApiConfig.requestTimeout);
     final response = await http.Response.fromStream(streamed);
     if (response.statusCode != 200) return null;
     return response.bodyBytes;
   }
 
   /// 抓拍画面 JPEG 字节。
-  Future<Uint8List?> fetchPostureFrameImage(String deviceId, int frameId) async {
+  Future<Uint8List?> fetchPostureFrameImage(
+    String deviceId,
+    int frameId,
+  ) async {
     final request = http.Request(
       'GET',
       _uri('/app/posture/frames/$frameId/image', {'device_id': deviceId}),
@@ -359,9 +359,9 @@ class AppApiClient {
     if (token.isNotEmpty) {
       request.headers['Authorization'] = 'Bearer $token';
     }
-    final streamed = await _client.send(request).timeout(
-      ApiConfig.requestTimeout,
-    );
+    final streamed = await _client
+        .send(request)
+        .timeout(ApiConfig.requestTimeout);
     final response = await http.Response.fromStream(streamed);
     if (response.statusCode != 200) return null;
     return response.bodyBytes;
@@ -433,9 +433,7 @@ class AppApiClient {
         statusCode: response.statusCode,
       );
     }
-    return VoiceClip.fromApiJson(
-      jsonDecode(bodyText) as Map<String, dynamic>,
-    );
+    return VoiceClip.fromApiJson(jsonDecode(bodyText) as Map<String, dynamic>);
   }
 
   /// 下载某条语音的 WAV 用于试听；没有音频返回 null。
@@ -461,9 +459,9 @@ class AppApiClient {
     if (token.isNotEmpty) {
       request.headers['Authorization'] = 'Bearer $token';
     }
-    final streamed = await _client.send(request).timeout(
-      ApiConfig.requestTimeout,
-    );
+    final streamed = await _client
+        .send(request)
+        .timeout(ApiConfig.requestTimeout);
     final response = await http.Response.fromStream(streamed);
     if (response.statusCode != 200) return null;
     return response.bodyBytes;

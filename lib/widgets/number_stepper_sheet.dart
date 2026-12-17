@@ -1,9 +1,9 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-import '../theme/app_tokens.dart';
 import 'app_button.dart';
 import 'app_stepper.dart';
+import 'sketch/app_sheet_surface.dart';
 
 Future<int?> showNumberStepperSheet(
   BuildContext context, {
@@ -57,19 +57,7 @@ class _NumberStepperSheetState extends State<_NumberStepperSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.fromLTRB(
-        18,
-        18,
-        18,
-        18 + MediaQuery.viewPaddingOf(context).bottom,
-      ),
-      decoration: BoxDecoration(
-        color: tokens.card,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+    return AppSheetSurface(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

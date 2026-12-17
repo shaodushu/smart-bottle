@@ -5,6 +5,7 @@ import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
 import 'app_button.dart';
 import 'app_card.dart';
+import 'mascot_view.dart';
 
 class WaterMeasureCard extends StatelessWidget {
   const WaterMeasureCard({
@@ -59,7 +60,7 @@ class WaterMeasureCard extends StatelessWidget {
                   '设备离线，测不了',
                   style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w500,
                     color: tokens.fg,
                   ),
                 ),
@@ -97,23 +98,31 @@ class _MeasuringBody extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text(
-              '测量中…',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: tokens.fg,
+            const MascotView(size: 46, mood: MascotMood.measuring),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '测量中…',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: tokens.fg,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text('探头别离开水。', style: Theme.of(context).textTheme.bodySmall),
+                ],
               ),
             ),
-            const Spacer(),
             Text(
               '还有 ${state.secondsLeft} 秒',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),
-        const SizedBox(height: 4),
-        Text('探头别离开水。', style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 12),
         ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.chip),
@@ -152,7 +161,7 @@ class _ErrorBody extends StatelessWidget {
           title,
           style: TextStyle(
             fontSize: 15,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w500,
             color: tokens.bad,
           ),
         ),

@@ -43,11 +43,8 @@ class PostureState {
 }
 
 class PostureNotifier extends StateNotifier<PostureState> {
-  PostureNotifier(
-    this._repository,
-    this._clock,
-    PostureDay initialDay,
-  ) : super(
+  PostureNotifier(this._repository, this._clock, PostureDay initialDay)
+    : super(
         PostureState(
           day: initialDay,
           checking: false,

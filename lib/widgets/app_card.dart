@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
 import 'press_scale.dart';
+import 'sketch/sketch_box.dart';
 
 class AppCard extends StatelessWidget {
   const AppCard({
@@ -15,6 +16,8 @@ class AppCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry? padding;
+
+  /// 无阴影、单线描边的扁平纸片。
   final bool flat;
 
   @override
@@ -22,13 +25,14 @@ class AppCard extends StatelessWidget {
     final tokens = context.tokens;
     final effectivePadding = padding ?? const EdgeInsets.all(16);
 
-    final decoration = BoxDecoration(
-      color: tokens.card,
-      borderRadius: BorderRadius.circular(tokens.radius),
-    );
-
-    Widget content = Container(
-      decoration: decoration,
+    Widget content = SketchBox(
+      fill: tokens.card,
+      stroke: tokens.fg.withValues(alpha: 0.72),
+      strokeWidth: tokens.stroke,
+      radius: tokens.radius,
+      seed: 7,
+      shadow: !flat,
+      doubleStroke: !flat,
       padding: effectivePadding,
       child: child,
     );

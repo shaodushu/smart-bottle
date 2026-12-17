@@ -113,14 +113,14 @@ class Device {
       weightG: (json['weightG'] as num?)?.toInt() ?? 0,
       lastHeartbeatLabel: json['lastHeartbeatLabel'] as String? ?? '—',
       signal: json['signal'] as String? ?? '—',
-      calibrationErrorG:
-          (json['calibrationErrorG'] as num?)?.toDouble() ?? 0,
+      calibrationErrorG: (json['calibrationErrorG'] as num?)?.toDouble() ?? 0,
       ssid: json['ssid'] as String? ?? '',
       paired: json['paired'] as bool? ?? id.isNotEmpty,
       tdsActive: json['tdsActive'] as bool? ?? true,
       tdsLastPpm: (json['tdsLastPpm'] as num?)?.toInt(),
-      tdsLastAt: DateTime.tryParse(json['tdsLastAt'] as String? ?? '')
-          ?.toLocal(),
+      tdsLastAt: DateTime.tryParse(
+        json['tdsLastAt'] as String? ?? '',
+      )?.toLocal(),
     );
   }
 
@@ -139,8 +139,9 @@ class Device {
       paired: json['paired'] as bool? ?? id.isNotEmpty,
       tdsActive: json['tds_active'] as bool? ?? true,
       tdsLastPpm: (json['tds_last_ppm'] as num?)?.toInt(),
-      tdsLastAt: DateTime.tryParse(json['tds_last_at'] as String? ?? '')
-          ?.toLocal(),
+      tdsLastAt: DateTime.tryParse(
+        json['tds_last_at'] as String? ?? '',
+      )?.toLocal(),
     );
   }
 }

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_motion.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
+import 'app_icon.dart';
 import 'press_scale.dart';
+import 'sketch/sketch_box.dart';
 
 enum AppButtonVariant { primary, ghost, soft, danger }
 
@@ -24,7 +25,9 @@ class AppButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final AppButtonVariant variant;
   final bool loading;
-  final IconData? icon;
+
+  /// 手绘图标名（[AppIcons]）。
+  final String? icon;
   final double? height;
   final bool expand;
   final double horizontalPadding;
@@ -43,13 +46,13 @@ class AppButton extends StatelessWidget {
     final foreground = switch (variant) {
       AppButtonVariant.primary => tokens.accentInk,
       AppButtonVariant.ghost => tokens.fg,
-      AppButtonVariant.soft => tokens.accent,
+      AppButtonVariant.soft => tokens.accentText,
       AppButtonVariant.danger => tokens.bad,
     };
     final borderColor = switch (variant) {
-      AppButtonVariant.primary => tokens.accent,
-      AppButtonVariant.ghost => tokens.line,
-      AppButtonVariant.soft => Colors.transparent,
+      AppButtonVariant.primary => tokens.fg.withValues(alpha: 0.78),
+      AppButtonVariant.ghost => tokens.fg.withValues(alpha: 0.55),
+      AppButtonVariant.soft => tokens.accent.withValues(alpha: 0.45),
       AppButtonVariant.danger => tokens.bad,
     };
     final disabled = onPressed == null || loading;
@@ -61,48 +64,50 @@ class AppButton extends StatelessWidget {
         enabled: !disabled,
         child: Opacity(
           opacity: disabled ? 0.5 : 1,
-          child: AnimatedContainer(
-            duration: AppMotion.control,
-            curve: AppMotion.out,
+          child: SizedBox(
             height: height ?? tokens.buttonHeight,
-            alignment: Alignment.center,
-            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-            decoration: BoxDecoration(
-              color: background,
-              borderRadius: BorderRadius.circular(AppRadius.button),
-              border: Border.all(color: borderColor, width: isPrimary ? 0 : 1),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (loading) ...[
-                  SizedBox(
-                    width: 15,
-                    height: 15,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: foreground,
+            child: SketchBox(
+              fill: background,
+              stroke: borderColor,
+              strokeWidth: isPrimary ? tokens.strokeBold : tokens.stroke,
+              radius: AppRadius.button,
+              seed: isPrimary ? 3 : 13,
+              shadow: isPrimary || variant == AppButtonVariant.soft,
+              doubleStroke: isPrimary,
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (loading) ...[
+                    SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: foreground,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ] else if (icon != null) ...[
+                    AppIcon(icon!, size: 18, color: foreground),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.fade,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        color: foreground,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                ] else if (icon != null) ...[
-                  Icon(icon, size: 18, color: foreground),
-                  const SizedBox(width: 6),
                 ],
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.fade,
-                    softWrap: false,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: foreground,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),

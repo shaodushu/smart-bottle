@@ -12,13 +12,17 @@ import '../../theme/app_tokens.dart';
 import '../../utils/copywriting.dart';
 import '../../utils/date_formats.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_dialog.dart';
 import '../../widgets/app_chip.dart';
+import '../../widgets/app_icon.dart';
 import '../../widgets/app_list.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/mascot_view.dart';
+import '../../widgets/sketch/hand_number.dart';
 
 class PostureScreen extends ConsumerWidget {
   const PostureScreen({super.key});
@@ -57,8 +61,8 @@ class PostureScreen extends ConsumerWidget {
                     height: 44,
                     child: Row(
                       children: [
-                        Icon(
-                          CupertinoIcons.camera,
+                        AppIcon(
+                          AppIcons.camera,
                           size: 16,
                           color: tokens.accent,
                         ),
@@ -67,8 +71,8 @@ class PostureScreen extends ConsumerWidget {
                           '查看实时画面',
                           style: TextStyle(
                             fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: tokens.accent,
+                            fontWeight: FontWeight.w500,
+                            color: tokens.accentText,
                           ),
                         ),
                       ],
@@ -77,10 +81,7 @@ class PostureScreen extends ConsumerWidget {
                 ),
               ),
               const Spacer(),
-              Text(
-                '随时可抽查',
-                style: TextStyle(fontSize: 13, color: tokens.sub),
-              ),
+              Text('随时可抽查', style: TextStyle(fontSize: 13, color: tokens.sub)),
               const SizedBox(width: 4),
               GestureDetector(
                 onTap: state.checking ? null : () => _checkNow(context, ref),
@@ -102,7 +103,7 @@ class PostureScreen extends ConsumerWidget {
                             height: 14,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: tokens.accent,
+                              color: tokens.accentText,
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -111,8 +112,10 @@ class PostureScreen extends ConsumerWidget {
                           state.checking ? '抽查中…' : '现在抽查',
                           style: TextStyle(
                             fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: state.checking ? tokens.sub : tokens.accent,
+                            fontWeight: FontWeight.w500,
+                            color: state.checking
+                                ? tokens.sub
+                                : tokens.accentText,
                           ),
                         ),
                       ],
@@ -211,14 +214,10 @@ class _Stat extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text(
+            HandNumber(
               value,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                color: tokens.fg,
-                height: 1,
-              ),
+              style: const TextStyle(fontSize: 22, height: 1.0),
+              color: tokens.fg,
             ),
             const SizedBox(width: 3),
             Padding(
@@ -254,7 +253,7 @@ class _Roast extends StatelessWidget {
     return AppCard(
       child: Row(
         children: [
-          const MascotView(size: 22),
+          const MascotView(size: 26, mood: MascotMood.calm),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -267,7 +266,6 @@ class _Roast extends StatelessWidget {
     );
   }
 }
-
 
 /// 一条抽查记录（带截图的小缩略图）；点整行 → 大图；点大图关闭。
 class _RecordRow extends ConsumerStatefulWidget {
@@ -301,7 +299,9 @@ class _RecordRowState extends ConsumerState<_RecordRow> {
     final frameId = widget.record.frameId;
     if (frameId == null) return;
     try {
-      final bytes = await ref.read(repositoryProvider).postureFrameImage(frameId);
+      final bytes = await ref
+          .read(repositoryProvider)
+          .postureFrameImage(frameId);
       if (mounted && bytes != null && bytes.isNotEmpty) {
         setState(() => _bytes = bytes);
       }
@@ -317,28 +317,26 @@ class _RecordRowState extends ConsumerState<_RecordRow> {
     showCupertinoDialog<void>(
       context: context,
       builder: (dialogContext) {
-        return CupertinoAlertDialog(
-          title: Text(
-            '${record.result.label} · ${record.score} 分 · ${record.timeLabel}',
-          ),
-          content: Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => Navigator.of(dialogContext).pop(),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.memory(bytes, fit: BoxFit.contain),
-              ),
-            ),
-          ),
+        return AppDialog(
+          title:
+              '${record.result.label} · ${record.score} 分 · ${record.timeLabel}',
+          seed: 7,
           actions: [
-            CupertinoDialogAction(
-              isDefaultAction: true,
+            AppButton(
+              label: '关闭',
+              height: 44,
+              expand: true,
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('关闭'),
             ),
           ],
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => Navigator.of(dialogContext).pop(),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.memory(bytes, fit: BoxFit.contain),
+            ),
+          ),
         );
       },
     );
@@ -369,9 +367,9 @@ class _RecordRowState extends ConsumerState<_RecordRow> {
                     : Container(
                         color: tokens.card,
                         alignment: Alignment.center,
-                        child: Icon(
-                          CupertinoIcons.photo,
-                          size: 16,
+                        child: AppIcon(
+                          AppIcons.photo,
+                          size: 18,
                           color: tokens.sub,
                         ),
                       ),
@@ -440,53 +438,49 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    return CupertinoAlertDialog(
-      title: const Text('实时画面'),
-      content: Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: AspectRatio(
-                aspectRatio: 4 / 3,
-                child: _bytes != null
-                    ? Image.memory(
-                        _bytes!,
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
-                      )
-                    : Container(
-                        color: tokens.card,
-                        alignment: Alignment.center,
-                        child: _loading
-                            ? const CupertinoActivityIndicator()
-                            : Text(
-                                _error ?? '暂无画面',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: tokens.sub,
-                                ),
-                              ),
-                      ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _error ?? '约 1 秒刷新一次',
-              style: TextStyle(fontSize: 12, color: tokens.sub),
-            ),
-          ],
-        ),
-      ),
+    return AppDialog(
+      title: '实时画面',
+      seed: 11,
       actions: [
-        CupertinoDialogAction(
-          isDefaultAction: true,
+        AppButton(
+          label: '关闭',
+          height: 44,
+          expand: true,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('关闭'),
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: AspectRatio(
+              aspectRatio: 4 / 3,
+              child: _bytes != null
+                  ? Image.memory(
+                      _bytes!,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                    )
+                  : Container(
+                      color: tokens.card,
+                      alignment: Alignment.center,
+                      child: _loading
+                          ? const CupertinoActivityIndicator()
+                          : Text(
+                              _error ?? '暂无画面',
+                              style: TextStyle(fontSize: 13, color: tokens.sub),
+                            ),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _error ?? '约 1 秒刷新一次',
+            style: TextStyle(fontSize: 12, color: tokens.sub),
+          ),
+        ],
+      ),
     );
   }
 }
