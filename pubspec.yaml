@@ -1,7 +1,7 @@
 name: smart_bottle
 description: "喝一杯水 · 桌面健康助手"
 publish_to: 'none'
-version: 0.3.0+2
+version: 0.4.0+3
 
 environment:
   sdk: ^3.12.0
