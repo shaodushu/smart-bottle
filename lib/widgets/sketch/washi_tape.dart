@@ -9,10 +9,10 @@ import 'rough.dart';
 class WashiTape extends StatelessWidget {
   const WashiTape({
     super.key,
-    this.width = 54,
-    this.height = 16,
+    this.width = 46,
+    this.height = 14,
     this.color,
-    this.angle = -0.12,
+    this.angle = -0.09,
     this.seed = 9,
   });
 
@@ -61,7 +61,7 @@ class _WashiPainter extends CustomPainter {
       path.lineTo(i.isEven ? 0.5 : 2.5, y);
     }
     path.close();
-    canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.88));
+    canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.8));
 
     // 纸带横纹
     final stripePaint = Paint()

@@ -22,7 +22,9 @@ import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/mascot_view.dart';
+import '../../widgets/sketch/blueprint.dart';
 import '../../widgets/sketch/hand_number.dart';
+import '../../widgets/status_banner.dart';
 
 class PostureScreen extends ConsumerWidget {
   const PostureScreen({super.key});
@@ -39,7 +41,10 @@ class PostureScreen extends ConsumerWidget {
     final upright = empty ? 0 : day.uprightCount;
     final avg = empty ? 0 : day.avgScore;
 
+    final offlineBanner =
+        ref.watch(statusBannerVisibleProvider);
     return AppPageScaffold(
+      wavyDivider: !offlineBanner,
       title: '坐姿记录',
       showBack: false,
       children: [
@@ -136,21 +141,25 @@ class PostureScreen extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 4),
-        AppCard(
-          child: Row(
-            children: [
-              Expanded(
-                child: _Stat(label: '今天抽查', value: '$checks', suffix: '次'),
-              ),
-              _Divider(tokens: tokens),
-              Expanded(
-                child: _Stat(label: '坐姿良好', value: '$upright', suffix: '次'),
-              ),
-              _Divider(tokens: tokens),
-              Expanded(
-                child: _Stat(label: '平均分', value: '$avg', suffix: '分'),
-              ),
-            ],
+        TechHud(
+          inset: 5,
+          arm: 9,
+          child: AppCard(
+            child: Row(
+              children: [
+                Expanded(
+                  child: _Stat(label: '今天抽查', value: '$checks', suffix: '次'),
+                ),
+                _Divider(tokens: tokens),
+                Expanded(
+                  child: _Stat(label: '坐姿良好', value: '$upright', suffix: '次'),
+                ),
+                _Divider(tokens: tokens),
+                Expanded(
+                  child: _Stat(label: '平均分', value: '$avg', suffix: '分'),
+                ),
+              ],
+            ),
           ),
         ),
         const AppSectionLabel('最近 10 次有效抽查'),
@@ -160,6 +169,7 @@ class PostureScreen extends ConsumerWidget {
               title: '今天还没查过',
               body: '到点我自己看，你不用管。',
               hint: '无人轮次不会出现在这里。',
+              illustration: 'assets/art/illustrations/hero_posture.png',
             ),
           )
         else

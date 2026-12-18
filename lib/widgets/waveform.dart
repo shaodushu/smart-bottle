@@ -26,26 +26,43 @@ class Waveform extends StatelessWidget {
     return ExcludeSemantics(
       child: SizedBox(
         height: height,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: List.generate(bars, (index) {
-            final scale = _pattern[index % _pattern.length];
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 1.5),
-              child: Transform.rotate(
-                angle: (index.isEven ? 0.05 : -0.06) * math.sin(index + 1),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            // 频谱底纹：一条细扫描线横穿波形（静止态也可见，像示波器基线）
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.center,
                 child: Container(
-                  width: 3.2,
-                  height: height * scale,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(2),
+                  height: 1,
+                  color: tokens.techLine.withValues(
+                    alpha: active ? 0.35 : 0.18,
                   ),
                 ),
               ),
-            );
-          }),
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: List.generate(bars, (index) {
+                final scale = _pattern[index % _pattern.length];
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                  child: Transform.rotate(
+                    angle: (index.isEven ? 0.05 : -0.06) * math.sin(index + 1),
+                    child: Container(
+                      width: 3.2,
+                      height: height * scale,
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ],
         ),
       ),
     );

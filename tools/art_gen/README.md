@@ -27,7 +27,7 @@ App 的手绘图标、吉祥物、插画、App 图标母图都来自 WorkBuddy �
 ```
 tools/art_gen/
   style_spec.md     风格锚点、配色、抠图/交付规范
-  manifest.json     素材清单：id、输出名、提示词（图标表用 icon_style_anchor）
+  manifest.json     素材清单：id、输出名、提示词（图标表用 icon_style_anchor，科幻英雄插画用 tech_style_anchor）
   prompts.md        由 gen.py 从 manifest 导出的可读提示词
   gen.py            调用 codebuddy CLI 批量生成 → out/<id>.png
   postprocess.py    抠白/切格/透明/缩放/去水印/纸纹/App 图标合成
@@ -35,7 +35,7 @@ tools/art_gen/
 assets/
   icons/            47 个手绘图标（1x/2x/3x）
   art/mascot/       7 个吉祥物表情（透明 PNG）
-  art/illustrations/登录/引导插画（已去平台水印）
+  art/illustrations/6 张科幻手账英雄插画（登录/引导/水质/坐姿/设备/语音，已去平台水印）
   paper/            两张 256×256 可平铺纸纹
 ```
 
@@ -66,6 +66,15 @@ python3 tools/app_icon/generate_icon.py --apply        # 写入 iOS/Android 图�
   - `icons_1_nav..icons_5_tools` 来自 `out/icons_*.png`；
   - `home / home_fill / drop / drop_fill` 来自首版 Tab 表（`out/generated-images/A_minimalist_hand_drawn_UI_ico_2026-12-16T16-12-54.png` 第一行）；
   - `posture / posture_fill / profile / profile_fill` 来自重出的 `out/icons_6_tabs.png` 第二行。
+
+### 2026-12-18 科幻手账（V3）英雄插画重出/补图
+
+- 新增 `tech_style_anchor` 风格锚点（手绘墨线 + 靛蓝/青精密线、方格纸、HUD、扫描线、示波、电路；不做 3D/霓虹/赛博；不要文字），`manifest.json` 的 6 张 hero 都带 `"style": "tech_style_anchor"`，`gen.py` 支持 item 级 `style` 选择锚点，`prompts.md` 已重导出。
+- 先出 1 张 `hero_login` 校准——画风由纯手绘偏向了更干净的“数字纸感”，与代码层 HUD/网格融合后用户确认继续，随后批量其余 5 张。
+- 成品原图（1024×1024，已用 `postprocess.py` 的 `patch_watermark` 去掉右下角平台水印，逐张检查角落）：`out/hero_login.png`、`out/hero_onboarding.png`、`out/hero_water.png`、`out/hero_posture.png`、`out/hero_device.png`、`out/hero_voice.png`（直接来自 `/tmp/generated-images` 的 CLI 落盘，未经 `gen.py` 重出）。
+- 旧版手绘 `hero_login`/`hero_onboarding` 原图备份在 `/tmp/hero_backup/`；本轮未重出图标与吉祥物。
+- 产物：`assets/art/illustrations/hero_{login,onboarding,water,posture,device,voice}.png`（`postprocess.py` 的 `ILLUSTRATIONS` 已含 6 张）。
+- 估算消耗：6 张 × 约 5–10 积分 ≈ 30–60 积分（预算 ≤ 8 张）。
 
 ## 5. 重新生成时的注意
 

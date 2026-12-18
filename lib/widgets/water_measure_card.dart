@@ -6,6 +6,7 @@ import '../theme/app_tokens.dart';
 import 'app_button.dart';
 import 'app_card.dart';
 import 'mascot_view.dart';
+import 'sketch/blueprint.dart';
 
 class WaterMeasureCard extends StatelessWidget {
   const WaterMeasureCard({
@@ -98,8 +99,15 @@ class _MeasuringBody extends StatelessWidget {
       children: [
         Row(
           children: [
-            const MascotView(size: 46, mood: MascotMood.measuring),
-            const SizedBox(width: 10),
+            const TechHud(
+              inset: -3,
+              arm: 7,
+              child: Padding(
+                padding: EdgeInsets.all(4),
+                child: MascotView(size: 42, mood: MascotMood.measuring),
+              ),
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,11 +134,23 @@ class _MeasuringBody extends StatelessWidget {
         const SizedBox(height: 12),
         ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.chip),
-          child: LinearProgressIndicator(
-            value: state.progress.clamp(0, 1),
-            minHeight: 8,
-            backgroundColor: tokens.grayBg,
-            color: tokens.accent,
+          child: Stack(
+            children: [
+              LinearProgressIndicator(
+                value: state.progress.clamp(0, 1),
+                minHeight: 8,
+                backgroundColor: tokens.grayBg,
+                color: tokens.accent,
+              ),
+              Positioned.fill(
+                child: ScanLine(
+                  height: 8,
+                  vertical: false,
+                  radius: AppRadius.chip,
+                  duration: const Duration(milliseconds: 1600),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),

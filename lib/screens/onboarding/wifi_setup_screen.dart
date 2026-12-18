@@ -21,6 +21,7 @@ import '../../widgets/app_list.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/sketch/blueprint.dart';
 import '../../widgets/sketch/sketch_box.dart';
 import '../auth/auth_widgets.dart';
 
@@ -274,11 +275,28 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
         AppSectionLabel('附近的设备'),
         if (state.scanning)
           const AppCard(
-            child: Row(
+            child: Stack(
               children: [
-                CupertinoActivityIndicator(),
-                SizedBox(width: 12),
-                Expanded(child: Text('正在搜索附近的设备…')),
+                Padding(
+                  padding: EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: [
+                      CupertinoActivityIndicator(),
+                      SizedBox(width: 12),
+                      Expanded(child: Text('正在搜索附近的设备…')),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: ScanLine(
+                    height: 2,
+                    vertical: false,
+                    duration: Duration(milliseconds: 1600),
+                  ),
+                ),
               ],
             ),
           )
@@ -340,7 +358,22 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
         if (_scanningWifi)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
-            child: CupertinoActivityIndicator(),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                CupertinoActivityIndicator(),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: ScanLine(
+                    height: 2,
+                    vertical: false,
+                    duration: Duration(milliseconds: 1600),
+                  ),
+                ),
+              ],
+            ),
           )
         else if (_wifiNetworks.isEmpty)
           Padding(

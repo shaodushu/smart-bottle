@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_layout.dart';
 import '../theme/app_tokens.dart';
+import 'sketch/blueprint.dart';
 import 'app_button.dart';
 import 'app_card.dart';
 import 'app_icon.dart';
@@ -81,12 +82,16 @@ class _IdleMic extends StatelessWidget {
           child: Semantics(
             button: true,
             label: '开始录音',
-            child: CustomPaint(
-              size: const Size(170, 186),
-              painter: _MicPainter(
-                accent: tokens.accent,
-                soft: tokens.accentSoft,
-                ink: tokens.accentInk,
+            child: TechHud(
+              inset: -4,
+              arm: 12,
+              child: CustomPaint(
+                size: const Size(170, 186),
+                painter: _MicPainter(
+                  accent: tokens.accent,
+                  soft: tokens.accentSoft,
+                  ink: tokens.accentInk,
+                ),
               ),
             ),
           ),

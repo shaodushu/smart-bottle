@@ -6,7 +6,7 @@
 当前版本是 **真实设备数据版**：
 - P0 设备绑定 + P1–P8 八个业务页
 - 空态、离线、测量中/超时、绑定失败等真实状态
-- 手绘手账风视觉：纸张底 + 墨线描边 + 霞鹜文楷 + WorkBuddy 生图的手绘图标/吉祥物/插画（规范见 [`docs/design/ui-guidelines.md`](docs/design/ui-guidelines.md)）
+- 科幻手账风视觉：暖白纸底 + 细墨线单描边轻阴影 + 霞鹜文楷 + WorkBuddy 生图的手绘图标/吉祥物/插画，叠加靛蓝/青色精密笔触（方格纸、HUD 角标、扫描线、示波器折线、刻度环）——手绘 × 科技融合（规范见 [`docs/design/ui-guidelines.md`](docs/design/ui-guidelines.md)）
 - 所有数据来自 `/api/v1/app` 与真实设备：设备/水质/喝水/坐姿/提醒/设置/语音，并通过 MQTT over WebSocket 订阅后端 app state 实时刷新
 
 ## 截图
@@ -23,7 +23,7 @@
 | --- | --- |
 | ![新建语音](docs/screenshots/07-voice.png) | ![设备](docs/screenshots/08-device.png) |
 
-更多截图（绑定、坐姿、设备、我的）在 [`docs/screenshots/`](docs/screenshots/)。截图均为 2026-12-17 使用真实账号、真实设备在 iPhone 18 Pro 模拟器上的实际画面，没有演示数据。手绘图标的生成与后处理流程见 [`tools/art_gen/README.md`](tools/art_gen/README.md)。
+更多截图（添加设备、坐姿、我的、登录）在 [`docs/screenshots/`](docs/screenshots/)。截图均为 2026-12-18 使用真实账号、真实设备在 iPhone 18 Pro 模拟器上的实际画面（V3 科幻手账），没有演示数据。手绘插画/图标的生成与后处理流程见 [`tools/art_gen/README.md`](tools/art_gen/README.md)。
 
 ## 快速开始
 
@@ -88,7 +88,7 @@ Android 平台目录已生成，但本机没有 Android 模拟器，且 `maven.g
 
 ```text
 lib/
-├── main.dart / app.dart          # 启动、MaterialApp.router、手账风主题
+├── main.dart / app.dart          # 启动、MaterialApp.router、科幻手账风主题
 ├── config/                       # AppConfig、ApiConfig（服务端地址）
 ├── router/                       # go_router：4 Tab Shell + push 页面
 ├── theme/                        # AppTokens（纸墨调色板）、AppType（WenKai/PatrickHand）、间距/圆角/动效令牌
@@ -98,7 +98,7 @@ lib/
 │   ├── storage/                  # SharedPreferences
 ├── providers/                    # Riverpod StateNotifier 按域拆分
 ├── screens/                      # P0–P8 + AppShell
-└── widgets/                      # 卡片/按钮/chip/分段/开关/滑杆/环/柱/折线/波形、sketch 手绘原语、AppIcon、MascotView
+└── widgets/                      # 卡片/按钮/chip/分段/开关/滑杆/环/柱/折线/波形、sketch 手绘与 blueprint 精密原语、AppIcon、MascotView
 assets/
 ├── fonts/                        # LXGW WenKai Lite（Regular/Medium）+ Patrick Hand 及 OFL 许可
 ├── icons/                        # 47 个手绘单色图标（1x/2x/3x PNG）
@@ -109,7 +109,7 @@ tools/art_gen/                    # WorkBuddy ImageGen 提示词清单、批量�
 
 - 状态管理：`flutter_riverpod 2.6.1`，手写 `StateNotifierProvider`，不生成代码。
 - 路由：`go_router 14.8.1`，`StatefulShellRoute.indexedStack` 管 4 Tab；push 页隐藏底栏。
-- 主题：`AppTokens extends ThemeExtension` 提供唯一手绘手账风皮肤（纸色/墨色/蜡笔蓝/状态三色/描边）；字号走 `AppType`（霞鹜文楷 + Patrick Hand 数字），间距/圆角/触控尺寸走 `AppSpace`/`AppRadius`/`AppSize`，动效走 `AppMotion`；描边、胶带、便签、纸纹等手绘原语在 `lib/widgets/sketch/`，图标统一走 `AppIcon`。完整规范见 [`docs/design/ui-guidelines.md`](docs/design/ui-guidelines.md)。
+- 主题：`AppTokens extends ThemeExtension` 提供唯一科幻手账风皮肤（纸色/墨色/蜡笔蓝/状态三色/描边 + 靛蓝青 `techInk/techLine/grid/scan`）；字号走 `AppType`（霞鹜文楷 + Patrick Hand 数字），间距/圆角/触控尺寸走 `AppSpace`/`AppRadius`/`AppSize`，动效走 `AppMotion`；描边、胶带、便签、纸纹等手绘原语与方格纸/HUD/扫描线/示波器/刻度环等精密原语在 `lib/widgets/sketch/`（`blueprint.dart`），图标统一走 `AppIcon`。完整规范见 [`docs/design/ui-guidelines.md`](docs/design/ui-guidelines.md)。
 - 数据：UI 只依赖 `SmartBottleRepository`；运行时注入 `ApiSmartBottleRepository`（REST + 每用户 MQTT state）。
 - 账号：邮箱验证码免密登录，未注册邮箱首次登录自动创建账号并随机分配昵称/头像；`AuthNotifier` 管会话，token 变化时重建 repository、断开/重连实时通道。所有业务页面都要求登录。
 - 持久化：`sb.settings.v1`、`sb.voices.v1`、`sb.device.v1`、`sb.auth.v1` 存 SharedPreferences；喝水/坐姿/水质历史从服务端加载。退出登录会清掉与账号绑定的本地数据。
@@ -186,7 +186,7 @@ flutter test                    # 65 项通过；wifi_setup 3 项为基线已知
 flutter run -d <UDID>           # iOS 模拟器
 ```
 
-测试覆盖：模型边界（水质分级/时段合并/喝水计数/坐姿统计/语音库/提醒五道闸）、设置校验与回滚、首开绑定页、首页数据、4 Tab、周标签与真实日期一致、图标按钮语义与 44pt 目标、空态、测量中/结果、表单行内校验、App API snake_case 映射/错误处理、主题对比度（正文/按钮 ≥ 4.5:1、大号指标与图标 ≥ 3:1）与手绘描边路径确定性。测试数据由 `test/helpers/` 下的测试替身提供，不进入产品构建。
+测试覆盖：模型边界（水质分级/时段合并/喝水计数/坐姿统计/语音库/提醒五道闸）、设置校验与回滚、首开绑定页、首页数据、4 Tab、周标签与真实日期一致、图标按钮语义与 44pt 目标、空态、测量中/结果、表单行内校验、App API snake_case 映射/错误处理、主题对比度（正文/按钮 ≥ 4.5:1、大号指标与图标 ≥ 3:1、科技数据层 `techInk` ≥ 4.5:1 / `techLine` ≥ 3:1）与手绘描边路径确定性。测试数据由 `test/helpers/` 下的测试替身提供，不进入产品构建。
 
 ## 坐姿摄像头算法验证（tools/posture_lab）
 
@@ -251,6 +251,8 @@ cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:808
 
 ## 版本
 
+`App 0.5.0` · 视觉二次打磨：手绘保留、质感精致化（单线描边轻阴影、纸纹减噪、字阶收紧、Tab 下划线指示器）+ 首页/提醒/语音/设置/登录重排 · 2026-12-18
+`App 0.5.0+4` · 科幻手账（V3）：靛蓝/青色精密笔触数据层（方格纸、HUD 角标、扫描线、示波器折线、刻度环）、6 张科技融合英雄插画、图表升级与全页面接入 · 2026-12-18
 `App 0.4.0` · 全套手绘手账风视觉（WorkBuddy 生图手绘图标/吉祥物/插画/App 图标 + 霞鹜文楷 + 笔绘描边与纸纹）· 2026-12-17
 `App 0.3.0`（`yoki`）· 安卓原生 WiFi 扫描 · 蓝牙/录音运行时权限 · 服务器地址自动切换（候选地址+网段扫描+重新检测）· 换机自动接回已绑设备 · 管理后台验证码记录页 · 2026-12-15
 `App 0.2.0`（合并 `yoki`）· 录音与语音改名 · WiFi 查询/配网 · 坐姿截图回看 · TDS 未入水暂停检测 · 2026-12-14

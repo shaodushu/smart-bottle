@@ -94,8 +94,8 @@ class _StepButton extends StatelessWidget {
                 height: 32,
                 child: SketchBox(
                   fill: tokens.grayBg,
-                  stroke: tokens.fg.withValues(alpha: 0.55),
-                  strokeWidth: 1.2,
+                  stroke: tokens.fg.withValues(alpha: 0.38),
+                  strokeWidth: 1.0,
                   radius: AppRadius.small,
                   seed: 8,
                   shadow: false,

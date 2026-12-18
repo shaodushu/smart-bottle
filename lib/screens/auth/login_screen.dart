@@ -122,8 +122,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const AuthAppMark(size: 210),
-                                  const SizedBox(height: 22),
+                                  const AuthAppMark(size: 196),
+                                  const SizedBox(height: 18),
                                   Text(
                                     '${AppConfig.appName} · ${AppConfig.appSubtitle}',
                                     style: TextStyle(
@@ -156,7 +156,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                       color: tokens.sub,
                                     ),
                                   ),
-                                  const SizedBox(height: 30),
+                                  const SizedBox(height: 24),
                                   AuthGroupCard(
                                     focused: _groupFocused,
                                     child: AutofillGroup(
@@ -227,7 +227,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     label: auth.busy ? '正在登录…' : '登录',
                                     loading: auth.busy,
                                     expand: true,
-                                    height: 52,
+                                    height: 48,
                                     onPressed: auth.busy || _sendingCode
                                         ? null
                                         : _submit,

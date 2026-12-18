@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../../providers/bootstrap_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_icon.dart';
-import '../../widgets/sketch/highlighter.dart';
 import '../../widgets/sketch/paper_background.dart';
 import '../../widgets/sketch/wavy_divider.dart';
 import '../../widgets/status_banner.dart';
@@ -101,14 +100,15 @@ class _AppBottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     return PaperBackground(
+      showGrid: false,
       child: SafeArea(
         top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            WavyDivider(color: tokens.line, seed: 11),
+            WavyDivider(color: tokens.line, seed: 11, thickness: 0.8),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
               child: Row(
                 children: [
                   for (var i = 0; i < _items.length; i++)
@@ -164,26 +164,30 @@ class _TabButton extends StatelessWidget {
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: SizedBox(
-          height: 50,
+          height: 52,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               AppIcon(
                 active ? item.activeIcon : item.icon,
-                size: 24,
+                size: 23,
                 color: color,
               ),
-              const SizedBox(height: 2),
-              if (active)
-                Highlighter(
-                  seed: index + 3,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: label,
-                  ),
-                )
-              else
-                label,
+              const SizedBox(height: 3),
+              label,
+              const SizedBox(height: 3),
+              // 选中态用一个小圆点指示器，替代荧光笔底纹，减少装饰噪音。
+              AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
+                width: active ? 14 : 0,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: tokens.accent,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
             ],
           ),
         ),

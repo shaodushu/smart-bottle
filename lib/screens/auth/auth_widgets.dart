@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/sketch/blueprint.dart';
 import '../../widgets/sketch/sketch_box.dart';
 import '../../widgets/sketch/washi_tape.dart';
 import '../../widgets/sketch/wavy_divider.dart';
@@ -86,25 +87,47 @@ class AuthAppMark extends StatelessWidget {
         children: [
           SketchBox(
             fill: tokens.card,
-            stroke: tokens.fg.withValues(alpha: 0.72),
-            strokeWidth: 1.8,
+            stroke: tokens.fg.withValues(alpha: 0.62),
+            strokeWidth: 1.2,
             radius: 20,
             seed: 5,
             shadow: true,
             doubleStroke: false,
-            padding: const EdgeInsets.all(8),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Image.asset(
-                'assets/art/illustrations/hero_login.png',
-                fit: BoxFit.cover,
+            padding: const EdgeInsets.all(7),
+            child: TechHud(
+              inset: 0,
+              arm: 12,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.asset(
+                      'assets/art/illustrations/hero_login.png',
+                      fit: BoxFit.cover,
+                    ),
+                    // 科技手账层：自上而下的轻扫描线（减弱动态时静止）。
+                    Positioned.fill(
+                      child: ScanLine(
+                        height: 2,
+                        color: tokens.scan,
+                        duration: const Duration(milliseconds: 3200),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
           Positioned(
             top: -8,
             right: 18,
-            child: WashiTape(color: tokens.tapeSage, seed: 3),
+            child: WashiTape(
+              color: tokens.tapeSage,
+              width: 44,
+              height: 13,
+              seed: 3,
+            ),
           ),
         ],
       ),
@@ -124,8 +147,8 @@ class AuthGroupCard extends StatelessWidget {
     final tokens = context.tokens;
     return SketchBox(
       fill: tokens.card,
-      stroke: focused ? tokens.accent : tokens.fg.withValues(alpha: 0.55),
-      strokeWidth: focused ? 1.9 : 1.5,
+      stroke: focused ? tokens.accent : tokens.fg.withValues(alpha: 0.45),
+      strokeWidth: focused ? 1.5 : 1.1,
       radius: 16,
       seed: 15,
       shadow: true,

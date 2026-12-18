@@ -24,7 +24,7 @@ class AppSegmented<T> extends StatelessWidget {
     return SketchBox(
       fill: tokens.grayBg,
       stroke: tokens.line,
-      strokeWidth: 1.2,
+      strokeWidth: 1.0,
       radius: 12,
       seed: 21,
       shadow: false,
@@ -45,11 +45,11 @@ class AppSegmented<T> extends StatelessWidget {
                   child: value == selected
                       ? SketchBox(
                           fill: tokens.card,
-                          stroke: tokens.fg.withValues(alpha: 0.62),
-                          strokeWidth: 1.2,
+                          stroke: tokens.fg.withValues(alpha: 0.34),
+                          strokeWidth: 1.0,
                           radius: 9,
                           seed: 4,
-                          shadow: false,
+                          shadow: true,
                           doubleStroke: false,
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           child: Center(

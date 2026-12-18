@@ -30,7 +30,7 @@ class WeekBars extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: List.generate(counts.length, (index) {
           final selected = index == selectedIndex;
-          final height = 8 + (counts[index] / maxCount) * 44;
+          final height = 8 + (counts[index] / maxCount) * 38;
           return Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -46,17 +46,44 @@ class WeekBars extends StatelessWidget {
                 const SizedBox(height: 4),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: SketchBox(
-                    fill: selected ? tokens.accent : tokens.grayBg,
-                    stroke: selected
-                        ? tokens.fg.withValues(alpha: 0.55)
-                        : tokens.line,
-                    strokeWidth: 1.1,
-                    radius: 6,
-                    seed: index + 5,
-                    shadow: false,
-                    doubleStroke: false,
-                    child: SizedBox(height: height, width: double.infinity),
+                  child: Column(
+                    children: [
+                      // 顶部刻度点：画在柱顶中间（不占竖向高度，避免挤出 100 高）
+                      Stack(
+                        alignment: Alignment.topCenter,
+                        children: [
+                          Container(
+                            width: 4,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: selected
+                                  ? tokens.scan
+                                  : tokens.techLine.withValues(alpha: 0.55),
+                            ),
+                          ),
+                          SketchBox(
+                            fill: selected
+                                ? tokens.accent
+                                : (counts[index] > 0
+                                      ? tokens.accentSoft
+                                      : tokens.grayBg),
+                            stroke: selected
+                                ? tokens.fg.withValues(alpha: 0.55)
+                                : tokens.techLine.withValues(alpha: 0.55),
+                            strokeWidth: 1.0,
+                            radius: 5,
+                            seed: index + 5,
+                            shadow: false,
+                            doubleStroke: false,
+                            child: SizedBox(
+                              height: height,
+                              width: double.infinity,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 6),

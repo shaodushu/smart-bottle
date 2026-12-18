@@ -18,6 +18,7 @@ import '../../widgets/app_slider.dart';
 import '../../widgets/app_switch.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/sketch/blueprint.dart';
 
 class DeviceScreen extends ConsumerStatefulWidget {
   const DeviceScreen({super.key});
@@ -51,6 +52,7 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
               title: '还没有绑定设备',
               body: '绑定后这里会显示托盘在线状态、台面重量和校准入口。',
               hint: '在「添加设备」里输入设备 ID 和绑定码。',
+              illustration: 'assets/art/illustrations/hero_device.png',
             ),
           ),
           const SizedBox(height: 12),
@@ -66,7 +68,10 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
     return AppPageScaffold(
       title: '设备',
       children: [
-        AppCard(
+        TechHud(
+          inset: 5,
+          arm: 10,
+          child: AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -87,6 +92,8 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
+                  SignalBars(signal: offline ? '离线' : device.signal, size: 15),
+                  const SizedBox(width: 6),
                   AppChip(
                     label: device.signal,
                     tone: offline
@@ -106,38 +113,66 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
                 '${offline ? '离线' : '在线'} · ${device.ssid}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(
-                    '${device.weightG}',
-                    style: TextStyle(
-                      fontSize: 38,
-                      fontWeight: FontWeight.w500,
-                      height: 1,
-                      color: offline ? tokens.sub : tokens.fg,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '${device.weightG}',
+                              style: TextStyle(
+                                fontSize: 38,
+                                fontWeight: FontWeight.w500,
+                                height: 1,
+                                color: offline ? tokens.sub : tokens.fg,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 3),
+                              child: Text(
+                                'g',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text('台面重量', style: Theme.of(context).textTheme.bodySmall),
+                        const SizedBox(height: 2),
+                        Text(
+                          '剩余 ${device.waterRemainingMl} ml / 容量 '
+                          '${device.bottleCapacityMl} ml',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 6),
+                        const TechTag('LOAD CELL'),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 3),
-                    child: Text(
-                      'g',
-                      style: Theme.of(context).textTheme.bodySmall,
+                  const SizedBox(width: 12),
+                  ExcludeSemantics(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.asset(
+                        'assets/art/illustrations/hero_device.png',
+                        width: 76,
+                        height: 76,
+                        fit: BoxFit.cover,
+                        filterQuality: FilterQuality.medium,
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 2),
-              Text('台面重量', style: Theme.of(context).textTheme.bodySmall),
-              const SizedBox(height: 2),
-              Text(
-                '剩余 ${device.waterRemainingMl} ml / 容量 '
-                '${device.bottleCapacityMl} ml',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
             ],
+          ),
           ),
         ),
         const AppSectionLabel('声音'),

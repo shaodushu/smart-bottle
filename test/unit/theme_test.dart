@@ -82,6 +82,33 @@ void main() {
     });
   });
 
+  group('科幻手账数据层对比度', () {
+    test('techInk 小字在纸底/卡片上达到 AA 4.5:1，techLine 装饰线 ≥ 3:1', () {
+      final pairs = <String, (Color, Color)>{
+        'techInk/页面纸': (t.techInk, t.screenBg),
+        'techInk/卡片纸': (t.techInk, t.card),
+        'techInk/强调浅底': (t.techInk, t.accentSoft),
+      };
+      for (final entry in pairs.entries) {
+        final ratio = _contrast(entry.value.$1, entry.value.$2);
+        expect(
+          ratio,
+          greaterThanOrEqualTo(4.5),
+          reason: '${entry.key} 对比度 ${ratio.toStringAsFixed(2)} < 4.5',
+        );
+      }
+      final line = _contrast(t.techLine, t.card);
+      expect(
+        line,
+        greaterThanOrEqualTo(3.0),
+        reason: 'techLine/卡片纸 对比度 ${line.toStringAsFixed(2)} < 3.0',
+      );
+      // 网格线只做底纹，不应比铅笔分隔线更抢眼。
+      final grid = _contrast(t.grid, t.screenBg);
+      expect(grid, lessThan(_contrast(t.line, t.screenBg)));
+    });
+  });
+
   group('手绘描边确定性', () {
     test('同一 seed 生成的路径长度一致，不同 seed 产生差异', () {
       const rect = Rect.fromLTWH(0, 0, 240, 120);

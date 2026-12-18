@@ -14,13 +14,14 @@ import '../../providers/voice_providers.dart';
 import '../../services/voice/voice_player.dart';
 import '../../services/voice/voice_recorder.dart';
 import '../../theme/app_tokens.dart';
-import '../../widgets/app_icon.dart';
-import '../../widgets/sketch/sketch_box.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_icon.dart';
 import '../../widgets/app_list.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/sketch/blueprint.dart';
+import '../../widgets/sketch/sketch_box.dart';
 import '../../widgets/voice_recording_studio.dart';
 import '../../widgets/voice_source_selector.dart';
 
@@ -220,7 +221,9 @@ class _VoiceEditScreenState extends ConsumerState<VoiceEditScreen> {
           selected: draft.source,
           onChanged: _onSourceChanged,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
+        const TechDivider(),
+        const SizedBox(height: 2),
         if (draft.source == VoiceSource.builtin)
           _BuiltinPicker(
             clips: library
@@ -254,7 +257,8 @@ class _VoiceEditScreenState extends ConsumerState<VoiceEditScreen> {
           _ErrorBanner(message: (state.saveState as VoiceSaveFailed).message),
         ],
         const AppSectionLabel('这句话什么时候响'),
-        AppCard(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -264,7 +268,7 @@ class _VoiceEditScreenState extends ConsumerState<VoiceEditScreen> {
                     : '连续 ${settings.postureReminderRounds} 轮不够直时播放，每日最多 10 次。',
                 style: TextStyle(fontSize: 13, height: 1.6, color: tokens.fg),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 2),
               Text(
                 '静音或不在生效时段内只记录不播放；内置语音会预置进设备作兜底音。',
                 style: Theme.of(context).textTheme.bodySmall,
@@ -272,7 +276,7 @@ class _VoiceEditScreenState extends ConsumerState<VoiceEditScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         Text(
           '任一环节失败都不会清空你已输入的内容。',
           style: Theme.of(context).textTheme.bodySmall,
@@ -301,21 +305,25 @@ class _TextEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     return AppCard(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CupertinoTextField(
-            controller: controller,
-            maxLines: 4,
-            maxLength: 60,
-            onChanged: onChanged,
-            style: TextStyle(fontSize: 16, height: 1.5, color: tokens.fg),
-            placeholder: '写一句提醒，最多 60 字…',
-            placeholderStyle: TextStyle(color: tokens.sub, fontSize: 15),
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: const BoxDecoration(),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 92),
+            child: CupertinoTextField(
+              controller: controller,
+              maxLines: 5,
+              maxLength: 60,
+              onChanged: onChanged,
+              style: TextStyle(fontSize: 16, height: 1.55, color: tokens.fg),
+              placeholder: '写一句提醒，最多 60 字…',
+              placeholderStyle: TextStyle(color: tokens.sub, fontSize: 15),
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              decoration: const BoxDecoration(),
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Row(
             children: [
               Text(

@@ -9,7 +9,7 @@ class WavyDivider extends StatelessWidget {
     super.key,
     this.color,
     this.seed = 3,
-    this.thickness = 1.1,
+    this.thickness = 0.9,
   });
 
   final Color? color;
@@ -50,8 +50,8 @@ class _WavyPainter extends CustomPainter {
     final path = wavyLinePath(
       Offset(0, y),
       Offset(size.width, y),
-      amplitude: 1.1,
-      wavelength: 16,
+      amplitude: 0.65,
+      wavelength: 20,
       seed: seed,
     );
     canvas.drawPath(

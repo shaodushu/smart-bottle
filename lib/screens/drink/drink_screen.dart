@@ -17,8 +17,10 @@ import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_section_label.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/ring_progress.dart';
+import '../../widgets/sketch/blueprint.dart';
 import '../../widgets/sketch/hand_number.dart';
 import '../../widgets/week_bars.dart';
+import '../../widgets/status_banner.dart';
 
 class DrinkScreen extends ConsumerWidget {
   const DrinkScreen({super.key});
@@ -35,7 +37,10 @@ class DrinkScreen extends ConsumerWidget {
     final totalMl = empty ? 0 : selected.totalMl;
     final weekCounts = [...state.weekCounts];
 
+    final offlineBanner =
+        ref.watch(statusBannerVisibleProvider);
     return AppPageScaffold(
+      wavyDivider: !offlineBanner,
       title: '喝水记录',
       showBack: false,
       children: [
@@ -88,6 +93,7 @@ class DrinkScreen extends ConsumerWidget {
               title: Copywriting.drinkEmptyTitle,
               body: Copywriting.drinkEmptyBody,
               hint: Copywriting.drinkEmptyHint,
+              illustration: 'assets/art/illustrations/hero_water.png',
             ),
           )
         else
@@ -241,7 +247,10 @@ class _SummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final remaining = math.max(goal - count, 0);
 
-    return AppCard(
+    return TechHud(
+      inset: 5,
+      arm: 10,
+      child: AppCard(
       child: Row(
         children: [
           StatRing(value: count, target: goal, size: 84),
@@ -264,18 +273,25 @@ class _SummaryCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 8),
-                AppChip(
-                  label: empty
-                      ? '还没开始'
-                      : (count >= goal
-                            ? '已达标'
-                            : '完成 ${(count / goal * 100).round()}%'),
-                  tone: count >= goal ? AppChipTone.good : AppChipTone.blue,
+                Row(
+                  children: [
+                    AppChip(
+                      label: empty
+                          ? '还没开始'
+                          : (count >= goal
+                                ? '已达标'
+                                : '完成 ${(count / goal * 100).round()}%'),
+                      tone: count >= goal ? AppChipTone.good : AppChipTone.blue,
+                    ),
+                    const SizedBox(width: 8),
+                    TechTag('${(count / goal * 100).clamp(0, 999).round()}%'),
+                  ],
                 ),
               ],
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -318,6 +334,11 @@ class _MiniStat extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          TechDivider(
+            color: tokens.techLine.withValues(alpha: 0.4),
+            height: 7,
           ),
         ],
       ),

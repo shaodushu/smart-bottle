@@ -12,6 +12,8 @@ import '../../widgets/app_button.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/sketch/blueprint.dart';
+import '../../widgets/sketch/sketch_box.dart';
 import '../auth/auth_widgets.dart';
 
 /// 标准接入：输入设备 ID → BLE 配网 → 设备联网激活 → 邮件认领码绑定。
@@ -66,6 +68,8 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
     return AppPageScaffold(
       title: '添加设备',
       children: [
+        ExcludeSemantics(child: _OnboardingHero()),
+        const SizedBox(height: 14),
         Text(
           '新设备上电后会通过蓝牙广播。先填入设备 ID 或扫描包装上的 SN，'
           '下一步把家里的 2.4G WiFi 写进设备；设备联网后，我们会把一次性认领码'
@@ -208,6 +212,40 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
     if (!mounted || !bound) return;
     context.go(
       '${RoutePaths.wifiSetup}?device=${Uri.encodeQueryComponent(id)}',
+    );
+  }
+}
+
+/// 添加设备页顶部插图卡：hero_onboarding（手账 × 科技融合）+ HUD 角标。
+class _OnboardingHero extends StatelessWidget {
+  const _OnboardingHero();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return SketchBox(
+      fill: tokens.card,
+      stroke: tokens.fg.withValues(alpha: 0.5),
+      strokeWidth: 1.1,
+      radius: 18,
+      seed: 21,
+      shadow: true,
+      doubleStroke: false,
+      padding: const EdgeInsets.all(6),
+      child: TechHud(
+        inset: 0,
+        arm: 12,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: Image.asset(
+              'assets/art/illustrations/hero_onboarding.png',
+              fit: BoxFit.cover,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

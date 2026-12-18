@@ -12,6 +12,7 @@ import '../../widgets/app_list.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_section_label.dart';
+import '../../widgets/status_banner.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -25,11 +26,14 @@ class SettingsScreen extends ConsumerWidget {
         settings.reminderEnabledFor(VoiceScene.drink) ||
         settings.reminderEnabledFor(VoiceScene.posture);
 
+    final offlineBanner =
+        ref.watch(statusBannerVisibleProvider);
     return AppPageScaffold(
+      wavyDivider: !offlineBanner,
       title: '我的',
       showBack: false,
       children: [
-        const AppSectionLabel('账号', padding: EdgeInsets.only(bottom: 8)),
+        const AppSectionLabel('账号', padding: EdgeInsets.only(top: 0, bottom: 7)),
         AppList(
           children: [
             AppListRow(
@@ -37,7 +41,7 @@ class SettingsScreen extends ConsumerWidget {
                   ? auth.user!.displayName
                   : (auth.user?.email ?? '未登录'),
               subtitle: auth.user?.email ?? '',
-              trailing: const _Value(text: '已登录', showChevron: true),
+              showChevron: true,
               onTap: () => context.push(RoutePaths.profile),
               isLast: true,
             ),
@@ -90,7 +94,10 @@ class SettingsScreen extends ConsumerWidget {
             AppListRow(
               title: '我的设备',
               subtitle: device.paired ? device.name : '还没有绑定设备',
-              showChevron: true,
+              trailing: _Value(
+                text: device.paired ? (device.online ? '在线' : '离线') : '',
+                showChevron: true,
+              ),
               onTap: () => context.push(RoutePaths.device),
               isLast: true,
             ),
@@ -101,7 +108,7 @@ class SettingsScreen extends ConsumerWidget {
           children: [
             AppListRow(
               title: '喝一杯水 · 桌面健康助手',
-              subtitle: 'v0.1.0',
+              subtitle: 'v0.5.0',
               isLast: true,
             ),
           ],

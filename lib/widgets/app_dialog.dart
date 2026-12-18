@@ -30,12 +30,12 @@ class AppDialog extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 330),
           child: SketchBox(
             fill: tokens.card,
-            stroke: tokens.fg.withValues(alpha: 0.82),
-            strokeWidth: 1.8,
+            stroke: tokens.fg.withValues(alpha: 0.72),
+            strokeWidth: 1.35,
             radius: 18,
             seed: seed,
             shadow: true,
-            doubleStroke: true,
+            doubleStroke: false,
             padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
             child: Material(
               color: Colors.transparent,

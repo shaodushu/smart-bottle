@@ -95,8 +95,8 @@ class _AppToastBubbleState extends State<_AppToastBubble> {
               color: Colors.transparent,
               child: SketchBox(
                 fill: tokens.card,
-                stroke: tokens.fg.withValues(alpha: 0.8),
-                strokeWidth: 1.6,
+                stroke: tokens.fg.withValues(alpha: 0.7),
+                strokeWidth: 1.1,
                 radius: 12,
                 seed: 19,
                 shadow: true,

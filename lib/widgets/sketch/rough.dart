@@ -102,7 +102,7 @@ Path wavyLinePath(
   return path;
 }
 
-/// 用两支笔触画一个手绘盒子：填充纸色 + 墨线描边 + 右下偏移阴影。
+/// 用一支笔触画一个手绘盒子：填充纸色 + 墨线描边 + 右下偏移阴影。
 void paintSketchBox(
   Canvas canvas,
   Size size, {
@@ -113,8 +113,9 @@ void paintSketchBox(
   int seed = 7,
   bool shadow = true,
   Color? shadowColor,
-  Offset shadowOffset = const Offset(2.4, 2.4),
-  bool doubleStroke = true,
+  Offset shadowOffset = const Offset(1.8, 1.8),
+  double shadowAlpha = 0.11,
+  bool doubleStroke = false,
   double jitter = 1.0,
 }) {
   final pad = strokeWidth / 2 + 0.6;
@@ -126,21 +127,23 @@ void paintSketchBox(
     math.max(0, size.height - pad * 2 - room.dy),
   );
   if (rect.width <= 0 || rect.height <= 0) return;
+  // 抖动幅度收敛到最大值 0.62，保持“手画”但不显得粗糙。
+  final amp = jitter * 0.55;
 
   if (shadow) {
     final shadowPath = roughRoundedRectPath(
       rect.shift(shadowOffset),
       radius,
       seed + 3,
-      amp: jitter,
+      amp: amp,
     );
     canvas.drawPath(
       shadowPath,
-      Paint()..color = (shadowColor ?? stroke).withValues(alpha: 0.16),
+      Paint()..color = (shadowColor ?? stroke).withValues(alpha: shadowAlpha),
     );
   }
 
-  final fillPath = roughRoundedRectPath(rect, radius, seed, amp: jitter);
+  final fillPath = roughRoundedRectPath(rect, radius, seed, amp: amp);
   canvas.drawPath(fillPath, Paint()..color = fill);
 
   final strokePaint = Paint()
@@ -156,14 +159,14 @@ void paintSketchBox(
       rect.deflate(0.4),
       math.max(0, radius - 0.4),
       seed + 17,
-      amp: jitter * 1.25,
+      amp: amp * 1.15,
     );
     canvas.drawPath(
       echo,
       Paint()
-        ..color = stroke.withValues(alpha: 0.42)
+        ..color = stroke.withValues(alpha: 0.28)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth * 0.65
+        ..strokeWidth = strokeWidth * 0.55
         ..strokeJoin = StrokeJoin.round
         ..strokeCap = StrokeCap.round,
     );

@@ -98,6 +98,7 @@ class _VoicePreviewCardState extends ConsumerState<VoicePreviewCard> {
     final circleColor = tokens.accent;
 
     return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [
           Opacity(
@@ -107,12 +108,12 @@ class _VoicePreviewCardState extends ConsumerState<VoicePreviewCard> {
               height: AppSize.minTap,
               child: Center(
                 child: SizedBox(
-                  width: 36,
-                  height: 36,
+                  width: 34,
+                  height: 34,
                   child: SketchBox(
                     fill: circleColor,
-                    stroke: tokens.fg.withValues(alpha: 0.7),
-                    strokeWidth: 1.3,
+                    stroke: tokens.fg.withValues(alpha: 0.65),
+                    strokeWidth: 1.1,
                     radius: 18,
                     seed: 7,
                     shadow: false,

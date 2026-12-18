@@ -49,12 +49,12 @@ class _HighlighterPainter extends CustomPainter {
     if (size.width <= 0 || size.height <= 0) return;
     final rect = Rect.fromLTRB(
       size.width * 0.02,
-      size.height * 0.52,
+      size.height * 0.56,
       size.width * 0.98,
-      size.height * 0.9,
+      size.height * 0.86,
     );
-    final path = roughRoundedRectPath(rect, 3, seed, amp: 1.3);
-    canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.78));
+    final path = roughRoundedRectPath(rect, 3, seed, amp: 0.8);
+    canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.55));
   }
 
   @override

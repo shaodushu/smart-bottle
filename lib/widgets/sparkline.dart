@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
+import '../theme/app_type.dart';
 import 'sketch/rough.dart';
 
 /// 固定尺度趋势线：纵轴始终从 0 开始，并画出优 / 一般 / 偏高阈值带。
@@ -48,6 +49,9 @@ class Sparkline extends StatelessWidget {
               bad: tokens.bad,
               low: low.toDouble(),
               high: high.toDouble(),
+              grid: tokens.grid,
+              tick: tokens.techInk.withValues(alpha: 0.72),
+              pulse: tokens.scan,
             ),
           ),
         ),
@@ -67,6 +71,9 @@ class _SparklinePainter extends CustomPainter {
     required this.bad,
     required this.low,
     required this.high,
+    required this.grid,
+    required this.tick,
+    required this.pulse,
   });
 
   final List<double> values;
@@ -78,6 +85,11 @@ class _SparklinePainter extends CustomPainter {
   final Color bad;
   final double low;
   final double high;
+
+  /// 科幻手账数据层：方格、等宽刻度字、末点脉冲环（仅 detailed 模式绘制）。
+  final Color grid;
+  final Color tick;
+  final Color pulse;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -116,6 +128,19 @@ class _SparklinePainter extends CustomPainter {
         Rect.fromLTRB(padding, padding, padding + plotWidth, warnBottom),
         Paint()..color = bad.withValues(alpha: 0.05),
       );
+      // 方格底：每 200 ppm 一条横线 + 最多 6 条纵线，像示波器屏幕。
+      final gridPaint = Paint()
+        ..color = grid.withValues(alpha: 0.75)
+        ..strokeWidth = 0.7;
+      for (double v = 0; v <= maxValue; v += 200) {
+        final y = yOf(v);
+        canvas.drawLine(Offset(padding, y), Offset(padding + plotWidth, y), gridPaint);
+      }
+      final cols = math.max(2, math.min(6, values.length));
+      for (var i = 0; i < cols; i++) {
+        final x = padding + plotWidth * i / (cols - 1);
+        canvas.drawLine(Offset(x, padding), Offset(x, size.height - padding), gridPaint);
+      }
     }
 
     final baselinePaint = Paint()
@@ -174,6 +199,20 @@ class _SparklinePainter extends CustomPainter {
     );
     canvas.restore();
 
+    if (detailed) {
+      // 数据点：小圆点 + 白芯，像示波器采样点。
+      for (final p in points) {
+        canvas.drawCircle(p, 2.4, Paint()..color = accent);
+        canvas.drawCircle(
+          p,
+          2.4,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.9)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.8,
+        );
+      }
+    }
     final dotPaint = Paint()..color = accent;
     canvas.drawCircle(points.last, 4.0, dotPaint);
     canvas.drawCircle(
@@ -184,6 +223,17 @@ class _SparklinePainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2,
     );
+    if (detailed) {
+      canvas.drawCircle(points.last, 7.5, Paint()..color = pulse.withValues(alpha: 0.22));
+      canvas.drawCircle(
+        points.last,
+        7.5,
+        Paint()
+          ..color = pulse.withValues(alpha: 0.8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0,
+      );
+    }
   }
 
   void _drawThreshold(
@@ -212,7 +262,7 @@ class _SparklinePainter extends CustomPainter {
     final textPainter = TextPainter(
       text: TextSpan(
         text: '${value.round()}',
-        style: TextStyle(fontSize: 10, color: label),
+        style: AppType.techLabel.copyWith(fontSize: 9, color: tick),
       ),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: size.width);
@@ -229,6 +279,9 @@ class _SparklinePainter extends CustomPainter {
         oldDelegate.baseline != baseline ||
         oldDelegate.label != label ||
         oldDelegate.low != low ||
-        oldDelegate.high != high;
+        oldDelegate.high != high ||
+        oldDelegate.grid != grid ||
+        oldDelegate.tick != tick ||
+        oldDelegate.pulse != pulse;
   }
 }

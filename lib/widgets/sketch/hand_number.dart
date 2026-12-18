@@ -10,7 +10,7 @@ class HandNumber extends StatelessWidget {
     super.key,
     required this.style,
     this.color,
-    this.slotWidth = 0.56,
+    this.slotWidth = 0.54,
   });
 
   final String value;

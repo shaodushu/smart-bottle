@@ -30,8 +30,8 @@ RAW = OUT / "generated-images"
 ASSETS = ROOT / "assets"
 
 INK = (43, 38, 32)  # #2B2620
-PAGE_PAPER = (247, 241, 227)  # #F7F1E3
-CARD_PAPER = (255, 252, 244)  # #FFFCF4
+PAGE_PAPER = (246, 241, 230)  # #F6F1E6
+CARD_PAPER = (254, 253, 250)  # #FEFDFA
 
 # 图标贴纸表 → 按行优先的图标名（与 manifest.json 提示词顺序一致）
 ICON_SHEETS: list[tuple[str, int, int, list[str]]] = [
@@ -274,6 +274,16 @@ def convert_mascot() -> dict[str, Image.Image]:
     return out
 
 
+ILLUSTRATIONS = (
+    "hero_login",
+    "hero_onboarding",
+    "hero_water",
+    "hero_posture",
+    "hero_device",
+    "hero_voice",
+)
+
+
 def patch_watermark(img: Image.Image) -> Image.Image:
     """用左侧同尺寸纸纹块羽化覆盖右下角平台水印。"""
     w, h = img.size
@@ -297,23 +307,23 @@ def patch_watermark(img: Image.Image) -> Image.Image:
 def convert_illustrations() -> None:
     base = ASSETS / "art" / "illustrations"
     base.mkdir(parents=True, exist_ok=True)
-    for name in ("hero_login", "hero_onboarding"):
+    for name in ILLUSTRATIONS:
         img = Image.open(OUT / f"{name}.png").convert("RGB")
         img = patch_watermark(img)
         img.save(base / f"{name}.png", optimize=True)
-    print("illustrations: hero_login, hero_onboarding → assets/art/illustrations/")
+    print(f"illustrations: {len(ILLUSTRATIONS)} 张 → assets/art/illustrations/")
 
 
 def make_paper_tile(base_rgb: tuple[int, int, int], seed: int, size: int = 256) -> Image.Image:
     rng = np.random.default_rng(seed)
     base = np.array(base_rgb, dtype=np.float32)
-    noise = rng.normal(0, 2.0, (size, size, 1)).astype(np.float32)
+    noise = rng.normal(0, 0.9, (size, size, 1)).astype(np.float32)
     # 低对比纸浆斑块（可平铺：低分辨率噪声本身经 FFT 周期化）
     low = rng.normal(0, 1.0, (32, 32)).astype(np.float32)
     low = ndimage.gaussian_filter(low, sigma=2.2, mode="wrap")
     low = np.kron(low, np.ones((size // 32, size // 32), dtype=np.float32))
     low = ndimage.gaussian_filter(low, sigma=2.0, mode="wrap")
-    low = low / (np.abs(low).max() + 1e-6) * 2.2
+    low = low / (np.abs(low).max() + 1e-6) * 0.8
     arr = base[None, None, :] + noise + low[..., None]
     img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGB")
 
@@ -323,12 +333,12 @@ def make_paper_tile(base_rgb: tuple[int, int, int], seed: int, size: int = 256) 
         for dx in range(3):
             big.paste(img, (dx * size, dy * size))
     draw = ImageDraw.Draw(big, "RGBA")
-    for _ in range(70):
+    for _ in range(46):
         cx, cy = rng.integers(size, size * 2, size=2)
         ang = rng.uniform(0, np.pi)
-        length = rng.uniform(4, 18)
-        shade = int(rng.choice([-1, 1]) * rng.uniform(2, 6))
-        color = tuple(int(np.clip(c + shade, 0, 255)) for c in base_rgb) + (60,)
+        length = rng.uniform(4, 16)
+        shade = int(rng.choice([-1, 1]) * rng.uniform(1.5, 3))
+        color = tuple(int(np.clip(c + shade, 0, 255)) for c in base_rgb) + (24,)
         x1, y1 = cx + np.cos(ang) * length, cy + np.sin(ang) * length
         draw.line((cx, cy, x1, y1), fill=color, width=1)
     return big.crop((size, size, size * 2, size * 2))

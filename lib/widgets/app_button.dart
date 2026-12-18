@@ -50,10 +50,17 @@ class AppButton extends StatelessWidget {
       AppButtonVariant.danger => tokens.bad,
     };
     final borderColor = switch (variant) {
-      AppButtonVariant.primary => tokens.fg.withValues(alpha: 0.78),
-      AppButtonVariant.ghost => tokens.fg.withValues(alpha: 0.55),
-      AppButtonVariant.soft => tokens.accent.withValues(alpha: 0.45),
+      AppButtonVariant.primary => tokens.fg,
+      AppButtonVariant.ghost => tokens.fg,
+      AppButtonVariant.soft => tokens.accent,
       AppButtonVariant.danger => tokens.bad,
+    };
+    // 主按钮用 0.62 半透明墨线，避免整圈实黑“胶带感”；ghost/soft 更淡。
+    final strokeAlpha = switch (variant) {
+      AppButtonVariant.primary => 0.62,
+      AppButtonVariant.ghost => 0.5,
+      AppButtonVariant.soft => 0.45,
+      AppButtonVariant.danger => 0.72,
     };
     final disabled = onPressed == null || loading;
 
@@ -69,11 +76,12 @@ class AppButton extends StatelessWidget {
             child: SketchBox(
               fill: background,
               stroke: borderColor,
+              strokeAlpha: strokeAlpha,
               strokeWidth: isPrimary ? tokens.strokeBold : tokens.stroke,
               radius: AppRadius.button,
               seed: isPrimary ? 3 : 13,
               shadow: isPrimary || variant == AppButtonVariant.soft,
-              doubleStroke: isPrimary,
+              doubleStroke: false,
               padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
               child: Row(
                 mainAxisSize: MainAxisSize.min,

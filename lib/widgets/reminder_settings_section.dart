@@ -20,6 +20,7 @@ import '../widgets/app_segmented.dart';
 import '../widgets/app_switch.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/number_stepper_sheet.dart';
+import '../widgets/sketch/blueprint.dart';
 import '../widgets/time_range_editor_sheet.dart';
 import '../widgets/voice_preview_card.dart';
 
@@ -57,6 +58,8 @@ class _ReminderSettingsSectionState
           onChanged: (value) =>
               ref.read(reminderProvider.notifier).setScene(value),
         ),
+        const SizedBox(height: 10),
+        const TechDivider(),
         const AppSectionLabel('开关'),
         AppList(
           children: [

@@ -27,8 +27,8 @@ class AppChip extends StatelessWidget {
       height: 24,
       child: SketchBox(
         fill: background,
-        stroke: foreground.withValues(alpha: 0.62),
-        strokeWidth: 1.2,
+        stroke: foreground.withValues(alpha: 0.42),
+        strokeWidth: 1.0,
         radius: 8,
         seed: 5,
         shadow: false,

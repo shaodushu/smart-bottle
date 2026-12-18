@@ -16,6 +16,7 @@ import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/sparkline.dart';
+import '../../widgets/sketch/blueprint.dart';
 import '../../widgets/water_measure_card.dart';
 
 class WaterScreen extends ConsumerStatefulWidget {
@@ -96,10 +97,17 @@ class _WaterScreenState extends ConsumerState<WaterScreen> {
         ],
         if (current == null)
           const AppCard(
-            child: EmptyState(title: '还没测过', body: Copywriting.waterNoData),
+            child: EmptyState(
+              title: '还没测过',
+              body: Copywriting.waterNoData,
+              illustration: 'assets/art/illustrations/hero_water.png',
+            ),
           )
         else
-          AppCard(
+          TechHud(
+            inset: 5,
+            arm: 10,
+            child: AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -112,10 +120,17 @@ class _WaterScreenState extends ConsumerState<WaterScreen> {
                     ),
                     const SizedBox(width: 5),
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 5),
-                      child: Text(
-                        'ppm',
-                        style: Theme.of(context).textTheme.bodySmall,
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'ppm',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 1),
+                          const TechTag('TDS · LAB'),
+                        ],
                       ),
                     ),
                     const Spacer(),
@@ -147,6 +162,7 @@ class _WaterScreenState extends ConsumerState<WaterScreen> {
                 ),
               ],
             ),
+          ),
           ),
         const SizedBox(height: 12),
         WaterMeasureCard(

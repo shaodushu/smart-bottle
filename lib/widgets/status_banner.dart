@@ -1,12 +1,21 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../providers/bootstrap_provider.dart';
 import '../providers/device_provider.dart';
 import '../theme/app_tokens.dart';
 import '../utils/copywriting.dart';
 import 'app_icon.dart';
 
 enum BannerTone { warning, danger }
+
+/// AppShell 顶部是否正在显示离线/错误横幅。Tab 页据此去掉标题下的波浪线，
+/// 避免“导航栏底边 + 标题淡出线 + 波浪线”在横幅下叠成三道。
+final statusBannerVisibleProvider = Provider<bool>((ref) {
+  final device = ref.watch(deviceProvider);
+  final bootstrap = ref.watch(bootstrapProvider);
+  return (device.paired && !device.online) || bootstrap.error != null;
+});
 
 class StatusBannerHost extends ConsumerWidget {
   const StatusBannerHost({super.key});
@@ -62,6 +71,12 @@ class StatusBanner extends StatelessWidget {
         color: background,
         border: Border(
           bottom: BorderSide(color: foreground.withValues(alpha: 0.25)),
+        ),
+      ),
+      foregroundDecoration: BoxDecoration(
+        // 顶部细扫描线：离线/错误时像信号丢失的“扫描仪基线”。
+        border: Border(
+          top: BorderSide(color: tokens.scan.withValues(alpha: 0.45), width: 0.8),
         ),
       ),
       child: Row(

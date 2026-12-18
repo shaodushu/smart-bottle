@@ -15,6 +15,7 @@ import '../../widgets/app_icon.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/sketch/blueprint.dart';
 import '../auth/auth_widgets.dart';
 
 /// 设备联网激活后：申请邮件认领码 → 输入 6 位码 → 绑定到当前账号。
@@ -64,10 +65,15 @@ class _ClaimDeviceScreenState extends ConsumerState<ClaimDeviceScreen> {
     return AppPageScaffold(
       title: '认领设备',
       children: [
-        Text(
-          '正在认领 ${widget.deviceId}。请确认设备已上电并连上 WiFi；'
-          '联网后它会上报一次激活状态，然后才能申请认领码。',
-          style: Theme.of(context).textTheme.bodySmall,
+        TechHud(
+          inset: 3,
+          arm: 10,
+          pulse: true,
+          child: Text(
+            '正在认领 ${widget.deviceId}。请确认设备已上电并连上 WiFi；'
+            '联网后它会上报一次激活状态，然后才能申请认领码。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ),
         const SizedBox(height: 14),
         AppSectionLabel('第一步 · 发到邮箱'),

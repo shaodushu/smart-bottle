@@ -44,11 +44,13 @@ def full_prompt(manifest: dict, item: dict) -> str:
     prompt = item["prompt"]
     if "{mascot_character}" in prompt or prompt.rstrip().endswith("："):
         prompt = prompt.rstrip() + manifest.get("mascot_character", "")
-    style = (
-        manifest["icon_style_anchor"]
-        if item["id"].startswith("icons_") or item["id"] == "app_icon"
-        else manifest["style_anchor"]
-    )
+    style_key = item.get("style")
+    if style_key and style_key in manifest:
+        style = manifest[style_key]
+    elif item["id"].startswith("icons_") or item["id"] == "app_icon":
+        style = manifest["icon_style_anchor"]
+    else:
+        style = manifest["style_anchor"]
     return f"{prompt}\n\n统一风格要求：{style}"
 
 

@@ -19,12 +19,13 @@ class AppPageScaffold extends StatelessWidget {
       AppSpace.page,
       AppSpace.sm,
       AppSpace.page,
-      28,
+      20,
     ),
     this.keyboardDismissBehavior = ScrollViewKeyboardDismissBehavior.onDrag,
     this.bottomNavigationBar,
     this.background,
     this.navBarBackgroundColor,
+    this.wavyDivider = true,
   });
 
   final String title;
@@ -35,6 +36,9 @@ class AppPageScaffold extends StatelessWidget {
   final EdgeInsets padding;
   final ScrollViewKeyboardDismissBehavior keyboardDismissBehavior;
   final Widget? bottomNavigationBar;
+
+  /// 标题栏下方的手绘波浪线；外层已有离线/错误横幅时可关掉，避免两道线叠在一起。
+  final bool wavyDivider;
 
   /// 叠在纸张底上的氛围层（可选）。
   final Widget? background;
@@ -61,28 +65,29 @@ class AppPageScaffold extends StatelessWidget {
           automaticallyImplyLeading: showBack,
           trailing: trailing,
           backgroundColor:
-              navBarBackgroundColor ?? tokens.screenBg.withValues(alpha: 0.94),
+              navBarBackgroundColor ?? tokens.screenBg.withValues(alpha: 0.96),
           border: Border(
             bottom: BorderSide(
-              color: tokens.line.withValues(alpha: 0.55),
+              color: tokens.line.withValues(alpha: 0.7),
               width: 0.8,
             ),
           ),
         ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: padding.horizontal / 2),
-            child: WavyDivider(
-              color: tokens.line,
-              seed: (title.length % 7) + 2,
+        if (wavyDivider)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: padding.left),
+              child: WavyDivider(
+                color: tokens.line,
+                seed: (title.length % 7) + 2,
+              ),
             ),
           ),
-        ),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
-            padding.horizontal / 2,
+            padding.left,
             padding.top,
-            padding.horizontal / 2,
+            padding.right,
             padding.bottom + bottomInset,
           ),
           sliver: SliverList(delegate: SliverChildListDelegate(children)),

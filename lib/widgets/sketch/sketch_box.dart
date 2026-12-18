@@ -16,10 +16,13 @@ class SketchBox extends StatelessWidget {
     this.radius,
     this.seed = 7,
     this.shadow = true,
-    this.doubleStroke = true,
+    this.doubleStroke = false,
     this.padding,
     this.onTap,
     this.pressScale = 0.98,
+    this.shadowAlpha,
+    this.shadowOffset,
+    this.strokeAlpha,
   });
 
   final Widget child;
@@ -31,6 +34,12 @@ class SketchBox extends StatelessWidget {
   final bool shadow;
   final bool doubleStroke;
   final EdgeInsetsGeometry? padding;
+  final double? shadowAlpha;
+  final Offset? shadowOffset;
+
+  /// 描边不透明度：小控件（按钮/分段/开关）用半透明墨线，底下的纸纹能透出来，
+  /// 不会像一圈实黑胶带那样生硬。
+  final double? strokeAlpha;
   final VoidCallback? onTap;
   final double pressScale;
 
@@ -42,10 +51,13 @@ class SketchBox extends StatelessWidget {
         fill: fill ?? tokens.card,
         stroke: stroke ?? tokens.fg,
         strokeWidth: strokeWidth ?? tokens.stroke,
+        strokeAlpha: strokeAlpha ?? 1.0,
         radius: radius ?? tokens.radius,
         seed: seed,
         shadow: shadow,
         doubleStroke: doubleStroke,
+        shadowAlpha: shadowAlpha ?? tokens.shadowAlpha,
+        shadowOffset: shadowOffset ?? tokens.shadowOffset,
       ),
       child: Padding(padding: padding ?? EdgeInsets.zero, child: child),
     );
@@ -116,15 +128,23 @@ class SketchBoxPainter extends CustomPainter {
     required this.seed,
     required this.shadow,
     required this.doubleStroke,
+    required this.shadowAlpha,
+    required this.shadowOffset,
+    this.strokeAlpha = 1.0,
   });
 
   final Color fill;
   final Color stroke;
   final double strokeWidth;
+
+  /// 描边透明度（1.0 = 原样使用 [stroke]）。
+  final double strokeAlpha;
   final double radius;
   final int seed;
   final bool shadow;
   final bool doubleStroke;
+  final double shadowAlpha;
+  final Offset shadowOffset;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -132,13 +152,17 @@ class SketchBoxPainter extends CustomPainter {
       canvas,
       size,
       fill: fill,
-      stroke: stroke,
+      stroke: strokeAlpha >= 1.0
+          ? stroke
+          : stroke.withValues(alpha: stroke.a * strokeAlpha),
       strokeWidth: strokeWidth,
       radius: radius,
       seed: seed,
       shadow: shadow,
       doubleStroke: doubleStroke,
-      jitter: math.min(1.15, math.max(0.6, size.shortestSide / 140)),
+      shadowAlpha: shadowAlpha,
+      shadowOffset: shadowOffset,
+      jitter: math.min(1.0, math.max(0.55, size.shortestSide / 140)),
     );
   }
 
@@ -146,10 +170,13 @@ class SketchBoxPainter extends CustomPainter {
   bool shouldRepaint(covariant SketchBoxPainter oldDelegate) {
     return oldDelegate.fill != fill ||
         oldDelegate.stroke != stroke ||
+        oldDelegate.strokeAlpha != strokeAlpha ||
         oldDelegate.strokeWidth != strokeWidth ||
         oldDelegate.radius != radius ||
         oldDelegate.seed != seed ||
         oldDelegate.shadow != shadow ||
-        oldDelegate.doubleStroke != doubleStroke;
+        oldDelegate.doubleStroke != doubleStroke ||
+        oldDelegate.shadowAlpha != shadowAlpha ||
+        oldDelegate.shadowOffset != shadowOffset;
   }
 }

@@ -10,7 +10,7 @@ class StickyNote extends StatelessWidget {
     super.key,
     required this.child,
     this.tapeColor,
-    this.padding = const EdgeInsets.fromLTRB(14, 16, 14, 12),
+    this.padding = const EdgeInsets.fromLTRB(14, 14, 14, 12),
     this.seed = 12,
     this.tapeOffset = 14,
   });
@@ -30,8 +30,8 @@ class StickyNote extends StatelessWidget {
       children: [
         SketchBox(
           fill: fill,
-          stroke: tokens.fg.withValues(alpha: 0.78),
-          strokeWidth: 1.4,
+          stroke: tokens.fg.withValues(alpha: 0.7),
+          strokeWidth: 1.1,
           radius: 8,
           seed: seed,
           padding: padding,
@@ -40,7 +40,12 @@ class StickyNote extends StatelessWidget {
         Positioned(
           top: -8,
           left: tapeOffset,
-          child: WashiTape(color: tapeColor ?? tokens.tapeWarm, seed: seed),
+          child: WashiTape(
+            color: tapeColor ?? tokens.tapeWarm,
+            width: 44,
+            height: 13,
+            seed: seed,
+          ),
         ),
       ],
     );

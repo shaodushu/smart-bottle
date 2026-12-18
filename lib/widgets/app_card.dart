@@ -23,7 +23,7 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final effectivePadding = padding ?? const EdgeInsets.all(16);
+    final effectivePadding = padding ?? const EdgeInsets.all(18);
 
     Widget content = SketchBox(
       fill: tokens.card,
@@ -32,7 +32,7 @@ class AppCard extends StatelessWidget {
       radius: tokens.radius,
       seed: 7,
       shadow: !flat,
-      doubleStroke: !flat,
+      doubleStroke: false,
       padding: effectivePadding,
       child: child,
     );

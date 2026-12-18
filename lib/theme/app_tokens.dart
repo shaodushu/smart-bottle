@@ -34,10 +34,16 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.tapeSage,
     required this.tapeRose,
     required this.shadow,
+    required this.shadowAlpha,
+    required this.shadowOffset,
     required this.stroke,
     required this.strokeBold,
     required this.radius,
     required this.buttonHeight,
+    required this.techInk,
+    required this.techLine,
+    required this.grid,
+    required this.scan,
   });
 
   /// 窗口外底色（宽屏两侧）。
@@ -91,8 +97,14 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color tapeSage;
   final Color tapeRose;
 
-  /// 墨线偏移阴影色（配合 alpha 使用）。
+  /// 墨线偏移阴影色（配合 [shadowAlpha] 使用）。
   final Color shadow;
+
+  /// 墨线偏移阴影透明度。
+  final double shadowAlpha;
+
+  /// 墨线偏移阴影位移。
+  final Offset shadowOffset;
 
   /// 常规墨线描边宽度。
   final double stroke;
@@ -103,13 +115,25 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final double radius;
   final double buttonHeight;
 
+  /// 科幻手账数据层：深靛蓝，用于坐标刻度、精密标注等小字（白纸底 ≥ 4.5:1）。
+  final Color techInk;
+
+  /// 科幻手账数据层：青色细线，用于示波折线、刻度环、HUD 角标。
+  final Color techLine;
+
+  /// 方格纸网格线（页面/卡片底叠加，低透明度）。
+  final Color grid;
+
+  /// 扫描线 / 信号脉冲。
+  final Color scan;
+
   static const AppTokens ios = AppTokens(
-    appBg: Color(0xFFE8DFC9),
-    screenBg: Color(0xFFF7F1E3),
-    fg: Color(0xFF2B2620),
-    sub: Color(0xFF6B6152),
-    line: Color(0xFFD9CEB8),
-    card: Color(0xFFFFFCF4),
+    appBg: Color(0xFFE9E2D2),
+    screenBg: Color(0xFFF6F1E6),
+    fg: Color(0xFF2A241E),
+    sub: Color(0xFF6A6053),
+    line: Color(0xFFDCD3C2),
+    card: Color(0xFFFEFDFA),
     accent: Color(0xFF2F6EA5),
     accentInk: Color(0xFFFFFFFF),
     accentSoft: Color(0xFFEAF2F8),
@@ -124,16 +148,22 @@ class AppTokens extends ThemeExtension<AppTokens> {
     bad: Color(0xFFC2453A),
     badBg: Color(0xFFF9E1DC),
     badInk: Color(0xFF8A2A22),
-    grayBg: Color(0xFFEFE7D6),
+    grayBg: Color(0xFFEFE9DB),
     highlight: Color(0xFFFFE08A),
     tapeWarm: Color(0xFFF2D59B),
     tapeSage: Color(0xFFD9E4C5),
     tapeRose: Color(0xFFF3C9C1),
-    shadow: Color(0xFF2B2620),
-    stroke: 1.6,
-    strokeBold: 2.2,
+    shadow: Color(0xFF2A241E),
+    shadowAlpha: 0.11,
+    shadowOffset: Offset(1.8, 1.8),
+    stroke: 1.25,
+    strokeBold: 1.75,
     radius: 16,
-    buttonHeight: 50,
+    buttonHeight: 48,
+    techInk: Color(0xFF1F4E79),
+    techLine: Color(0xFF4795B8),
+    grid: Color(0xFFD3DADF),
+    scan: Color(0xFF6BB7D6),
   );
 
   @override
@@ -164,10 +194,16 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? tapeSage,
     Color? tapeRose,
     Color? shadow,
+    double? shadowAlpha,
+    Offset? shadowOffset,
     double? stroke,
     double? strokeBold,
     double? radius,
     double? buttonHeight,
+    Color? techInk,
+    Color? techLine,
+    Color? grid,
+    Color? scan,
   }) {
     return AppTokens(
       appBg: appBg ?? this.appBg,
@@ -196,10 +232,16 @@ class AppTokens extends ThemeExtension<AppTokens> {
       tapeSage: tapeSage ?? this.tapeSage,
       tapeRose: tapeRose ?? this.tapeRose,
       shadow: shadow ?? this.shadow,
+      shadowAlpha: shadowAlpha ?? this.shadowAlpha,
+      shadowOffset: shadowOffset ?? this.shadowOffset,
       stroke: stroke ?? this.stroke,
       strokeBold: strokeBold ?? this.strokeBold,
       radius: radius ?? this.radius,
       buttonHeight: buttonHeight ?? this.buttonHeight,
+      techInk: techInk ?? this.techInk,
+      techLine: techLine ?? this.techLine,
+      grid: grid ?? this.grid,
+      scan: scan ?? this.scan,
     );
   }
 
@@ -233,10 +275,16 @@ class AppTokens extends ThemeExtension<AppTokens> {
       tapeSage: Color.lerp(tapeSage, other.tapeSage, t)!,
       tapeRose: Color.lerp(tapeRose, other.tapeRose, t)!,
       shadow: Color.lerp(shadow, other.shadow, t)!,
+      shadowAlpha: lerpDouble(shadowAlpha, other.shadowAlpha, t)!,
+      shadowOffset: Offset.lerp(shadowOffset, other.shadowOffset, t)!,
       stroke: lerpDouble(stroke, other.stroke, t)!,
       strokeBold: lerpDouble(strokeBold, other.strokeBold, t)!,
       radius: lerpDouble(radius, other.radius, t)!,
       buttonHeight: lerpDouble(buttonHeight, other.buttonHeight, t)!,
+      techInk: Color.lerp(techInk, other.techInk, t)!,
+      techLine: Color.lerp(techLine, other.techLine, t)!,
+      grid: Color.lerp(grid, other.grid, t)!,
+      scan: Color.lerp(scan, other.scan, t)!,
     );
   }
 }

@@ -12,13 +12,13 @@ class AppSectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     return Padding(
-      padding: padding ?? const EdgeInsets.only(top: 20, bottom: 8),
+      padding: padding ?? const EdgeInsets.only(top: 18, bottom: 7),
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 13,
+          fontSize: 12.5,
           fontWeight: FontWeight.w500,
-          letterSpacing: 0.1,
+          letterSpacing: 0.2,
           color: tokens.sub,
         ),
       ),

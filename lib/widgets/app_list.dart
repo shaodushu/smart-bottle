@@ -76,7 +76,7 @@ class AppListRow extends StatelessWidget {
       onTap: onTap ?? () {},
       enabled: onTap != null,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: const EdgeInsets.symmetric(vertical: 13),
         decoration: BoxDecoration(
           border: isLast
               ? null
@@ -93,7 +93,7 @@ class AppListRow extends StatelessWidget {
             content,
             if (!isLast)
               Padding(
-                padding: const EdgeInsets.only(top: 2),
+                padding: const EdgeInsets.only(top: 1),
                 child: WavyDivider(color: tokens.line, seed: title.length + 3),
               ),
           ],
