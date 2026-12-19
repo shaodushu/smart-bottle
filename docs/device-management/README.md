@@ -8,6 +8,7 @@
 - 设备模拟器：`tools/device_sim/`
 - App 数据：`/api/v1/app`（Bearer 用户 token）+ 每用户 MQTT topic `smartbottle/v1/app/u/{user_id}/{device_id}/state`，见 [app-api.md](app-api.md) 与 [accounts.md](accounts.md)
 - 真机接入：后台预建一机一密 → 产线/研发用 `tools/provision` 烧录 NVS → 用户 BLE 配网 → 设备激活 → App 申请邮件认领码绑定，见 [provisioning.md](provisioning.md) 与 `plans/005-device-provisioning-standard.md`
+- 验证码邮件：`SMTP_*` 发信，正文为科幻手账风 HTML 模板（纯文本兜底 + 内嵌吉祥物图），见 [`../design/email-template.md`](../design/email-template.md)
 - 部署：`deploy/compose.yaml`
 
 > 本目录文档使用 `<PUBLIC_HOST>` 等占位符，不包含真实公网 IP、密码或飞书内部信息。

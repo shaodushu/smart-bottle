@@ -30,6 +30,7 @@
 - 频控：同一 `(email, login)` 60 秒冷却，1 小时最多 5 次，超出 429。
 - 验证码 6 位数字，`HMAC-SHA256(credential_secret, "email:<code>")` 落库，默认 10 分钟有效，最多尝试 5 次，成功后标记 `consumed_at`。
 - 发送通道：配置了 `SMTP_HOST` 走 SMTP（`SMTP_USE_SSL`/`SMTP_STARTTLS` 控制加密）；未配置或发送失败 → 写 `WARNING` 日志（含明文验证码），接口仍返回成功。演示环境直接在 `docker logs sb-backend` 里取码。
+- 邮件内容：主题 `【喝一杯水】{登录|注册|重置密码|设备认领}验证码`，发件人显示名 `喝一杯水 <SMTP_FROM>`；正文为 `multipart/alternative`（纯文本兜底 + 科幻手账风 HTML 模板，吉祥物图以 `cid:mascot-cup` 内嵌，不依赖外链图片）。模板、预览方式与设计说明见 [`../design/email-template.md`](../design/email-template.md)。
 
 ## 验证码登录与自动注册
 

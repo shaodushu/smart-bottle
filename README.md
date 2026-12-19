@@ -173,6 +173,7 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 - **P7 设备入口**：可操作原型里 `device()` 没有入口；App 补了首页右上和设置页两个入口。
 - **语音**：PRD 要求真实录音/上传/转码/试听；当前只开放内置选择和文字稿保存，录音/上传/播放链路尚未接入。
 - **真实 API**：App API `/api/v1/app` 与每用户 MQTT app state 已实现；App 启动后先邮箱验证码登录（免密，未注册自动建号；账号体系见 [`docs/device-management/accounts.md`](docs/device-management/accounts.md)）。接口字段见 [`docs/device-management/app-api.md`](docs/device-management/app-api.md)。
+- **验证码邮件**：登录/认领验证码邮件走 `SMTP_*`（本机 lab 用 QQ 邮箱），正文为「科幻手账」HTML 模板 + 纯文本兜底 + 内嵌吉祥物图（`cid:mascot-cup`）；样式、预览与 WorkBuddy/Agent Mail 通道结论见 [`docs/design/email-template.md`](docs/design/email-template.md)。
 - **iOS 构建**：`flutter build ios --simulator` 受 Flutter 3.44.2 + Xcode 27 的 `lipo` 多架构兼容问题影响；用 `flutter run -d <UDID>` 验证。
 - **Android**：已生成平台目录，未验证构建；debug manifest 已放行明文与 INTERNET。
 - **App 不做**：多人/家庭共享、多设备管理、云端长期历史/导出、消息推送、摄像头实时预览、语音唤醒、真实设备 BLE 链路；语音录音/播放尚未接入。
