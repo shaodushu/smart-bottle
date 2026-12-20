@@ -6,38 +6,45 @@ import asyncio
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.core.security import hash_password
 from app.db.models import AdminUser
+from app.db.seed import normalize_admin_email
 from app.db.session import create_engine, create_session_factory
 
 
-async def reset_admin_password(username: str, password: str) -> None:
+async def set_admin_email(email: str, username: str) -> None:
     settings = get_settings()
-    if len(password) < 12:
-        raise SystemExit("密码必须至少 12 位")
+    try:
+        normalized = normalize_admin_email(email)
+    except RuntimeError as exc:
+        raise SystemExit(str(exc)) from exc
     engine = create_engine(settings)
     factory = create_session_factory(engine)
     async with factory() as session:
-        user = await session.scalar(select(AdminUser).where(AdminUser.username == username.lower()))
+        user = await session.scalar(
+            select(AdminUser)
+            .where(AdminUser.username == username.strip().lower())
+            .order_by(AdminUser.id)
+            .limit(1)
+        )
         if user is None:
             raise SystemExit(f"管理员不存在：{username}")
-        user.password_hash = hash_password(password)
+        user.email = normalized
         user.failed_login_count = 0
         user.locked_until = None
         await session.commit()
     await engine.dispose()
-    print(f"已重置管理员 {username} 的密码")
+    print(f"已更新管理员 {username} 的登录邮箱：{normalized}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Smart bottle backend CLI")
     sub = parser.add_subparsers(dest="command", required=True)
-    reset = sub.add_parser("reset-admin-password", help="重置管理员密码")
-    reset.add_argument("--username", required=True)
-    reset.add_argument("--password", required=True)
+    set_email = sub.add_parser("set-admin-email", help="更新管理员登录邮箱并解除登录锁定")
+    set_email.add_argument("--email", required=True)
+    set_email.add_argument("--username", default="admin")
     args = parser.parse_args()
-    if args.command == "reset-admin-password":
-        asyncio.run(reset_admin_password(args.username, args.password))
+    if args.command == "set-admin-email":
+        asyncio.run(set_admin_email(args.email, args.username))
 
 
 if __name__ == "__main__":

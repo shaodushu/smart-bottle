@@ -35,7 +35,6 @@ async def test_ensure_user_re_enables_client() -> None:
 
 def test_broker_setup_removes_legacy_shared_device_client() -> None:
     settings = Settings(
-        admin_password="test-password",
         secret_key="test-secret",
         mqtt_device_password="",
     )
@@ -49,7 +48,6 @@ def test_broker_setup_removes_legacy_shared_device_client() -> None:
 
 def test_broker_setup_keeps_shared_device_client_in_lab() -> None:
     settings = Settings(
-        admin_password="test-password",
         secret_key="test-secret",
         mqtt_device_password="lab-password",
     )

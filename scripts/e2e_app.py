@@ -40,11 +40,11 @@ def log(message: str) -> None:
 
 
 class AdminClient:
-    def __init__(self, base_url: str, username: str, password: str) -> None:
+    def __init__(self, base_url: str, email: str, code: str) -> None:
         self.client = httpx.Client(base_url=base_url, timeout=30.0)
         response = self.client.post(
             "/api/v1/admin/auth/login",
-            json={"username": username, "password": password},
+            json={"email": email, "code": code},
             headers={"Origin": base_url},
         )
         response.raise_for_status()
@@ -255,8 +255,9 @@ def main() -> int:
     parser.add_argument("--api-base", default="http://127.0.0.1:8080")
     parser.add_argument("--email", default=os.environ.get("APP_EMAIL", "e2e-app@test.dev"))
     parser.add_argument("--email-code", default=os.environ.get("APP_EMAIL_CODE", ""))
-    parser.add_argument("--admin-username", default=os.environ.get("ADMIN_USERNAME", "admin"))
-    parser.add_argument("--admin-password", default=os.environ.get("ADMIN_PASSWORD", ""))
+    parser.add_argument("--admin-email", default=os.environ.get("ADMIN_EMAIL", ""))
+    parser.add_argument("--admin-code", default=os.environ.get("ADMIN_CODE", ""))
+    parser.add_argument("--admin-send-code", action="store_true", help="只发送管理员登录验证码")
     parser.add_argument("--device-id", default="e2e-app-01")
     parser.add_argument("--mqtt-host", default=os.environ.get("MQTT_HOST", "127.0.0.1"))
     parser.add_argument("--mqtt-port", type=int, default=int(os.environ.get("MQTT_PORT", "1883")))
@@ -271,6 +272,17 @@ def main() -> int:
     args = parser.parse_args()
 
     http = httpx.Client(base_url=args.api_base, timeout=30.0)
+    if args.admin_send_code:
+        if not args.admin_email:
+            raise SystemExit("--admin-email (or ADMIN_EMAIL) is required")
+        requested = http.post(
+            "/api/v1/admin/auth/email-code",
+            json={"email": args.admin_email},
+            headers={"Origin": args.api_base},
+        )
+        requested.raise_for_status()
+        log(f"admin login code sent to {args.admin_email}; pass it via --admin-code")
+        return 0
     auth = app_login_or_register(args, http)
     app = AppClient(args.api_base, auth["token"])
     creds = auth.get("mqtt")
@@ -280,10 +292,10 @@ def main() -> int:
         log("服务端未返回 MQTT 凭证（mqtt 关闭或 dynsec 不可用），实时通道检查跳过")
 
     admin: AdminClient | None = None
-    if args.admin_password:
+    if args.admin_email and args.admin_code:
 
         def admin_ready() -> AdminClient:
-            return AdminClient(args.api_base, args.admin_username, args.admin_password)
+            return AdminClient(args.api_base, args.admin_email, args.admin_code)
 
         admin = wait_for(admin_ready, 10, label="admin login")
 

@@ -25,6 +25,7 @@ from common import (
     log,
     pair_station,
     register_secret,
+    request_admin_code,
     resolve,
     resolve_station_key,
     warn,
@@ -43,8 +44,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--wifi-pass", help="写入 NVS 的 Wi-Fi 密码")
     parser.add_argument("--firmware-version")
     parser.add_argument("--api-base")
-    parser.add_argument("--admin-user")
-    parser.add_argument("--admin-password")
+    parser.add_argument("--admin-email", help="管理员登录邮箱（或 SB_ADMIN_EMAIL）")
+    parser.add_argument("--admin-code", help="管理员邮箱验证码（或 SB_ADMIN_CODE）")
+    parser.add_argument("--send-code", action="store_true", help="只请求发送验证码到管理员邮箱")
     parser.add_argument("--station-key")
     parser.add_argument("--station-id")
     parser.add_argument("--manifest")
@@ -74,13 +76,20 @@ def main(argv: list[str] | None = None) -> int:
         station_key = resolve_station_key(
             args.station_key, api_base, config, args.config, auto_pair=False
         )
-        admin_user = str(resolve(args.admin_user, "SB_ADMIN_USER", config, "admin_user", "admin"))
-        admin_password = str(
-            resolve(args.admin_password, "SB_ADMIN_PASSWORD", config, "admin_password", "") or ""
+        admin_email = str(
+            resolve(args.admin_email, "SB_ADMIN_EMAIL", config, "admin_email", "") or ""
         )
+        admin_code = str(resolve(args.admin_code, "SB_ADMIN_CODE", config, "admin_code", "") or "")
         register_secret(station_key)
-        register_secret(admin_password)
+        register_secret(admin_code)
         register_secret(args.wifi_pass)
+
+        if args.send_code:
+            if not admin_email:
+                raise ToolError("需要管理员邮箱：--admin-email / SB_ADMIN_EMAIL")
+            request_admin_code(api_base, admin_email)
+            log(f"验证码已发送到管理员邮箱 {admin_email}，请用 --admin-code 传入")
+            return EXIT_OK
 
         if args.task_file:
             identity, _raw = load_task_file(args.task_file)
@@ -89,8 +98,10 @@ def main(argv: list[str] | None = None) -> int:
                 raise ToolError("需要 --device-id 或 --task-file")
             if not args.device_id.startswith("dev-"):
                 warn("dev 设备建议使用 dev- 前缀，便于从生产设备中筛出")
-            if not admin_password:
-                raise ToolError("需要管理员密码：--admin-password / SB_ADMIN_PASSWORD")
+            if not admin_email:
+                raise ToolError("需要管理员邮箱：--admin-email / SB_ADMIN_EMAIL")
+            if not admin_code:
+                raise ToolError("需要管理员验证码：--admin-code / SB_ADMIN_CODE")
             payload = {
                 "device_id": args.device_id,
                 "model": args.model,
@@ -108,8 +119,8 @@ def main(argv: list[str] | None = None) -> int:
                 station_key = pair_station(api_base, config_path=args.config)
             created = create_admin_task(
                 api_base,
-                username=admin_user,
-                password=admin_password,
+                email=admin_email,
+                code=admin_code,
                 payload=payload,
             )
             task_id = str(created.get("task_id") or "")

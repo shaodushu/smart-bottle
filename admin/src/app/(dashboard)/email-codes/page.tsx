@@ -11,6 +11,12 @@ import { apiGet } from "@/lib/api";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import type { EmailCodeRecord } from "@/lib/types";
 
+const PURPOSE_LABEL: Record<string, string> = {
+  login: "App 登录",
+  admin_login: "管理员登录",
+  claim: "设备认领",
+};
+
 const STATUS_META: Record<EmailCodeRecord["status"], { color: string; label: string }> = {
   valid: { color: "success", label: "有效" },
   expired: { color: "warning", label: "已过期" },
@@ -43,6 +49,12 @@ export default function EmailCodesPage() {
       title: "邮箱",
       dataIndex: "email",
       render: (value: string) => <span className="mono">{value}</span>,
+    },
+    {
+      title: "用途",
+      dataIndex: "purpose",
+      width: 110,
+      render: (value: string) => <Tag>{PURPOSE_LABEL[value] ?? value}</Tag>,
     },
     {
       title: "验证码",

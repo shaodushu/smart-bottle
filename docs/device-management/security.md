@@ -2,7 +2,7 @@
 
 ## Demo 已做
 
-- 管理员账号：env 种子 + Argon2id 哈希；5 次失败锁定 15 分钟。
+- 管理员账号：env 种子邮箱（`ADMIN_EMAIL`）+ 邮箱验证码登录（复用 App 的 `email_codes`，`purpose=admin_login`，限频/限次/单次使用）；5 次失败锁定 15 分钟；不再保存/校验密码。
 - 管理员会话：服务端不透明 token，DB 只存 SHA-256；HttpOnly + SameSite=Lax Cookie；12h 过期；退出即撤销。
 - CSRF：写操作要求会话绑定的 `X-CSRF-Token` + Origin 白名单；不启用 CORS。
 - 管理端 API 全部要求 Cookie；固件上传限制大小/扩展名/magic/版本唯一。
@@ -40,7 +40,7 @@
 
 ## 密钥管理
 
-- `SECRET_KEY`、`MQTT_CREDENTIAL_SECRET`、`ADMIN_PASSWORD`、`MQTT_PASSWORD`、`MQTT_DEVICE_PASSWORD`、`MQTT_DYNSEC_ADMIN_PASSWORD`、`MOSQUITTO_DYNSEC_PASSWORD`、`SMTP_PASSWORD` 只放 `deploy/.env`（gitignored）或密钥管理服务。
+- `SECRET_KEY`、`MQTT_CREDENTIAL_SECRET`、`MQTT_PASSWORD`、`MQTT_DEVICE_PASSWORD`、`MQTT_DYNSEC_ADMIN_PASSWORD`、`MOSQUITTO_DYNSEC_PASSWORD`、`SMTP_PASSWORD` 只放 `deploy/.env`（gitignored）或密钥管理服务。管理员登录邮箱（`ADMIN_EMAIL`）与 SMTP 发信密码的邮箱是管理员身份边界，同样按敏感配置管理。
 - `mosquitto_data` 卷里的 `dynamic-security.json` 属高敏感持久化状态，备份与转移按密钥处理。
 - `MQTT_CREDENTIAL_SECRET` 轮换会让所有 App 用户 MQTT 密码失效（App 重登即刷新）；`SECRET_KEY` 轮换同时失效管理员会话、下载 token 与回退派生的 MQTT 密码。
 - 绝不把真实公网 IP/密码写进代码、README 或提交信息。

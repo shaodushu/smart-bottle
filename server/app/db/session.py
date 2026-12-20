@@ -63,6 +63,9 @@ def _ensure_sqlite_columns(sync_connection) -> None:  # noqa: ANN001
     if sync_connection.dialect.name != "sqlite":
         return
     additions: dict[str, dict[str, str]] = {
+        "admin_users": {
+            "email": "VARCHAR(254) NOT NULL DEFAULT ''",
+        },
         "app_users": {
             "avatar": "VARCHAR(16) NOT NULL DEFAULT ''",
         },

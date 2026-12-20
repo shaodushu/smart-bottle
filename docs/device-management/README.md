@@ -38,7 +38,7 @@ Mosquitto ◄──────── MQTT ────────► FastAPI :
 cd /Users/baymax/Code/smart-bottle
 cp deploy/.env.example deploy/.env
 # 编辑 deploy/.env：
-#   SECRET_KEY / ADMIN_PASSWORD / MQTT_PASSWORD
+#   SECRET_KEY / ADMIN_EMAIL / MQTT_PASSWORD
 #   （实验室模拟器才设 MQTT_DEVICE_PASSWORD；生产留空）
 #   MOSQUITTO_DYNSEC_PASSWORD（≥12 字符，首启自动生成 dynamic-security.json）
 #   PUBLIC_BASE_URL / MQTT_PUBLIC_HOST / ADMIN_ORIGINS 改成设备可达地址
@@ -123,7 +123,8 @@ docs/device-management/ 协议、App/管理端 API、安全、验收文档
 | 变量 | 说明 |
 | --- | --- |
 | `SECRET_KEY` | 会话与下载签名密钥，至少 32 字节随机值 |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | 首次启动种子的管理员账号，密码 ≥12 位 |
+| `ADMIN_EMAIL` | 管理员登录邮箱（邮箱验证码登录）；留空回落 `SMTP_FROM` / `SMTP_USERNAME` |
+| `ADMIN_USERNAME` / `ADMIN_DISPLAY_NAME` | 管理员内部标识（审计记录用）与显示名 |
 | `ADMIN_ORIGINS` | 允许的管理后台 Origin，逗号分隔 |
 | `COOKIE_SECURE` | Demo 明文 HTTP 为 false；HTTPS 后改 true |
 | `PUBLIC_BASE_URL` | 设备可达的后端根地址，用于拼签名下载 URL |

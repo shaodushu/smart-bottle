@@ -20,22 +20,64 @@ from app.core.security import (
     generate_csrf_token,
     generate_session_token,
     hash_session_token,
-    verify_password,
 )
 from app.core.time import utcnow
 from app.db.models import AdminSession, AdminUser
-from app.schemas.auth import AuthOut, LoginRequest, UserOut
+from app.schemas.auth import AdminEmailCodeIn, AdminEmailCodeOut, AuthOut, LoginRequest, UserOut
+from app.services import auth_service
 from app.services.audit_service import add_audit
+from app.services.email_service import send_code_email
 
 router = APIRouter(prefix="/api/v1/admin/auth", tags=["admin-auth"])
+
+ADMIN_LOGIN_PURPOSE = "admin_login"
 
 
 def _auth_out(user: AdminUser, session: AdminSession) -> AuthOut:
     return AuthOut(
-        user=UserOut(id=user.id, username=user.username, display_name=user.display_name),
+        user=UserOut(
+            id=user.id,
+            username=user.username,
+            email=user.email,
+            display_name=user.display_name,
+        ),
         csrf_token=session.csrf_token,
         expires_at=session.expires_at,
     )
+
+
+async def _active_admin_by_email(session: AsyncSession, email: str) -> AdminUser | None:
+    return await session.scalar(
+        select(AdminUser)
+        .where(AdminUser.email == email, AdminUser.is_active.is_(True))
+        .order_by(AdminUser.id)
+        .limit(1)
+    )
+
+
+@router.post("/email-code", response_model=AdminEmailCodeOut)
+async def request_email_code(
+    payload: AdminEmailCodeIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings_dep),
+) -> AdminEmailCodeOut:
+    """Send a one-time admin login code.
+
+    The response is identical for known and unknown emails so the endpoint
+    cannot be used to enumerate the administrator mailbox.
+    """
+    check_origin(request, settings)
+    email = auth_service.normalize_email(payload.email)
+    client_ip = request.client.host if request.client else None
+    # Other admin emails get the same 200 + rate limit behavior; only active
+    # administrators actually receive the mail.
+    code = await auth_service.issue_email_code(
+        session, settings, email, ADMIN_LOGIN_PURPOSE, client_ip
+    )
+    if await _active_admin_by_email(session, email) is not None:
+        await send_code_email(settings, email, code, ADMIN_LOGIN_PURPOSE)
+    return AdminEmailCodeOut(expires_in_seconds=settings.email_code_ttl_seconds)
 
 
 @router.post("/login", response_model=AuthOut)
@@ -47,8 +89,8 @@ async def login(
     settings: Settings = Depends(get_settings_dep),
 ) -> AuthOut:
     check_origin(request, settings)
-    username = payload.username.strip().lower()
-    user = await session.scalar(select(AdminUser).where(AdminUser.username == username))
+    email = auth_service.normalize_email(payload.email)
+    user = await _active_admin_by_email(session, email)
     now = utcnow()
     client_ip = request.client.host if request.client else None
     user_agent = request.headers.get("user-agent", "")[:256] or None
@@ -56,7 +98,10 @@ async def login(
     if user is not None and user.locked_until is not None and user.locked_until > now:
         raise HTTPException(status_code=429, detail="登录失败次数过多，请稍后再试")
 
-    if user is None or not verify_password(payload.password, user.password_hash):
+    ok = await auth_service.verify_email_code(
+        session, settings, email, ADMIN_LOGIN_PURPOSE, payload.code
+    )
+    if not ok or user is None:
         if user is not None:
             user.failed_login_count += 1
             if user.failed_login_count >= settings.login_max_failures:
@@ -65,13 +110,13 @@ async def login(
         add_audit(
             session,
             actor_user_id=user.id if user is not None else None,
-            actor_username=user.username if user is not None else username,
+            actor_username=user.username if user is not None else email,
             action="login_failed",
             ip_address=client_ip,
             user_agent=user_agent,
         )
         await session.commit()
-        raise HTTPException(status_code=401, detail="用户名或密码错误")
+        raise HTTPException(status_code=401, detail="验证码无效或已过期")
 
     user.failed_login_count = 0
     user.locked_until = None

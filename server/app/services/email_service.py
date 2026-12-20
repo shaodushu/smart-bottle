@@ -14,7 +14,13 @@ from app.core.config import Settings
 
 logger = logging.getLogger(__name__)
 
-PURPOSE_LABELS = {"login": "登录", "register": "注册", "reset": "重置密码", "claim": "设备认领"}
+PURPOSE_LABELS = {
+    "login": "登录",
+    "admin_login": "管理员登录",
+    "register": "注册",
+    "reset": "重置密码",
+    "claim": "设备认领",
+}
 
 EMAIL_BRAND = "喝一杯水"
 EMAIL_TAGLINE = "桌面健康助手"
@@ -29,6 +35,14 @@ _PURPOSE_COPY: dict[str, dict[str, str]] = {
         "title": "你的登录验证码",
         "lead": "请使用以下验证码安全登录，无需密码。",
         "warning": "请勿将此验证码分享给任何人。如非本人操作，请忽略此邮件。",
+    },
+    "admin_login": {
+        "eyebrow": "ADMIN · 管理员登录",
+        "code_label": "ADMIN CODE · 一次性验证码",
+        "title": "你的管理员登录验证码",
+        "lead": "请使用以下验证码登录设备管理后台。",
+        "warning": "请勿将此验证码分享给任何人。如非本人操作，请忽略此邮件。",
+        "text_hint": "请使用以上验证码登录设备管理后台。",
     },
     "register": {
         "eyebrow": "REGISTER · 注册",
@@ -79,7 +93,7 @@ def render_code_email_text(code: str, purpose: str, ttl_minutes: int) -> str:
         hint = "请在 App 的设备认领页输入以上认领码，确认设备归属。"
     else:
         first_line = f"你的{label}验证码是：{code}"
-        hint = f"请使用以上验证码安全{label}。"
+        hint = _copy_for(purpose).get("text_hint") or f"请使用以上验证码安全{label}。"
     return (
         f"{first_line}\n"
         f"{hint}\n"

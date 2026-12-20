@@ -125,14 +125,14 @@ cd server && uv run ruff check app tests && uv run pytest -q          # 48 tests
 cd admin && npm run lint && npm run build
 cd tools/device_sim && uv run python -m unittest discover -s tests -v # 47 tests
 cd tools/posture_lab && .venv/bin/python -m pytest -q                 # 11 tests
-cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --email e2e-app@test.dev --password "$APP_PASSWORD" --email-code "$APP_EMAIL_CODE" --admin-password "$ADMIN_PASSWORD" --timeout 90
+cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 --email e2e-app@test.dev --email-code "$APP_EMAIL_CODE" --admin-email "$ADMIN_EMAIL" --admin-code "$ADMIN_CODE" --timeout 90
 cd .. && flutter analyze && flutter test                                  # 42 tests
 ```
 
 ## 常见坑
 
 - 本机 Docker Hub 不可达：`lab.sh` 已固定 daocloud 的 nginx/mosquitto 镜像。
-- host 跑 E2E 必须 `MQTT_HOST=127.0.0.1`；`lab.sh e2e` 已处理。`e2e_app.py` 必须给 `--password`（或 `APP_PASSWORD`），首次注册还要 `--email-code`（从 `docker logs sb-backend` 取）与 `--admin-password` 拿绑定码。
+- host 跑 E2E 必须 `MQTT_HOST=127.0.0.1`；`lab.sh e2e` 已处理。`e2e_app.py` 用 `--email-code` 完成 App 登录（从邮件或 `docker logs sb-backend` 取）；管理员登录走邮箱验证码：`--admin-send-code --admin-email <邮箱>` 发码后用 `--admin-code` 传入，拿绑定码。
 - 在 `sb-backend` 容器内用 paho/aiomqtt 探 broker 时主机名是 `mosquitto`，`127.0.0.1` 会 ConnectionRefused（容器内 loopback 不是宿主机端口映射）。跨账号订阅验证看 SUBACK：128=拒绝，0=放行。
 - `deploy/.env`、`deploy/mosquitto/data/dynamic-security.json` 所在卷、`firmware/**/secrets.h` 都是本地 secret，不要提交/打印。
 - 端口冲突：8080/1883/3000 只绑 loopback；先 `lsof -nP -iTCP:<port>`。

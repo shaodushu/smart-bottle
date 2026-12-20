@@ -39,13 +39,13 @@ def firmware_bytes(version: str, size: int = 8192) -> bytes:
 
 
 class AdminClient:
-    def __init__(self, base_url: str, username: str, password: str, origin: str) -> None:
+    def __init__(self, base_url: str, email: str, code: str, origin: str) -> None:
         self.client = httpx.Client(base_url=base_url, timeout=30.0)
         self.origin = origin
         self.csrf = ""
         response = self.client.post(
             "/api/v1/admin/auth/login",
-            json={"username": username, "password": password},
+            json={"email": email, "code": code},
             headers={"Origin": origin},
         )
         response.raise_for_status()
@@ -203,8 +203,9 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--api-base", default=os.getenv("E2E_API_BASE", "http://127.0.0.1:8080"))
     parser.add_argument("--origin", default=os.getenv("E2E_ORIGIN", "http://localhost:3000"))
-    parser.add_argument("--username", default=os.getenv("ADMIN_USERNAME", "admin"))
-    parser.add_argument("--password", default=os.getenv("ADMIN_PASSWORD", ""))
+    parser.add_argument("--admin-email", default=os.getenv("ADMIN_EMAIL", ""))
+    parser.add_argument("--admin-code", default=os.getenv("ADMIN_CODE", ""))
+    parser.add_argument("--send-code", action="store_true", help="only request an admin login code")
     parser.add_argument("--device-id", default=None)
     parser.add_argument("--model", default="desk-dock-s3")
     parser.add_argument("--mqtt-host", default=os.getenv("MQTT_HOST", "127.0.0.1"))
@@ -224,10 +225,24 @@ def main() -> int:
         args.device_id = (
             "sim-base-01" if args.model == "bottle-base-c3" else "sim-dock-01"
         )
-    if not args.password:
-        raise SystemExit("ADMIN_PASSWORD is required")
+    if args.send_code:
+        if not args.admin_email:
+            raise SystemExit("--admin-email (or ADMIN_EMAIL) is required")
+        http = httpx.Client(base_url=args.api_base, timeout=30.0)
+        requested = http.post(
+            "/api/v1/admin/auth/email-code",
+            json={"email": args.admin_email},
+            headers={"Origin": args.origin},
+        )
+        requested.raise_for_status()
+        log(f"admin login code sent to {args.admin_email}; pass it via --admin-code")
+        return 0
+    if not args.admin_email:
+        raise SystemExit("--admin-email (or ADMIN_EMAIL) is required")
+    if not args.admin_code:
+        raise SystemExit("--admin-code (or ADMIN_CODE) is required")
 
-    admin = AdminClient(args.api_base, args.username, args.password, args.origin)
+    admin = AdminClient(args.api_base, args.admin_email, args.admin_code, args.origin)
     log("admin login ok")
 
     sim = None

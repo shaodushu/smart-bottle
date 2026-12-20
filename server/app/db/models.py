@@ -38,7 +38,9 @@ class AdminUser(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
+    # 管理员登录凭证：邮箱一次性验证码（小写存储）；历史 password_hash 列保留但不再参与登录。
+    email: Mapped[str] = mapped_column(String(254), default="", index=True)
+    password_hash: Mapped[str] = mapped_column(String(255), default="")
     display_name: Mapped[str] = mapped_column(String(64), default="管理员")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_login_count: Mapped[int] = mapped_column(Integer, default=0)

@@ -33,10 +33,11 @@
 
 ## 文案与主题
 
-- 主题：`【喝一杯水】{登录|注册|重置密码|设备认领}验证码`
+- 主题：`【喝一杯水】{登录|管理员登录|注册|重置密码|设备认领}验证码`
 - 发件人：`喝一杯水 <SMTP_FROM>`（`SMTP_FROM`/`SMTP_USERNAME` 为空时回落裸地址）
 - 各用途标题 / 说明：
   - 登录：你的登录验证码 · 请使用以下验证码安全登录，无需密码。
+  - 管理员登录（`admin_login`）：你的管理员登录验证码 · 请使用以下验证码登录设备管理后台。
   - 设备认领：你的设备认领码 · 请在 App 的设备认领页输入以下认领码，确认设备归属。
   - 注册 / 重置密码：保留模板，后续若启用密码体系可直接复用。
 - 有效期文本由 `ttl_seconds or EMAIL_CODE_TTL_SECONDS` 换算分钟数（`claim` 传 `claim_code_ttl_seconds`），最小 1 分钟。
@@ -46,7 +47,7 @@
 - `render_code_email_text(code, purpose, ttl_minutes)` → 纯文本
 - `render_code_email_html(code, purpose, ttl_minutes)` → HTML 字符串
 - `build_code_email(settings, to_email, code, purpose, *, ttl_seconds=None)` → `EmailMessage`
-- `send_code_email(...)` 签名与调用点不变（`api/app/auth.py` 登录码、`services/provisioning_service.py` 认领码）；
+- `send_code_email(...)` 签名与调用点不变（`api/app/auth.py` 登录码、`api/admin/auth.py` 管理员登录码、`services/provisioning_service.py` 认领码）；
 - 吉祥物资产：`server/app/assets/email/mascot.png`（由 `assets/art/mascot/calm.png` 缩小为 76×112，约 18 KB）。
 
 本地渲染预览（把 `cid:` 换成 base64 data URI，浏览器可直接打开）：

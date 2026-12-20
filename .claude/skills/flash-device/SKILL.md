@@ -30,13 +30,13 @@ python3 tools/provision/flash_device.py --help
 ```toml
 api_base = "http://127.0.0.1:8080"
 station_key = "..."        # 首次配对自动写入；也可填旧版 STATION_API_KEYS 之一
-admin_user = "admin"
-admin_password = "..."     # 仅本地脚本用，不落盘到任务/标签
+admin_email = "admin@example.com"   # 管理员登录邮箱；验证码用 --admin-code 传入
 port = "/dev/cu.usbmodem1101"
 station_id = "lab-01"
 ```
 
-环境变量：`SB_API_BASE`、`SB_STATION_KEY`、`SB_ADMIN_USER`、`SB_ADMIN_PASSWORD`、`SB_PORT`、`SB_STATION_ID`。
+环境变量：`SB_API_BASE`、`SB_STATION_KEY`、`SB_ADMIN_EMAIL`、`SB_ADMIN_CODE`、`SB_PORT`、`SB_STATION_ID`。
+管理员登录走邮箱验证码：先 `create_task.py --send-code --admin-email <邮箱>` 或管理端登录页点「获取验证码」，再用 `--admin-code` 传入 6 位码（单次有效，脚本进程内只登录一次）。
 
 **工位配对（推荐）**：`station_key` 留空即可。首次运行 `flash_device.py` / `create_task.py` / `dev_flash.py` / `flash_station.py` 时，命令行显示配对码并发起请求；管理员在管理端「设备接入 → 工位」点「同意」后，凭证自动写入 `station.toml`（600），之后直接运行。每台工位独立令牌，可在管理端吊销。显式 `--station-key` / `SB_STATION_KEY` / 配置里的 key（含旧版共享 `STATION_API_KEYS`）优先于自动配对。
 
@@ -48,7 +48,8 @@ station_id = "lab-01"
 python3 tools/provision/create_task.py \
   --device-id cam-0001 --model smart-bottle-s3 \
   --wifi-ssid <lab-ssid> --wifi-pass <lab-pass> \
-  --admin-password "$SB_ADMIN_PASSWORD" --station-key "$SB_STATION_KEY"
+  --admin-email "$SB_ADMIN_EMAIL" --admin-code "$SB_ADMIN_CODE" \
+  --station-key "$SB_STATION_KEY"
 ```
 
 输出 `~/.config/smart-bottle/tasks/<task_id>.json`。`--no-task-file` 只建任务；之后在另一台机器用 `--task-id` + `X-Station-Key` 拉取。
@@ -86,7 +87,8 @@ Android 真机用 `flutter build apk --debug --dart-define=API_HOST=<LAN_IP> --d
 ```bash
 python3 tools/provision/dev_flash.py --device-id dev-mac-01 \
   --wifi-ssid <lab-ssid> --wifi-pass <lab-pass> \
-  --port /dev/cu.usbmodem1101 --admin-password "$SB_ADMIN_PASSWORD" \
+  --port /dev/cu.usbmodem1101 \
+  --admin-email "$SB_ADMIN_EMAIL" --admin-code "$SB_ADMIN_CODE" \
   --station-key "$SB_STATION_KEY"
 ```
 
@@ -100,7 +102,8 @@ python3 tools/provision/dev_flash.py --device-id dev-mac-01 \
 python3 tools/provision/flash_station.py \
   --batch sn-list.csv --station-id station-01 \
   --labels ~/labels/$(date +%F)-labels.csv \
-  --admin-password "$SB_ADMIN_PASSWORD" --station-key "$SB_STATION_KEY"
+  --admin-email "$SB_ADMIN_EMAIL" --admin-code "$SB_ADMIN_CODE" \
+  --station-key "$SB_STATION_KEY"
 ```
 
 `sn-list.csv` 支持表头或纯行：

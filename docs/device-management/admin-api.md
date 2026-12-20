@@ -6,20 +6,32 @@ Base：`/api/v1/admin`。除登录外，所有接口要求 `sb_admin_session` Ht
 
 ## 认证
 
+管理员使用**邮箱验证码**登录（与 App 同一套 `email_codes` 表，`purpose=admin_login`）：先请求验证码，再用邮箱 + 验证码换取会话。只有 `admin_users.email` 匹配且启用的管理员会真正收到邮件；未知邮箱同样返回 200，不泄露管理员邮箱。
+
+### POST /auth/email-code
+
+```json
+{"email":"admin@example.com"}
+```
+
+返回 `{"expires_in_seconds":600}`；非法邮箱 422；同邮箱 60 秒冷却、每小时 5 次，超出 429；`Origin` 必须命中 `ADMIN_ORIGINS`（403）。
+验证码 6 位数字，默认 10 分钟有效，最多尝试 5 次，成功后作废。配置了 `SMTP_HOST` 时发邮件（主题 `【喝一杯水】管理员登录验证码`，见 [`../design/email-template.md`](../design/email-template.md)）；未配置或发送失败时只写后端 WARNING 日志。
+
 ### POST /auth/login
 
 ```json
-{"username":"admin","password":"..."}
+{"email":"admin@example.com","code":"145896"}
 ```
 
 200 返回：
 
 ```json
-{"user":{"id":1,"username":"admin","display_name":"管理员"},"csrf_token":"...","expires_at":"2026-12-06T14:00:00Z"}
+{"user":{"id":1,"username":"admin","email":"admin@example.com","display_name":"管理员"},"csrf_token":"...","expires_at":"2026-12-06T14:00:00Z"}
 ```
 
 同时 `Set-Cookie: sb_admin_session=...; HttpOnly; SameSite=Lax; Path=/`。
-失败 401；连续 5 次失败锁定 15 分钟，返回 429。
+验证码不匹配/过期/已用/次数用尽，或邮箱不是启用的管理员 → 401「验证码无效或已过期」；连续 5 次失败锁定 15 分钟，返回 429。
+`admin_users.email` 由 `ADMIN_EMAIL` 种子/回补（留空回落 `SMTP_FROM`/`SMTP_USERNAME`）；容器内可用 `python -m app.cli set-admin-email --email <新邮箱>` 改绑并解锁。
 
 ### POST /auth/logout
 

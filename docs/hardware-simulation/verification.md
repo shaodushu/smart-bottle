@@ -70,7 +70,7 @@ cd ../tools/posture_lab && .venv/bin/python -m pytest -q
 ./tools/hardware_lab/scripts/lab.sh sim dock --demo-events
 cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 \
   --email e2e-app@test.dev --email-code "$APP_EMAIL_CODE" \
-  --admin-password "$ADMIN_PASSWORD" --timeout 90
+  --admin-email "$ADMIN_EMAIL" --admin-code "$ADMIN_CODE" --timeout 90
 ```
 
 - [x] ✅ `e2e_app.py` 本机 PASSED：设备上线 → 设置 → 测水质/坐姿 → 喝水/坐姿 → 提醒 → 管理端业务数据。

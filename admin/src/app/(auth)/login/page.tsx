@@ -1,41 +1,102 @@
 "use client";
 
-import { LockOutlined, UserOutlined } from "@ant-design/icons";
+import { MailOutlined, SafetyOutlined } from "@ant-design/icons";
 import { App, Button, Form, Input } from "antd";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { setCsrfToken } from "@/lib/api";
 import type { AuthResponse } from "@/lib/types";
 
+type LoginValues = { email: string; code: string };
+
+async function readError(response: Response, fallback: string): Promise<string> {
+  try {
+    const body = await response.json();
+    if (typeof body.detail === "string") return body.detail;
+  } catch {
+    // ignore non-JSON errors
+  }
+  return fallback;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const { message } = App.useApp();
+  const [form] = Form.useForm<LoginValues>();
   const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [countdown, setCountdown] = useState(0);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const onFinish = async (values: { username: string; password: string }) => {
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
+
+  const startCountdown = (seconds: number) => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    setCountdown(seconds);
+    timerRef.current = setInterval(() => {
+      setCountdown((value) => {
+        if (value <= 1) {
+          if (timerRef.current) clearInterval(timerRef.current);
+          timerRef.current = null;
+          return 0;
+        }
+        return value - 1;
+      });
+    }, 1000);
+  };
+
+  const sendCode = async () => {
+    let email = "";
+    try {
+      email = (await form.validateFields(["email"])).email.trim().toLowerCase();
+    } catch {
+      return;
+    }
+    setSending(true);
+    try {
+      const response = await fetch("/api/v1/admin/auth/email-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email }),
+      });
+      if (!response.ok) {
+        message.error(await readError(response, "验证码发送失败，请稍后重试"));
+        return;
+      }
+      startCountdown(60);
+      message.success("验证码已发送，请查收管理员邮箱");
+    } catch {
+      message.error("网络异常，请稍后重试");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const onFinish = async (values: LoginValues) => {
     setLoading(true);
     try {
       const response = await fetch("/api/v1/admin/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify(values),
+        body: JSON.stringify({
+          email: values.email.trim().toLowerCase(),
+          code: values.code.trim(),
+        }),
       });
       if (!response.ok) {
-        let detail = "登录失败，请检查账号密码";
-        try {
-          const body = await response.json();
-          if (typeof body.detail === "string") detail = body.detail;
-        } catch {
-          // ignore
-        }
-        message.error(detail);
+        message.error(await readError(response, "登录失败，请检查邮箱与验证码"));
         return;
       }
       const data = (await response.json()) as AuthResponse;
       setCsrfToken(data.csrf_token);
-      message.success(`欢迎回来，${data.user.display_name || data.user.username}`);
+      message.success(`欢迎回来，${data.user.display_name || data.user.email || data.user.username}`);
       router.replace("/");
     } catch {
       message.error("网络异常，请稍后重试");
@@ -71,30 +132,54 @@ export default function LoginPage() {
       <section className="login-panel">
         <div className="login-card">
           <h2>登录设备后台</h2>
-          <div className="hint">使用管理员账号管理设备与固件升级</div>
+          <div className="hint">使用管理员邮箱验证码登录，无需密码</div>
           <Form
+            form={form}
             layout="vertical"
-            initialValues={{ username: "admin" }}
             onFinish={onFinish}
             requiredMark={false}
             size="large"
           >
             <Form.Item
-              name="username"
-              label="账号"
-              rules={[{ required: true, message: "请输入账号" }]}
+              name="email"
+              label="管理员邮箱"
+              rules={[
+                { required: true, message: "请输入管理员邮箱" },
+                { type: "email", message: "邮箱格式不正确" },
+              ]}
             >
-              <Input prefix={<UserOutlined />} placeholder="管理员账号" autoComplete="username" />
+              <Input
+                prefix={<MailOutlined />}
+                placeholder="admin@example.com"
+                autoComplete="email"
+              />
             </Form.Item>
             <Form.Item
-              name="password"
-              label="密码"
-              rules={[{ required: true, message: "请输入密码" }]}
+              name="code"
+              label="邮箱验证码"
+              rules={[
+                { required: true, message: "请输入邮箱验证码" },
+                { pattern: /^\d{6}$/, message: "验证码为 6 位数字" },
+              ]}
             >
-              <Input.Password
-                prefix={<LockOutlined />}
-                placeholder="管理员密码"
-                autoComplete="current-password"
+              <Input
+                prefix={<SafetyOutlined />}
+                placeholder="6 位数字验证码"
+                autoComplete="one-time-code"
+                maxLength={6}
+                inputMode="numeric"
+                addonAfter={
+                  <Button
+                    type="link"
+                    size="small"
+                    loading={sending}
+                    disabled={countdown > 0}
+                    onClick={sendCode}
+                    style={{ padding: 0, height: "auto" }}
+                  >
+                    {countdown > 0 ? `${countdown}s 后重发` : "获取验证码"}
+                  </Button>
+                }
               />
             </Form.Item>
             <Button type="primary" htmlType="submit" block loading={loading} style={{ height: 46 }}>
@@ -102,7 +187,7 @@ export default function LoginPage() {
             </Button>
           </Form>
           <div className="muted" style={{ fontSize: 12, marginTop: 18 }}>
-            演示环境使用明文 HTTP，请勿使用真实生产密码。
+            验证码默认 10 分钟内有效，仅可使用一次；请勿转发给他人。
           </div>
         </div>
       </section>

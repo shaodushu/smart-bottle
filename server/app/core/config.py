@@ -15,10 +15,10 @@ class Settings(BaseSettings):
     enable_docs: bool = True
     log_level: str = "INFO"
 
-    # Admin auth
+    # Admin auth（邮箱验证码登录；admin_username 仅作审计/记录名）
     secret_key: str = "change-me-in-env"
     admin_username: str = "admin"
-    admin_password: str = "CHANGE_ME_admin_password"
+    admin_email: str = ""
     admin_display_name: str = "管理员"
     admin_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     cookie_name: str = "sb_admin_session"

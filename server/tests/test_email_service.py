@@ -85,6 +85,17 @@ def test_unknown_purpose_falls_back_to_generic_copy():
     assert "你的验证验证码是：111111" in plain_text
 
 
+def test_admin_login_purpose_has_backend_copy():
+    message = build_code_email(_settings(), "admin@test.dev", "147258", "admin_login")
+    assert message["Subject"] == "【喝一杯水】管理员登录验证码"
+    html_text = message.get_body(preferencelist=("html",)).get_content()
+    plain_text = message.get_body(preferencelist=("plain",)).get_content()
+    assert "你的管理员登录验证码" in html_text
+    assert "设备管理后台" in html_text
+    assert "你的管理员登录验证码是：147258" in plain_text
+    assert "设备管理后台" in plain_text
+
+
 @pytest.mark.asyncio
 async def test_send_code_email_passes_message_to_smtp(monkeypatch):
     sent: list[EmailMessage] = []

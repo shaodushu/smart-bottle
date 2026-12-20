@@ -144,7 +144,7 @@ flutter run \
 
 ```bash
 cp deploy/.env.example deploy/.env
-# 填 SECRET_KEY / ADMIN_PASSWORD / MQTT_PASSWORD / MQTT_DEVICE_PASSWORD
+# 填 SECRET_KEY / ADMIN_EMAIL / MQTT_PASSWORD / MQTT_DEVICE_PASSWORD
 # 以及 MOSQUITTO_DYNSEC_PASSWORD（≥12 字符，首启生成 dynsec 配置）
 # 和 PUBLIC_BASE_URL / MQTT_PUBLIC_HOST / ADMIN_ORIGINS；可选 SMTP_* 用于发验证码
 docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
@@ -243,7 +243,7 @@ flutter run -d <UDID>           # iOS 模拟器
 # App 数据链路 E2E（验证码登录；首次登录自动建号，管理端轮换绑定码）
 cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 \
   --email e2e-app@test.dev --email-code "$APP_EMAIL_CODE" \
-  --admin-password "$ADMIN_PASSWORD" --timeout 90
+  --admin-email "$ADMIN_EMAIL" --admin-code "$ADMIN_CODE" --timeout 90
 ```
 
 完整调研结论、接线/线束、数据链路与验收清单：[`docs/hardware-simulation/`](docs/hardware-simulation/README.md)；Wokwi 网页指南：[`wokwi-web.md`](docs/hardware-simulation/wokwi-web.md)。

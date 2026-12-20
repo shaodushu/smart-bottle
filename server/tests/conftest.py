@@ -8,16 +8,17 @@ from uuid import uuid4
 import httpx
 import pytest
 import pytest_asyncio
+from sqlalchemy import select, update
 
 from app.core.config import Settings
 from app.core.security import generate_session_token, hash_session_token
 from app.core.time import utcnow
-from app.db.models import AppSession, AppUser, UserDevice
+from app.db.models import AppSession, AppUser, EmailCode, UserDevice
 from app.main import create_app
 from app.mqtt.handlers import MessageHandler
 
 ADMIN_USER = "admin"
-ADMIN_PASSWORD = "admin-password-123"
+ADMIN_EMAIL = "admin@test.dev"
 ORIGIN = "http://localhost:3000"
 APP_USER_EMAIL = "owner@test.dev"
 APP_USER_NAME = "王鱼"
@@ -46,7 +47,7 @@ class FakeMqtt:
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(
-        admin_password=ADMIN_PASSWORD,
+        admin_email=ADMIN_EMAIL,
         secret_key="test-secret-key",
         mqtt_enabled=False,
         device_auto_register=True,
@@ -73,10 +74,41 @@ async def client(app):
         yield http
 
 
-async def login(client: httpx.AsyncClient) -> str:
+async def login(client: httpx.AsyncClient, email: str = ADMIN_EMAIL) -> str:
+    """Request an admin login code and log in with it.
+
+    Codes are read from `email_codes.code_plain` (test-only column); SMTP is
+    disabled in tests, so send_code_email only logs.
+    """
+    app = client._transport.app  # type: ignore[attr-defined]
+    # Skip the 60s send cooldown so one test may log in more than once.
+    async with app.state.session_factory() as session:
+        await session.execute(
+            update(EmailCode)
+            .where(EmailCode.email == email, EmailCode.purpose == "admin_login")
+            .values(created_at=utcnow() - timedelta(minutes=5))
+        )
+        await session.commit()
+
+    requested = await client.post(
+        "/api/v1/admin/auth/email-code",
+        json={"email": email},
+        headers={"Origin": ORIGIN},
+    )
+    assert requested.status_code == 200, requested.text
+
+    async with app.state.session_factory() as session:
+        code = await session.scalar(
+            select(EmailCode.code_plain)
+            .where(EmailCode.email == email, EmailCode.purpose == "admin_login")
+            .order_by(EmailCode.id.desc())
+            .limit(1)
+        )
+    assert code, "no admin login code was issued"
+
     response = await client.post(
         "/api/v1/admin/auth/login",
-        json={"username": ADMIN_USER, "password": ADMIN_PASSWORD},
+        json={"email": email, "code": code},
         headers={"Origin": ORIGIN},
     )
     assert response.status_code == 200, response.text

@@ -369,7 +369,16 @@ def _http_json(
     return data
 
 
-def admin_login(api_base: str, username: str, password: str) -> tuple[Any, str]:
+def request_admin_code(api_base: str, email: str) -> None:
+    """Ask the backend to mail a one-time admin login code."""
+    _http_json(
+        "POST",
+        f"{api_base}/api/v1/admin/auth/email-code",
+        payload={"email": email},
+    )
+
+
+def admin_login(api_base: str, email: str, code: str) -> tuple[Any, str]:
     import http.cookiejar
 
     jar = http.cookiejar.CookieJar()
@@ -377,24 +386,23 @@ def admin_login(api_base: str, username: str, password: str) -> tuple[Any, str]:
     data = _http_json(
         "POST",
         f"{api_base}/api/v1/admin/auth/login",
-        payload={"username": username, "password": password},
+        payload={"email": email, "code": code},
         opener=opener,
     )
     csrf = str(data.get("csrf_token") or "")
     if not csrf:
         raise ToolError("管理端登录失败：响应中没有 csrf_token")
-    register_secret(password)
+    register_secret(code)
     return opener, csrf
 
 
-def create_admin_task(
+def create_admin_task_with_session(
     api_base: str,
-    *,
-    username: str,
-    password: str,
+    opener: Any,
+    csrf: str,
     payload: dict[str, Any],
 ) -> dict[str, Any]:
-    opener, csrf = admin_login(api_base, username, password)
+    """Create a task reusing an existing admin session (codes are single use)."""
     return _http_json(
         "POST",
         f"{api_base}/api/v1/admin/provisioning/tasks",
@@ -403,6 +411,17 @@ def create_admin_task(
         opener=opener,
         timeout=60.0,
     )
+
+
+def create_admin_task(
+    api_base: str,
+    *,
+    email: str,
+    code: str,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    opener, csrf = admin_login(api_base, email, code)
+    return create_admin_task_with_session(api_base, opener, csrf, payload)
 
 
 def fetch_task(api_base: str, station_key: str, task_id: str) -> dict[str, Any]:

@@ -6,11 +6,15 @@
 ## 命令
 
 ```bash
+# 0. 管理员邮箱为邮箱验证码登录：先让后台发码到管理员邮箱（或直接在管理端登录页点「获取验证码」）
+python3 tools/provision/create_task.py --send-code --admin-email "$SB_ADMIN_EMAIL"
+
 # 1. 后台创建任务并导出 identity 到 ~/.config/smart-bottle/tasks/<id>.json (0600)
 python3 tools/provision/create_task.py \
   --device-id cam-0001 --model smart-bottle-s3 \
   --wifi-ssid lab-wifi --wifi-pass lab-pass \
-  --admin-password "$SB_ADMIN_PASSWORD" --station-key "$SB_STATION_KEY"
+  --admin-email "$SB_ADMIN_EMAIL" --admin-code "$SB_ADMIN_CODE" \
+  --station-key "$SB_STATION_KEY"
 
 # 2. 整片烧录 + 读回校验 + 回传结果
 python3 tools/provision/flash_device.py \
@@ -40,8 +44,7 @@ python3 tools/provision/flash_station.py --batch sn-list.csv --labels labels.csv
 ```toml
 api_base = "http://127.0.0.1:8080"
 station_key = "..."      # 首次配对成功后自动写入
-admin_user = "admin"
-admin_password = "..."
+admin_email = "admin@example.com"   # 管理员登录邮箱；验证码每次用 --admin-code 传入
 port = "/dev/cu.usbmodem1101"
 station_id = "lab-01"
 ```
@@ -49,8 +52,10 @@ station_id = "lab-01"
 旧版 `STATION_API_KEYS` 共享 Key 仍兼容（可写在 `station_key` / `SB_STATION_KEY` /
 `--station-key`）；显式提供的 key 优先于自动配对。
 
-环境变量：`SB_API_BASE`、`SB_STATION_KEY`、`SB_ADMIN_USER`、`SB_ADMIN_PASSWORD`、
+环境变量：`SB_API_BASE`、`SB_STATION_KEY`、`SB_ADMIN_EMAIL`、`SB_ADMIN_CODE`、
 `SB_PORT`、`SB_STATION_ID`、`ESPTOOL`、`NVS_PARTITION_GEN`、`PIO_BIN`。
+管理员登录走邮箱验证码：先 `--send-code`（或管理端登录页获取），再用 `--admin-code` 传入 6 位码；
+单个脚本进程只登录一次，`flash_station.py` 批量时复用同一会话。
 
 ## 依赖
 

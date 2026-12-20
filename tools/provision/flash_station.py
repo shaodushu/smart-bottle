@@ -23,12 +23,15 @@ from common import (
     EXIT_OK,
     Identity,
     ToolError,
+    admin_login,
     create_admin_task,
+    create_admin_task_with_session,
     fetch_task,
     load_station_config,
     log,
     pair_station,
     register_secret,
+    request_admin_code,
     resolve,
     resolve_station_key,
     warn,
@@ -53,8 +56,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--port-prefix", default="/dev/cu.usbmodem", help="自动取串口前缀")
     parser.add_argument("--station-id")
     parser.add_argument("--api-base")
-    parser.add_argument("--admin-user")
-    parser.add_argument("--admin-password")
+    parser.add_argument("--admin-email", help="管理员登录邮箱（或 SB_ADMIN_EMAIL）")
+    parser.add_argument("--admin-code", help="管理员邮箱验证码（或 SB_ADMIN_CODE）")
+    parser.add_argument("--send-code", action="store_true", help="只请求发送验证码到管理员邮箱")
     parser.add_argument("--station-key")
     parser.add_argument("--manifest")
     parser.add_argument("--skip-build", action="store_true")
@@ -131,13 +135,13 @@ def main(argv: list[str] | None = None) -> int:
         station_key = resolve_station_key(
             args.station_key, api_base, config, args.config, auto_pair=False
         )
-        admin_user = str(resolve(args.admin_user, "SB_ADMIN_USER", config, "admin_user", "admin"))
-        admin_password = str(
-            resolve(args.admin_password, "SB_ADMIN_PASSWORD", config, "admin_password", "") or ""
+        admin_email = str(
+            resolve(args.admin_email, "SB_ADMIN_EMAIL", config, "admin_email", "") or ""
         )
+        admin_code = str(resolve(args.admin_code, "SB_ADMIN_CODE", config, "admin_code", "") or "")
         station_id = str(resolve(args.station_id, "SB_STATION_ID", config, "station_id", "station-01"))
         register_secret(station_key)
-        register_secret(admin_password)
+        register_secret(admin_code)
         register_secret(args.wifi_pass)
 
         if args.sn:
@@ -165,10 +169,21 @@ def main(argv: list[str] | None = None) -> int:
         if args.dry_run:
             log("dry-run：未创建任务、未构建、未操作串口、未回传")
             return EXIT_OK
-        if not admin_password:
-            raise ToolError("需要管理员密码：--admin-password / SB_ADMIN_PASSWORD")
+        if args.send_code:
+            if not admin_email:
+                raise ToolError("需要管理员邮箱：--admin-email / SB_ADMIN_EMAIL")
+            request_admin_code(api_base, admin_email)
+            log(f"验证码已发送到管理员邮箱 {admin_email}，请用 --admin-code 传入")
+            return EXIT_OK
+        if not admin_email:
+            raise ToolError("需要管理员邮箱：--admin-email / SB_ADMIN_EMAIL")
+        if not admin_code:
+            raise ToolError("需要管理员验证码：--admin-code / SB_ADMIN_CODE")
         if not station_key:
             station_key = pair_station(api_base, config_path=args.config)
+        # The emailed code is single use: log in once, then reuse the session
+        # for every device in the batch.
+        admin_opener, admin_csrf = admin_login(api_base, admin_email, admin_code)
 
         results: list[dict[str, str]] = []
         overall_exit = EXIT_OK
@@ -192,11 +207,8 @@ def main(argv: list[str] | None = None) -> int:
                 if row["wifi_pass"]:
                     payload["wifi_pass"] = row["wifi_pass"]
                 payload = {key: value for key, value in payload.items() if value not in (None, "")}
-                created = create_admin_task(
-                    api_base,
-                    username=admin_user,
-                    password=admin_password,
-                    payload=payload,
+                created = create_admin_task_with_session(
+                    api_base, admin_opener, admin_csrf, payload
                 )
                 task_id = str(created.get("task_id") or "")
                 if not task_id:

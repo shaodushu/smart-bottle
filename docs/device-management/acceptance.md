@@ -96,7 +96,7 @@ cd server && uv run python ../scripts/e2e_ota.py --api-base http://127.0.0.1:808
 # 云端把 host/port 换成 <PUBLIC_HOST>:8080 并加 --mqtt-transport websockets）
 cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:8080 \
   --email e2e-app@test.dev --email-code "$APP_EMAIL_CODE" \
-  --admin-password "$ADMIN_PASSWORD" --timeout 90
+  --admin-email "$ADMIN_EMAIL" --admin-code "$ADMIN_CODE" --timeout 90
 
 # Flutter
 cd .. && flutter pub get && flutter analyze && flutter test

@@ -9,7 +9,7 @@
 | `app_users` | 账号 | `email`（小写唯一）、`display_name`（随机昵称）、`avatar`（随机 emoji）、`is_active`、`last_login_at`、`mqtt_epoch`；`password_hash` 为历史列，免密账号写入空串 |
 | `app_sessions` | 登录会话 | `token_hash`（sha256，唯一）、`created_at`、`last_seen_at`、`expires_at`、`revoked_at`、`ip_address`、`user_agent` |
 | `user_devices` | 设备归属 | 复合主键 (`user_id`,`device_id`)；`device_id` 唯一（一机一主）；`bound_at` |
-| `email_codes` | 邮箱验证码 | `email`、`purpose`（现固定 `login`）、`code_hash`、`expires_at`、`attempts`、`consumed_at`、`requested_ip` |
+| `email_codes` | 邮箱验证码 | `email`、`purpose`（`login` App 登录、`admin_login` 管理员登录、`claim` 设备认领）、`code_hash`、`expires_at`、`attempts`、`consumed_at`、`requested_ip` |
 
 - 邮箱统一 `strip().lower()` 后存储与比较；`@` 前后各至少一个非空白字符且含点。
 - 新账号的昵称由形容词 + 名词随机组合（如「爱喝水的小水獭」），头像从一组 emoji 中随机取；App 不提供编辑入口。
@@ -149,6 +149,7 @@ hash，明文仅在邮件里出现一次。两种方式都不能当 MQTT 密码�
 | `EMAIL_CODE_TTL_SECONDS` | 600 | 验证码有效期 |
 | `EMAIL_CODE_COOLDOWN_SECONDS` | 60 | 同邮箱同用途发送间隔 |
 | `EMAIL_CODE_HOURLY_LIMIT` | 5 | 每小时发送上限 |
+| `ADMIN_EMAIL` | 空 | 管理员登录邮箱（与 `email_codes.purpose=admin_login` 一起用于后台登录）；留空回落 `SMTP_FROM` / `SMTP_USERNAME` |
 | `LOGIN_MAX_FAILURES` / `LOGIN_LOCK_MINUTES` | 5 / 15 | 管理员登录失败锁定（App 免密登录不使用） |
 | `MQTT_CREDENTIAL_SECRET` | 空 | MQTT 密码派生密钥，空则用 `SECRET_KEY` |
 | `MQTT_DYNSEC_ADMIN_USERNAME/PASSWORD` | `admin` / 空 | 后端操作 dynsec 的管理账号 |
