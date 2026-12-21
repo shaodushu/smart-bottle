@@ -23,7 +23,7 @@ from app.api.station import router as station_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.core.time import utcnow
-from app.db.seed import seed_admin
+from app.db.seed import seed_admins
 from app.db.session import create_engine, create_session_factory, init_db
 from app.mqtt.client import MqttService
 from app.mqtt.dispatcher import OtaDispatcher
@@ -96,7 +96,7 @@ async def lifespan(app: FastAPI):
 
     await init_db(engine)
     async with session_factory() as session:
-        await seed_admin(session, settings)
+        await seed_admins(session, settings)
         changed = await mark_all_offline_on_startup(session)
         if changed:
             await session.commit()

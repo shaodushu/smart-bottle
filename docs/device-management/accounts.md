@@ -150,6 +150,7 @@ hash，明文仅在邮件里出现一次。两种方式都不能当 MQTT 密码�
 | `EMAIL_CODE_COOLDOWN_SECONDS` | 60 | 同邮箱同用途发送间隔 |
 | `EMAIL_CODE_HOURLY_LIMIT` | 5 | 每小时发送上限 |
 | `ADMIN_EMAIL` | 空 | 管理员登录邮箱（与 `email_codes.purpose=admin_login` 一起用于后台登录）；留空回落 `SMTP_FROM` / `SMTP_USERNAME` |
+| `ADMIN_EMAILS` | 空 | 额外管理员登录邮箱，逗号分隔；启动时幂等补建 `admin_users` 行，不覆盖/不解锁已有行 |
 | `LOGIN_MAX_FAILURES` / `LOGIN_LOCK_MINUTES` | 5 / 15 | 管理员登录失败锁定（App 免密登录不使用） |
 | `MQTT_CREDENTIAL_SECRET` | 空 | MQTT 密码派生密钥，空则用 `SECRET_KEY` |
 | `MQTT_DYNSEC_ADMIN_USERNAME/PASSWORD` | `admin` / 空 | 后端操作 dynsec 的管理账号 |

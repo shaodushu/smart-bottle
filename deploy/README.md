@@ -10,6 +10,7 @@ cp .env.example .env
 # 编辑 .env：SECRET_KEY、ADMIN_EMAIL、MQTT_PASSWORD、MQTT_DEVICE_PASSWORD、
 # MOSQUITTO_DYNSEC_PASSWORD（= MQTT_DYNSEC_ADMIN_PASSWORD，≥12 字符）、
 # PUBLIC_BASE_URL、MQTT_PUBLIC_HOST、ADMIN_ORIGINS、SMTP_*（可选）
+# 额外管理员邮箱写入 ADMIN_EMAILS（逗号分隔），或容器内 python -m app.cli add-admin
 docker compose --env-file .env up -d --build
 docker compose ps
 ```

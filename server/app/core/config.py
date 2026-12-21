@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     secret_key: str = "change-me-in-env"
     admin_username: str = "admin"
     admin_email: str = ""
+    # 额外管理员登录邮箱（逗号分隔），启动时幂等创建/启用对应管理员行。
+    admin_emails: str = ""
     admin_display_name: str = "管理员"
     admin_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     cookie_name: str = "sb_admin_session"

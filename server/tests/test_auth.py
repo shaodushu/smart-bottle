@@ -8,6 +8,7 @@ from sqlalchemy import select, update
 
 from app.core.time import utcnow
 from app.db.models import AdminUser, EmailCode
+from app.db.seed import ensure_admin_by_email, parse_admin_emails, seed_admins
 from tests.conftest import (
     ADMIN_EMAIL,
     ADMIN_USER,
@@ -208,3 +209,77 @@ async def test_logout_revokes_session(client: httpx.AsyncClient) -> None:
     )
     assert response.status_code == 204
     assert (await client.get("/api/v1/admin/auth/me")).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_additional_admins_can_login(
+    client: httpx.AsyncClient, app, settings, captured_codes
+) -> None:
+    extra = "second-admin@test.dev"
+    configured = settings.model_copy(
+        update={"admin_emails": f" {extra.upper()} , , third-admin@test.dev,{extra}"}
+    )
+    async with app.state.session_factory() as session:
+        await seed_admins(session, configured)
+
+    csrf = await login(client, extra)
+    assert csrf
+    assert captured_codes[-1]["email"] == extra
+
+    me = await client.get("/api/v1/admin/auth/me")
+    assert me.status_code == 200
+    assert me.json()["user"]["email"] == extra
+    assert me.json()["user"]["username"] == "second-admin"
+    assert me.json()["user"]["display_name"] == "second-admin"
+    assert (await client.get("/api/v1/admin/stats")).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_seed_admins_is_idempotent_and_avoids_username_collisions(app, settings) -> None:
+    configured = settings.model_copy(
+        update={"admin_emails": "team@test.dev,team@example.com,team@test.dev"}
+    )
+    async with app.state.session_factory() as session:
+        await seed_admins(session, configured)
+        await seed_admins(session, configured)
+        rows = (await session.scalars(select(AdminUser).order_by(AdminUser.id))).all()
+
+    assert [row.email for row in rows] == [
+        ADMIN_EMAIL,
+        "team@test.dev",
+        "team@example.com",
+    ]
+    assert [row.username for row in rows] == ["admin", "team", "team-2"]
+    assert all(row.is_active for row in rows)
+
+
+@pytest.mark.asyncio
+async def test_ensure_admin_by_email_reactivates_and_unlocks(app) -> None:
+    async with app.state.session_factory() as session:
+        created, changed = await ensure_admin_by_email(session, "new@test.dev")
+        assert changed is True
+        assert created.is_active is True
+        created.is_active = False
+        created.failed_login_count = 5
+        created.locked_until = utcnow() + timedelta(minutes=15)
+        await session.commit()
+
+        same, changed = await ensure_admin_by_email(session, "new@test.dev")
+        assert changed is True
+        assert same.id == created.id
+        assert same.is_active is True
+        assert same.failed_login_count == 0
+        assert same.locked_until is None
+
+        again, changed = await ensure_admin_by_email(session, "new@test.dev")
+        assert changed is False
+        assert again.id == created.id
+
+
+def test_parse_admin_emails_normalizes_and_rejects_invalid() -> None:
+    assert parse_admin_emails(" A@Test.dev,,a@test.dev , b@example.com ") == [
+        "a@test.dev",
+        "b@example.com",
+    ]
+    with pytest.raises(RuntimeError, match="ADMIN_EMAILS"):
+        parse_admin_emails("not-an-email")

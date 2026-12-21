@@ -124,6 +124,7 @@ docs/device-management/ 协议、App/管理端 API、安全、验收文档
 | --- | --- |
 | `SECRET_KEY` | 会话与下载签名密钥，至少 32 字节随机值 |
 | `ADMIN_EMAIL` | 管理员登录邮箱（邮箱验证码登录）；留空回落 `SMTP_FROM` / `SMTP_USERNAME` |
+| `ADMIN_EMAILS` | 额外管理员登录邮箱，逗号分隔；启动时幂等补建管理员行 |
 | `ADMIN_USERNAME` / `ADMIN_DISPLAY_NAME` | 管理员内部标识（审计记录用）与显示名 |
 | `ADMIN_ORIGINS` | 允许的管理后台 Origin，逗号分隔 |
 | `COOKIE_SECURE` | Demo 明文 HTTP 为 false；HTTPS 后改 true |

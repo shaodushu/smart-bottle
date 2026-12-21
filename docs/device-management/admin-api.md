@@ -31,7 +31,7 @@ Base：`/api/v1/admin`。除登录外，所有接口要求 `sb_admin_session` Ht
 
 同时 `Set-Cookie: sb_admin_session=...; HttpOnly; SameSite=Lax; Path=/`。
 验证码不匹配/过期/已用/次数用尽，或邮箱不是启用的管理员 → 401「验证码无效或已过期」；连续 5 次失败锁定 15 分钟，返回 429。
-`admin_users.email` 由 `ADMIN_EMAIL` 种子/回补（留空回落 `SMTP_FROM`/`SMTP_USERNAME`）；容器内可用 `python -m app.cli set-admin-email --email <新邮箱>` 改绑并解锁。
+`admin_users.email` 由 `ADMIN_EMAIL` 种子/回补（留空回落 `SMTP_FROM`/`SMTP_USERNAME`）；`ADMIN_EMAILS`（逗号分隔）会在启动时幂等补建额外管理员行。容器内可用 `python -m app.cli set-admin-email --email <新邮箱>` 改绑并解锁，或用 `python -m app.cli add-admin --email <邮箱> [--email <邮箱> ...]` 添加/启用管理员并解除锁定。
 
 ### POST /auth/logout
 
