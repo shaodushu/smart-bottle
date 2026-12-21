@@ -356,6 +356,50 @@
     font-size: 12.5px;
   }
   .milestone .exit strong { color: var(--ink); font-weight: 500; }
+  .milestone .m-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .milestone .m-status {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    border-radius: 999px;
+    padding: 1px 8px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .milestone.m1 .m-status { color: var(--p0); border-color: color-mix(in srgb, var(--p0) 30%, var(--line)); background: var(--accent-soft); }
+  .milestone.m2 .m-status { color: var(--p1); border-color: color-mix(in srgb, var(--p1) 35%, var(--line)); background: color-mix(in srgb, var(--p1) 8%, var(--surface)); }
+  .milestone .m-details {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--line);
+    display: grid;
+    gap: 8px;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  .milestone .m-details h4 {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    font-weight: 500;
+    text-transform: uppercase;
+  }
+  .milestone .m-done h4 { color: var(--good); }
+  .milestone .m-gap h4 { color: var(--bad); }
+  .milestone .m-details ul {
+    margin: 4px 0 0;
+    padding-left: 16px;
+    color: var(--muted);
+  }
+  .milestone .m-details li { margin-top: 4px; }
+  .milestone .m-details code { font-size: 11px; }
 
   .table-wrap {
     overflow-x: auto;
@@ -440,6 +484,7 @@
   .status.int { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); background: color-mix(in srgb, var(--warn) 9%, var(--surface)); }
   .status.qa { color: var(--good); border-color: color-mix(in srgb, var(--good) 35%, var(--line)); background: color-mix(in srgb, var(--good) 8%, var(--surface)); }
   .status.wait { color: var(--p2); }
+  .status.wrap { white-space: normal; line-height: 1.45; }
 
   .priority-head {
     display: flex;
@@ -521,8 +566,8 @@
     <h1>功能 Backlog</h1>
     <p class="lead">给固件、算法、后端、App、管理端和产品对齐的剩余功能清单。每项写明交付与验收口径，本期按 M1 → M2 → M3 推进；已完成基线不作为交付项重复排期。</p>
     <div class="meta">
-      <span>版本 v1.0</span>
-      <span>2026-12-07</span>
+      <span>版本 v1.1</span>
+      <span>2026-12-21</span>
       <span>范围：真机闭环 + 核心体验</span>
       <span>共 19 项待办</span>
     </div>
@@ -572,18 +617,19 @@
         <h2>本期做 <span class="tag">IN</span></h2>
         <ul>
           <li>真机固件闭环：BLE 配网、传感器、喝水判定、设备事件与命令、提醒播放。</li>
-          <li>核心体验：坐姿拍照与云端判定、语音四来源、App 离线历史、归零/校准。</li>
+          <li>核心体验：坐姿拍照与推理判定（当前为 Mac 局域网推理服务）、语音四来源、App 离线历史、归零/校准。</li>
           <li>完善项：真实 OTA、安全加固、管理端业务看板、验收材料。</li>
-          <li>保持现有 Demo 口径：App 薄客户端，喝水判定在设备、坐姿判定在云端，业务数据过服务器。</li>
+          <li><strong>账号体系：</strong>邮箱验证码免密登录，未注册自动建号；管理端用户列表与多管理员；邮件认领码/绑定码绑定、每用户与每设备 MQTT 一机一密；共享 <code>APP_API_TOKEN</code> 与 MQTT <code>app</code> 账号已下线。</li>
+          <li>保持现有 Demo 口径：App 薄客户端，喝水判定在设备、坐姿判定在服务端（当前 Mac 局域网推理服务），业务数据过服务器。</li>
         </ul>
-        <p class="scope-note">虚拟硬件链路已经可用于联调后端与 App；真机传感器精度和真实网络行为仍需 P0 验证。</p>
+        <p class="scope-note">真机 1.0.5 已直连 MQTT 并打通配网/喝水/提醒/校准；传感器标定、10 次喝水验收、坐姿准确率、离线与 OTA 仍待补。</p>
       </div>
       <div class="card scope-out" id="out">
         <h2>本期不做 <span class="tag">OUT</span></h2>
         <ul>
           <li><strong>Android 真机验证</strong></li>
           <li><strong>正式签名与上架</strong>（Android/iOS 商店发布）</li>
-          <li><strong>账号 / 登录 / 多人 / 家庭</strong></li>
+          <li><strong>多人 / 家庭共享设备</strong></li>
           <li><strong>多设备管理</strong></li>
           <li><strong>消息推送</strong></li>
           <li><strong>摄像头实时预览</strong></li>
@@ -603,12 +649,13 @@
       <p>以下能力已可用于演示和后续开发，不在 Backlog 中重复计数。</p>
     </div>
     <div class="baseline">
-      <div><span><strong>虚拟硬件：</strong>双模型 MQTT 在线/心跳/模拟 OTA，喝水/坐姿/水质/提醒事件。</span></div>
-      <div><span><strong>后端：</strong>app API、业务表、提醒调度、命令代理、app state 发布。</span></div>
-      <div><span><strong>管理端：</strong>设备/固件/OTA/事件/审计，设备详情今日业务数据。</span></div>
-      <div><span><strong>App：</strong>真实模式 REST + MQTT、设备选择绑定、喝水/水质/坐姿/提醒页、设置/语音元数据。</span></div>
-      <div><span><strong>部署：</strong>本机 lab 与腾讯云 8080；本机/云端 App 数据 E2E 均通过。</span></div>
-      <div><span><strong>文档：</strong>MQTT 契约、App API、管理端 API、安全边界、验收清单。</span></div>
+      <div><span><strong>虚拟硬件：</strong>双模型 MQTT 在线/心跳/模拟 OTA，喝水/坐姿/水质/提醒事件（Wokwi / sb-sim，仅回归用）。</span></div>
+      <div><span><strong>后端：</strong>app API、业务表、提醒调度、命令代理、app state 发布；每设备/每用户 MQTT dynsec 凭证；设备接入任务；邮箱验证码（登录、认领、管理员）。</span></div>
+      <div><span><strong>管理端：</strong>设备/固件/OTA/事件/审计/用户/设备接入/验证码记录临时页，设备详情今日业务数据；邮箱验证码登录与多管理员。</span></div>
+      <div><span><strong>App：</strong>真实模式 REST + MQTT、邮箱验证码登录、邮件认领码绑定（旧绑定码兜底）、BLE 配网、喝水/水质/坐姿/提醒页、坐姿截图回看、空杯归零/砝码校准、语音内置/文字/录音。</span></div>
+      <div><span><strong>真机固件：</strong><code>smart-bottle-s3</code> 1.0.5 直连 MQTT，心跳带重量/TDS，秤上喝水判定，命令 <code>posture_check</code>/<code>measure_water</code>/<code>tare_weight</code>/<code>calibrate_weight</code>，提醒 WAV + 兜底音与回执。</span></div>
+      <div><span><strong>部署：</strong>本机 lab 与腾讯云 8080；本机/云端 App 数据 E2E 通过；真机 Android 接入闭环 2026-12-15 实测。</span></div>
+      <div><span><strong>文档：</strong>MQTT 契约、App API、账号体系、接入流程、管理端 API、安全边界、验收清单、待验证 TODO。</span></div>
     </div>
   </section>
 
@@ -616,26 +663,95 @@
     <div class="section-head">
       <div class="kicker">Sequence</div>
       <h2 id="milestones-title">三个里程碑</h2>
-      <p>先让真机产生可信数据，再补产品体验，最后做完善与验收。</p>
+      <p>先让真机产生可信数据，再补产品体验，最后做完善与验收。按 2026-12-21 代码核对：固件 <code>smart-bottle-s3</code> 1.0.5，App 0.5.0+4；目标/退出条件按当前实现口径改写，每项列出已实测与缺口。</p>
     </div>
     <div class="milestones">
       <div class="milestone m1">
-        <div class="m-tag">M1 · P0</div>
+        <div class="m-head">
+          <div class="m-tag">M1 · P0</div>
+          <span class="m-status">进行中</span>
+        </div>
         <h3>真机基础闭环</h3>
-        <p>手机配网成功；真机心跳带齐四路数据；喝水、测水质、提醒、设置能从真机到 App。</p>
-        <div class="exit"><strong>退出条件：</strong>真机 10 次喝水 ≥9 次判对，四路数据有实测记录。</div>
+        <p>手机 BLE 配网成功；真机直连 MQTT，心跳带重量与 TDS 两路；秤上喝水判定、测水质、提醒、设置（静音/音量）从真机到 App。</p>
+        <div class="exit"><strong>退出条件（剩余）：</strong>真机连续 10 次喝水 ≥9 次判对；重量/TDS 实测与标定记录归档。</div>
+        <div class="m-details">
+          <div class="m-done">
+            <h4>已实测（FW-01 至 FW-06）</h4>
+            <ul>
+              <li>BLE 配网 + NVS：Android 真机 2026-12-15 扫描 <code>SB-S3-EE68</code> → 写入 2.4G Wi-Fi → 重启连网，NVS 回读一致（iOS 真机未验）。</li>
+              <li>真机直连 MQTT：1.0.1–1.0.5，NVS 一机一密 <code>client_id=device_id</code>，<code>hello/status/heartbeat/LWT</code>；1.0.3 起订阅命令/提醒/设置/OTA，1.0.5 增 <code>tare_weight</code>/<code>calibrate_weight</code>。</li>
+              <li>心跳两路：1.0.2 起带 <code>weight_g</code>（HX711）与 <code>tds_ppm</code>（ADS1115，DFRobot 25°C 曲线）。</li>
+              <li>秤上喝水判定：1.0.4 起 ±5 g 稳 3 s，降 ≥15 g 发 <code>drank</code>、升 ≥15 g 发 <code>refill</code>（1 g≈1 ml）；真机物理验证 2 次（拿走 ~85 g → <code>drank 85 ml</code>；放上 ~202 g → <code>refill 201 ml</code>）。</li>
+              <li>提醒播放：<code>reminder/command</code> 播 <code>audio_url</code> WAV，失败回落内置提示音；静音回 <code>skipped/muted</code>，成功回 <code>spoken</code>。</li>
+            </ul>
+          </div>
+          <div class="m-gap">
+            <h4>缺口</h4>
+            <ul>
+              <li>FW-02：仅重量/TDS 两路，水温（DS18B20）、浊度（SEN0189）未接线；TDS 未标准液标定、无温补（干探头漂移 78–225 ppm）；HX711 仅 200 g 单点（50 g 实测约 +2.2%，100/500 g 线性待补）。</li>
+              <li>FW-03：无「端起/放回」、20 min 离开、5 s 合并；10 次喝水验收未做。</li>
+              <li>FW-04：固件不发 <code>.../water</code> 事件（测水质走 <code>command/result</code>，水质随心跳）；断网不缓存、不补传。</li>
+              <li>FW-05：设备只消费 <code>settings.muted</code>/<code>volume</code>，不消费 <code>voices</code>（语音经 <code>reminder/command.audio_url</code> 下发播放）；时段/免打扰/每日上限仅服务端生效。</li>
+              <li>QA-01：验收记录未归档。</li>
+            </ul>
+          </div>
+        </div>
       </div>
       <div class="milestone m2">
-        <div class="m-tag">M2 · P1</div>
+        <div class="m-head">
+          <div class="m-tag">M2 · P1</div>
+          <span class="m-status">进行中</span>
+        </div>
         <h3>核心体验</h3>
-        <p>坐姿拍照上传与云端判定；语音四来源真实链路；断网可看历史；归零/校准真实可用。</p>
-        <div class="exit"><strong>退出条件：</strong>6 轮坐姿抽查可区分有人/无人/坐直/含胸；四类语音各跑通一次。</div>
+        <p>坐姿单帧拍照上传与服务端判定（当前为 Mac 局域网推理服务）；语音内置/录音链路与下发播放；空杯归零/砝码校准。</p>
+        <div class="exit"><strong>退出条件（剩余）：</strong>6 轮坐姿抽查可区分有人/无人/坐直/含胸（真机准确率未验）；文字 TTS、上传入口与审核口径补齐；离线历史、断网本地提醒未做。</div>
+        <div class="m-details">
+          <div class="m-done">
+            <h4>已实测（FW-07、POS-01、VOI-01/02 部分）</h4>
+            <ul>
+              <li>空杯归零 / 砝码校准：1.0.5 处理 <code>tare_weight</code>/<code>calibrate_weight</code>（<code>known_g</code> 10–5000 g），写 NVS <code>hx711/offset|scale</code>；App 设备页走真实 API；2026-12-15 真机实测 tare 1.6 s、calibrate(200) 2.1 s，空托盘拒绝 <code>scale_invalid_weight</code>。</li>
+              <li>坐姿拍照上传：<code>posture_check</code> 抓 1 帧 JPEG → POST Mac 推理服务 → 非 <code>none</code> 时把同一帧 multipart 上传 <code>/api/v1/app/posture/snapshot</code>，App 可回看截图；真实空景返回 <code>none</code>，模拟 slouch 走通 <code>posture_records</code>/帧/提醒。</li>
+              <li>语音内置 + 录音：内置语音带预置 WAV、可试听；录音为 App 16 kHz 单声道 16-bit PCM WAV（试听/重录、multipart 上传），后端落盘并限制 ≤2 MB / ≤120 s。</li>
+              <li>语音下发与播放：后端 <code>reminder/command</code> 带选中语音 <code>audio_url</code>（<code>/api/v1/device/voices/{id}.wav</code>），固件播放并回 <code>spoken</code>。</li>
+            </ul>
+          </div>
+          <div class="m-gap">
+            <h4>缺口</h4>
+            <ul>
+              <li>POS-02：推理服务 <code>tools/posture_lab/posture_service.py</code> 跑在 Mac 局域网 <code>:8090/infer</code>（MediaPipe，单帧，无校准基线）；未上云，5 帧多数票未接入；10 人准确率 ≥85%、误报 ≤1 次/小时未验。</li>
+              <li>POS-03：产品机位复测未做；真机坐姿准确率仍未验证。</li>
+              <li>VOI-01：文字来源只存文本元数据（服务端无 TTS）；后端接受 <code>source=upload</code> 但 App 来源选择只有内置/文字/录音，无选择文件入口；内容审核与审核失败保留输入未做；全程 ≤2 分钟未计时。</li>
+              <li>APP-01：App 本地只缓存 auth/device/settings/voices，喝水/水质/坐姿历史每次走 API，无 7 天离线缓存与联网补齐。</li>
+              <li>FW-08：固件无本地提醒定时与离线事件队列，断网不出声、不补传。</li>
+            </ul>
+          </div>
+        </div>
       </div>
       <div class="milestone m3">
-        <div class="m-tag">M3 · P2</div>
+        <div class="m-head">
+          <div class="m-tag">M3 · P2</div>
+          <span class="m-status">未开始（SEC-01 部分完成）</span>
+        </div>
         <h3>完善与验收</h3>
-        <p>真实 OTA 可回滚；安全加固；管理端业务看板；四项验收材料齐备。</p>
-        <div class="exit"><strong>退出条件：</strong>真机 OTA 成功/失败/断电场景可复现，验收记录与演示材料归档。</div>
+        <p>真机 OTA 可回滚；安全加固；管理端业务看板；验收材料。</p>
+        <div class="exit"><strong>退出条件：</strong>真机 OTA 成功/失败/断电场景可复现；TLS/固件签名/安全启动；独立业务事件页与今日看板；验收记录与演示材料归档。</div>
+        <div class="m-details">
+          <div class="m-done">
+            <h4>已完成</h4>
+            <ul>
+              <li>SEC-01 部分：每设备 MQTT 一机一密（接入任务生成 32 位 hex 密码写入 NVS <code>prov</code>，dynsec 建同名 client 仅授 <code>devices/&lt;id&gt;/#</code>；未设 <code>MQTT_DEVICE_PASSWORD</code> 时删除共享 <code>device</code> 客户端）；App 每用户 MQTT 凭证；管理端邮箱验证码登录 + 多管理员。</li>
+            </ul>
+          </div>
+          <div class="m-gap">
+            <h4>缺口</h4>
+            <ul>
+              <li>FW-09：固件收到 <code>ota/command</code> 仅记日志（<code>ignored (data transfer not implemented)</code>）；只有模拟器 OTA 状态机。</li>
+              <li>SEC-01 余项：全链路 TLS（当前 <code>ws://</code> 明文）、固件签名/安全启动、吊销后真机重连验证。</li>
+              <li>ADM-01：只有设备详情「今日业务数据」+ 最近业务事件；无独立业务事件页与全局今日看板。</li>
+              <li>QA-02：喝水、坐姿、换声音、断网四项记录与演示材料未归档。</li>
+            </ul>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -665,31 +781,31 @@
             <td class="accept">App 绑定后搜索设备 → 写入 SSID/密码 → 设备存 NVS → 重启仍连；换网不重烧；失败保留表单可重试。</td>
             <td class="owner">App 配网页、固件 Wi-Fi</td>
             <td class="owner">固件 / App</td>
-            <td><span class="status dev">已实现，待真机验收</span></td>
+            <td><span class="status qa wrap">已实现，Android 真机已验；iOS 待验</span></td>
           </tr>
           <tr>
             <td class="id">FW-02</td>
-            <td class="feature"><strong>传感器采样与标定</strong><span>TDS、浊度、称重、温度、超声</span></td>
-            <td class="accept">四路数据进 heartbeat；与标准液、砝码、温度计对比误差在可接受范围；校准流程可复现并留记录。</td>
+            <td class="feature"><strong>传感器采样与标定</strong><span>心跳已带重量/TDS 两路</span></td>
+            <td class="accept">心跳已带重量（<code>weight_g</code>）与 TDS（<code>tds_ppm</code>）两路；水温/浊度当前板无传感器、本期不接；TDS 用标准液标定+温补，HX711 100/500 g 线性与标定记录。</td>
             <td class="owner">硬件装配、标定液/砝码</td>
             <td class="owner">硬件 / 固件</td>
-            <td><span class="status dev">待开发</span></td>
+            <td><span class="status int wrap">部分实现（重量/TDS 已入心跳；标定与水温/浊度未做）</span></td>
           </tr>
           <tr>
             <td class="id">FW-03</td>
-            <td class="feature"><strong>喝水判定规则</strong><span>设备本地判定，断网可记</span></td>
-            <td class="accept">10 次喝水 ≥9 次判对，含“端起没喝”不计次；按 15g 触发、稳 1s、20min 窗、±5g、放回稳 3s、5s 合并、重启读回。</td>
+            <td class="feature"><strong>喝水判定规则</strong><span>秤上直接喝/倒，±5 g 稳 3 s</span></td>
+            <td class="accept">10 次喝水 ≥9 次判对；当前固件 1.0.4 按秤上直接喝/倒规则：±5 g 稳 3 s、相对基线 ≥15 g 触发 <code>drank</code>/<code>refill</code>（1 g≈1 ml）、归零校准后重建基线；无端起/20 min/5 s 合并。</td>
             <td class="owner">FW-02、称重结构</td>
             <td class="owner">固件 / 产品</td>
-            <td><span class="status dev">待开发</span></td>
+            <td><span class="status int wrap">已实现（秤上直接喝/倒），10 次验收待做</span></td>
           </tr>
           <tr>
             <td class="id">FW-04</td>
-            <td class="feature"><strong>设备业务事件与命令</strong><span>drink / water / command / result / reminder</span></td>
-            <td class="accept">真机按契约发事件与命令结果；App/管理端 2 秒内可见；断网事件补传不覆盖。</td>
+            <td class="feature"><strong>设备业务事件与命令</strong><span>hello / status / heartbeat / drink / reminder / command</span></td>
+            <td class="accept">真机按契约发 <code>hello/status/heartbeat/drink/reminder/command/result</code>；App/管理端 2 秒内可见；断网事件补传不覆盖。</td>
             <td class="owner">FW-02/03、MQTT 契约</td>
             <td class="owner">固件 / 后端</td>
-            <td><span class="status int">待联调</span></td>
+            <td><span class="status int wrap">已联调（真机直连 MQTT，1.0.5）；缺 <code>.../water</code> 事件与断网补传</span></td>
           </tr>
           <tr>
             <td class="id">FW-05</td>
@@ -697,7 +813,7 @@
             <td class="accept">App 修改后设备实际生效；设置 retained 重连补发；语音 ID 与设备播放一致。</td>
             <td class="owner">FW-04、settings topic</td>
             <td class="owner">固件 / App</td>
-            <td><span class="status int">待联调</span></td>
+            <td><span class="status int wrap">部分实现：<code>muted</code>/<code>volume</code> 生效；设备不消费 <code>voices</code>，语音按 <code>reminder/command.audio_url</code> 下发</span></td>
           </tr>
           <tr>
             <td class="id">FW-06</td>
@@ -705,12 +821,12 @@
             <td class="accept">收到 reminder/command 播放当前语音或内置兜底音；静音时连兜底音也不播；App 提醒计数增长。</td>
             <td class="owner">FW-05、音频硬件</td>
             <td class="owner">固件 / 硬件</td>
-            <td><span class="status dev">待开发</span></td>
+            <td><span class="status qa wrap">已实现，真机已验（2026-12-15）</span></td>
           </tr>
           <tr>
             <td class="id">QA-01</td>
-            <td class="feature"><strong>真机基础验收</strong><span>四路读数 + 10 次喝水 + 断网记录</span></td>
-            <td class="accept">形成验收记录：四路实测数据、10 次喝水结果、拔网记录与恢复表现。</td>
+            <td class="feature"><strong>真机基础验收</strong><span>重量/TDS 实测 + 10 次喝水 + 断网记录</span></td>
+            <td class="accept">形成验收记录：重量/TDS 实测与标定、10 次喝水结果、拔网记录与恢复表现。</td>
             <td class="owner">FW-01 至 FW-06</td>
             <td class="owner">产品 / 硬件</td>
             <td><span class="status qa">待验收</span></td>
@@ -742,19 +858,19 @@
         <tbody>
           <tr>
             <td class="id">POS-01</td>
-            <td class="feature"><strong>坐姿拍照上传</strong><span>抽查命令触发 5 帧一组</span></td>
-            <td class="accept">命令触发拍照并按组上传；无人返回 none；只传判定所需数据，不传原图/关键点。</td>
+            <td class="feature"><strong>坐姿拍照上传</strong><span>抽查命令触发 1 帧抓拍</span></td>
+            <td class="accept">命令触发抓 1 帧 JPEG；无人返回 none；判定所需帧上传后端供 App 回看（<code>/api/v1/app/posture/snapshot</code>）。</td>
             <td class="owner">摄像头、FW-04</td>
             <td class="owner">固件 / 算法</td>
-            <td><span class="status dev">待开发</span></td>
+            <td><span class="status qa wrap">已实现（单帧抓拍 + 快照回看）</span></td>
           </tr>
           <tr>
             <td class="id">POS-02</td>
-            <td class="feature"><strong>云端坐姿推理服务</strong><span>5 张多数票与可信度</span></td>
+            <td class="feature"><strong>坐姿推理服务（当前 Mac 局域网）</strong><span>MediaPipe 单帧分类与可信度</span></td>
             <td class="accept">返回 upright / slouch / none、score、confidence；App 与设备收到同一结论；10 人准确率 ≥85%、误报 ≤1 次/小时。</td>
             <td class="owner">POS-01、后端</td>
             <td class="owner">算法 / 后端</td>
-            <td><span class="status dev">待开发</span></td>
+            <td><span class="status int wrap">部分实现：Mac 本机 <code>posture_service.py:8090</code>；未上云、多数票与准确率未验</span></td>
           </tr>
           <tr>
             <td class="id">POS-03</td>
@@ -770,15 +886,15 @@
             <td class="accept">四类各跑通一次，全程 ≤2 分钟；试听前置；审核失败保留输入；统一音频规格与时长上限。</td>
             <td class="owner">App、后端、审核标准</td>
             <td class="owner">App / 后端</td>
-            <td><span class="status dev">待开发</span></td>
+            <td><span class="status int wrap">部分实现：内置/录音已通；文字无 TTS、上传无入口、审核未做</span></td>
           </tr>
           <tr>
             <td class="id">VOI-02</td>
-            <td class="feature"><strong>语音下发与设备播放</strong><span>选中语音一次下发长期可用</span></td>
-            <td class="accept">选中语音经 settings 下发，设备播放；断线重连补发；不下发原文件，设备只认统一规格。</td>
+            <td class="feature"><strong>语音下发与设备播放</strong><span><code>reminder/command</code> 带 <code>audio_url</code> 下发播放</span></td>
+            <td class="accept">选中语音经 <code>reminder/command.audio_url</code> 下发播放；重连补发；设备只认统一 WAV 规格。</td>
             <td class="owner">VOI-01、FW-05/06</td>
             <td class="owner">固件 / 后端</td>
-            <td><span class="status int">待联调</span></td>
+            <td><span class="status qa wrap">已实现（真机 1.0.5 播放预置 WAV 成功）</span></td>
           </tr>
           <tr>
             <td class="id">APP-01</td>
@@ -786,15 +902,15 @@
             <td class="accept">断网可看最近 7 天喝水/水质/坐姿；重启后仍在；联网后补齐并处理冲突。</td>
             <td class="owner">App 本地缓存</td>
             <td class="owner">App</td>
-            <td><span class="status dev">待开发</span></td>
+            <td><span class="status dev wrap">待开发（本地只缓存 auth/device/settings/voices）</span></td>
           </tr>
           <tr>
             <td class="id">FW-07</td>
             <td class="feature"><strong>空杯归零 / 砝码校准</strong><span>设备页操作真实写设备</span></td>
-            <td class="accept">空杯归零、砝码校准结果重启保留；异常/超范围有提示；与后台重量读数一致。</td>
+            <td class="accept">空杯归零、砝码校准结果重启保留（NVS <code>hx711</code>）；异常/超范围有提示；与后台重量读数一致。</td>
             <td class="owner">FW-02、砝码</td>
             <td class="owner">固件 / 硬件</td>
-            <td><span class="status dev">待开发</span></td>
+            <td><span class="status qa wrap">已实现，真机已验（2026-12-15）</span></td>
           </tr>
           <tr>
             <td class="id">FW-08</td>
@@ -802,7 +918,7 @@
             <td class="accept">拔网后设备仍按本地节拍用兜底音提醒；联网后补传提醒事件，App 计数一致。</td>
             <td class="owner">FW-06</td>
             <td class="owner">固件</td>
-            <td><span class="status dev">待开发</span></td>
+            <td><span class="status dev wrap">待开发（固件无本地定时与离线队列）</span></td>
           </tr>
         </tbody>
       </table>
@@ -835,15 +951,15 @@
             <td class="accept">1.0 → 1.1 真机升级成功；坏包/断电不砖；失败可回滚；管理端看到进度与结果。</td>
             <td class="owner">FW-04、分区表</td>
             <td class="owner">固件 / 后端</td>
-            <td><span class="status dev">待开发</span></td>
+            <td><span class="status dev wrap">待开发（固件 <code>ota/command</code> 仅记日志）</span></td>
           </tr>
           <tr>
             <td class="id">SEC-01</td>
             <td class="feature"><strong>安全加固</strong><span>HTTPS/wss、每设备凭证、固件签名</span></td>
-            <td class="accept">共享 token/账号下线；每设备 MQTT 凭证或 mTLS；固件签名/安全启动；全链路 TLS。</td>
+            <td class="accept">共享 token/账号已下线；每设备 MQTT 一机一密已做；余下：全链路 TLS、固件签名/安全启动、吊销后真机重连验证。</td>
             <td class="owner">产品化排期</td>
             <td class="owner">后端 / 固件</td>
-            <td><span class="status wait">待排期</span></td>
+            <td><span class="status wait wrap">部分完成，余项待排期</span></td>
           </tr>
           <tr>
             <td class="id">ADM-01</td>
@@ -851,7 +967,7 @@
             <td class="accept">独立业务事件页与今日看板；筛选/分页可用；与 App 数据一致；无 console 错误。</td>
             <td class="owner">后端业务表</td>
             <td class="owner">管理端 / 后端</td>
-            <td><span class="status dev">待开发</span></td>
+            <td><span class="status dev wrap">待开发（现仅设备详情今日业务数据）</span></td>
           </tr>
           <tr>
             <td class="id">QA-02</td>
@@ -879,9 +995,9 @@
   </section>
 
   <footer>
-    <div>口径：喝水判定在设备，坐姿判定在云端，App 只展示；业务数据过服务器，App 不订阅设备 topic。</div>
+    <div>口径：喝水判定在设备，坐姿判定在服务端（当前为 Mac 局域网 <code>posture_service.py</code>），App 只展示；业务数据过服务器，App 不订阅设备 topic。</div>
     <div>本清单只列剩余功能；已完成基线不作为交付项。不做项不进入排期。</div>
-    <div>智能饮水瓶 Backlog · v1.0 · 2026-12-07 · 源文件 <code>docs/backlog/current-phase.html</code></div>
+    <div>智能饮水瓶 Backlog · v1.1 · 2026-12-21 · 源文件 <code>docs/backlog/current-phase.html</code></div>
   </footer>
 </div>
 
