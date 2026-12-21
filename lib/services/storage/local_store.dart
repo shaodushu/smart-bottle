@@ -16,6 +16,7 @@ class LocalStore {
   static const voicesKey = 'sb.voices.v1';
   static const deviceKey = 'sb.device.v1';
   static const authKey = 'sb.auth.v1';
+  static const cameraHostKey = 'sb.camera_host.v1';
 
   AppSettings loadSettings() {
     final raw = _prefs.getString(settingsKey);
@@ -68,7 +69,24 @@ class LocalStore {
   Future<bool> saveDevice(Device device) =>
       _prefs.setString(deviceKey, jsonEncode(device.toJson()));
 
-  Future<bool> clearDevice() => _prefs.remove(deviceKey);
+  Future<bool> clearDevice() async {
+    await _prefs.remove(cameraHostKey);
+    return _prefs.remove(deviceKey);
+  }
+
+  String? loadCameraHost() {
+    final raw = _prefs.getString(cameraHostKey)?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    return raw;
+  }
+
+  Future<bool> saveCameraHost(String host) {
+    final trimmed = host.trim();
+    if (trimmed.isEmpty) return _prefs.remove(cameraHostKey);
+    return _prefs.setString(cameraHostKey, trimmed);
+  }
+
+  Future<bool> clearCameraHost() => _prefs.remove(cameraHostKey);
 
   AuthSession? loadAuth() {
     final raw = _prefs.getString(authKey);
@@ -97,6 +115,7 @@ class LocalStore {
   Future<void> clearUserData() async {
     await _prefs.remove(authKey);
     await _prefs.remove(deviceKey);
+    await _prefs.remove(cameraHostKey);
     await _prefs.remove(settingsKey);
     await _prefs.remove(voicesKey);
   }

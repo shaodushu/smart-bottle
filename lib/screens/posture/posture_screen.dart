@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/posture.dart';
+import '../../providers/camera_provider.dart';
 import '../../providers/dependency_providers.dart';
+import '../../providers/device_provider.dart';
 import '../../providers/posture_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../utils/copywriting.dart';
@@ -20,6 +22,7 @@ import '../../widgets/app_list.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/camera_host_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/mascot_view.dart';
 import '../../widgets/sketch/hand_number.dart';
@@ -386,7 +389,7 @@ class _RecordRowState extends ConsumerState<_RecordRow> {
   }
 }
 
-/// 实时画面：约 1 秒刷新一帧；点「关闭」退出。
+/// 实时画面：优先局域网直连设备 /jpg（未配置时自动扫描），约 1 秒刷新一帧。
 class _LiveFrameDialog extends ConsumerStatefulWidget {
   const _LiveFrameDialog();
 
@@ -398,25 +401,64 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
   Uint8List? _bytes;
   String? _error;
   bool _loading = true;
+  bool _scanning = false;
+  bool _inFlight = false;
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _initAndStart();
+  }
+
+  Future<void> _initAndStart() async {
+    final host = ref.read(cameraHostProvider);
+    if (host == null || host.isEmpty) {
+      await _autoScan();
+    }
+    if (!mounted) return;
+    await _load();
+    if (!mounted) return;
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _load());
   }
 
+  Future<void> _autoScan() async {
+    if (_scanning) return;
+    setState(() {
+      _scanning = true;
+      _loading = true;
+      _error = null;
+    });
+    final deviceId = ref.read(deviceProvider).id;
+    await ref
+        .read(cameraHostProvider.notifier)
+        .autoDiscover(expectedDeviceId: deviceId);
+    if (!mounted) return;
+    setState(() {
+      _scanning = false;
+    });
+  }
+
   Future<void> _load() async {
+    if (_scanning || _inFlight) return;
+    _inFlight = true;
     try {
-      final bytes = await ref.read(repositoryProvider).postureLiveImage();
+      final host = ref.read(cameraHostProvider);
+      Uint8List? bytes;
+      if (host != null && host.isNotEmpty) {
+        bytes = await ref.read(lanCameraClientProvider).fetchJpeg(host);
+      } else {
+        bytes = await ref.read(repositoryProvider).postureLiveImage();
+      }
       if (!mounted) return;
       setState(() {
         if (bytes != null && bytes.isNotEmpty) {
           _bytes = bytes;
           _error = null;
         } else if (_bytes == null) {
-          _error = '摄像头暂时没响应';
+          _error = (host != null && host.isNotEmpty)
+              ? '无法连接 $host，请确认与设备在同一 Wi-Fi，或点「地址」重扫'
+              : '未找到局域网摄像头，请确认与设备在同一 Wi-Fi 或点「地址」填写 IP';
         }
         _loading = false;
       });
@@ -426,7 +468,20 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
         if (_bytes == null) _error = '实时画面获取失败';
         _loading = false;
       });
+    } finally {
+      _inFlight = false;
     }
+  }
+
+  Future<void> _configureHost() async {
+    final result = await showCameraHostDialog(context, ref);
+    if (result == null || !mounted) return;
+    setState(() {
+      _bytes = null;
+      _error = null;
+      _loading = true;
+    });
+    await _load();
   }
 
   @override
@@ -438,10 +493,24 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final host = ref.watch(cameraHostProvider);
+    final statusHint = _scanning
+        ? '正在扫描局域网内的摄像头…'
+        : _error ??
+              (host != null && host.isNotEmpty
+                  ? '局域网直连 $host · 约 1 秒刷新一次'
+                  : '约 1 秒刷新一次');
     return AppDialog(
       title: '实时画面',
       seed: 11,
       actions: [
+        AppButton(
+          label: '地址',
+          variant: AppButtonVariant.ghost,
+          height: 44,
+          expand: true,
+          onPressed: _scanning ? null : _configureHost,
+        ),
         AppButton(
           label: '关闭',
           height: 44,
@@ -464,11 +533,13 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
                     )
                   : Container(
                       color: tokens.card,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       alignment: Alignment.center,
-                      child: _loading
+                      child: (_loading || _scanning)
                           ? const CupertinoActivityIndicator()
                           : Text(
                               _error ?? '暂无画面',
+                              textAlign: TextAlign.center,
                               style: TextStyle(fontSize: 13, color: tokens.sub),
                             ),
                     ),
@@ -476,7 +547,8 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
           ),
           const SizedBox(height: 8),
           Text(
-            _error ?? '约 1 秒刷新一次',
+            statusHint,
+            textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, color: tokens.sub),
           ),
         ],

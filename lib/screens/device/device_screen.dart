@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../providers/camera_provider.dart';
 import '../../providers/device_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../router/route_paths.dart';
@@ -17,6 +18,7 @@ import '../../widgets/app_section_label.dart';
 import '../../widgets/app_slider.dart';
 import '../../widgets/app_switch.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/camera_host_dialog.dart';
 import '../../widgets/empty_state.dart';
 
 class DeviceScreen extends ConsumerStatefulWidget {
@@ -40,6 +42,7 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
     final tokens = context.tokens;
     final settings = ref.watch(settingsProvider);
     final device = ref.watch(deviceProvider);
+    final cameraHost = ref.watch(cameraHostProvider);
     final offline = !device.online;
 
     if (!device.paired) {
@@ -220,6 +223,32 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
             ),
           ],
         ),
+        const AppSectionLabel('摄像头'),
+        AppList(
+          children: [
+            AppListRow(
+              title: '局域网地址',
+              subtitle: '同 Wi-Fi 下直连摄像头查看实时画面',
+              isLast: true,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    cameraHost ?? '自动扫描',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(width: 2),
+                  AppIcon(
+                    AppIcons.chevronRight,
+                    size: 18,
+                    color: tokens.sub,
+                  ),
+                ],
+              ),
+              onTap: _editCameraHost,
+            ),
+          ],
+        ),
         const SizedBox(height: 12),
         AppButton(
           label: '重新配网 / 添加设备',
@@ -312,6 +341,16 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
       showAppToast(context, '校准完成：$label g', tone: AppToastTone.success);
     } else {
       showAppToast(context, message, tone: AppToastTone.error);
+    }
+  }
+
+  Future<void> _editCameraHost() async {
+    final result = await showCameraHostDialog(context, ref);
+    if (result == null || !mounted) return;
+    if (result.isEmpty) {
+      showAppToast(context, '已清除摄像头地址，将自动扫描');
+    } else {
+      showAppToast(context, '摄像头地址已设为 $result', tone: AppToastTone.success);
     }
   }
 

@@ -118,7 +118,7 @@
 #define ADS1115_CONFIG_AIN1 0xD383
 
 #define PART_BOUNDARY "123456789000000000000987654321"
-#define FW_VERSION "1.0.5"
+#define FW_VERSION "1.0.7"
 #define MODEL "smart-bottle-s3"
 #define CHIP "esp32s3"
 // Mac posture inference helper (tools/posture_lab/posture_service.py).
@@ -153,6 +153,7 @@ static httpd_handle_t server = NULL;
 static httpd_handle_t audioServer = NULL;
 static SemaphoreHandle_t cameraLock = NULL;
 static SemaphoreHandle_t audioLock = NULL;
+static SemaphoreHandle_t provLock = NULL;
 static size_t psramSize = 0;
 static uint16_t frameWidth = 0;
 static uint16_t frameHeight = 0;
@@ -237,6 +238,7 @@ static Preferences wifiPrefs;
 static String wifiSsid;
 static String wifiPass;
 static bool wifiStaConnected = false;
+static bool wifiCredsFromNvs = false;
 
 // Load credentials written by the App first; secrets.h is the factory fallback
 // for this prototype board. NVS always wins so a re-provision does not get
@@ -246,6 +248,7 @@ static void loadWifiCredentials() {
   wifiSsid = wifiPrefs.getString("ssid", "");
   wifiPass = wifiPrefs.getString("pass", "");
   if (wifiSsid.length() > 0) {
+    wifiCredsFromNvs = true;
     logLine("# wifi creds from nvs ssid=%s", wifiSsid.c_str());
     return;
   }
@@ -349,6 +352,9 @@ static void loadProvisioningIdentity() {
       provDeviceId.c_str(), provApiBase.c_str(), provMqttUri.c_str(),
       provActivationToken.length() > 0 ? "set" : "missing",
       provMqttPass.length() > 0 ? "set" : "missing");
+  if (provPostureUrl.length() > 0) {
+    logLine("# prov posture_url=%s", provPostureUrl.c_str());
+  }
 }
 
 static bool activateDeviceOnce() {
@@ -1155,6 +1161,8 @@ static esp_err_t jpgHandler(httpd_req_t *req) {
   httpd_resp_set_type(req, "image/jpeg");
   httpd_resp_set_hdr(req, "Content-Disposition", "inline; filename=capture.jpg");
   httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "Connection", "close");
   esp_err_t res = httpd_resp_send(req, (const char *)fb->buf, fb->len);
   esp_camera_fb_return(fb);
   if (cameraLock != NULL) xSemaphoreGive(cameraLock);
@@ -1217,9 +1225,7 @@ static esp_err_t streamHandler(httpd_req_t *req) {
 }
 
 static esp_err_t statusHandler(httpd_req_t *req) {
-  char buf[192];
-  // Keep the String alive for the snprintf: toString().c_str() on a temporary
-  // would dangle.
+  // Keep the String alive while building JSON.
   String ip = "";
   int rssi = 0;
   if (WiFi.getMode() & WIFI_MODE_AP) {
@@ -1228,13 +1234,29 @@ static esp_err_t statusHandler(httpd_req_t *req) {
     ip = WiFi.localIP().toString();
     rssi = WiFi.RSSI();
   }
-  snprintf(
-      buf, sizeof(buf),
-      "{\"wifi\":\"%s\",\"rssi\":%d,\"psram\":%u,\"frames\":%u,\"fps\":%.1f}",
-      ip.c_str(), rssi, (unsigned)psramSize, (unsigned)framesServed, streamFps);
+  String payload;
+  payload.reserve(256);
+  payload += "{\"model\":\"";
+  payload += MODEL;
+  payload += "\",\"fw_version\":\"";
+  payload += FW_VERSION;
+  payload += "\",\"device_id\":\"";
+  payload += jsonEscape(provDeviceId);
+  payload += "\",\"wifi\":\"";
+  payload += jsonEscape(ip);
+  payload += "\",\"rssi\":";
+  payload += String(rssi);
+  payload += ",\"psram\":";
+  payload += String((unsigned long)psramSize);
+  payload += ",\"frames\":";
+  payload += String((unsigned long)framesServed);
+  payload += ",\"fps\":";
+  payload += String(streamFps, 1);
+  payload += "}";
   httpd_resp_set_type(req, "application/json");
   httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-  return httpd_resp_send(req, buf, HTTPD_RESP_USE_STRLEN);
+  httpd_resp_set_hdr(req, "Connection", "close");
+  return httpd_resp_send(req, payload.c_str(), payload.length());
 }
 
 static esp_err_t indexHandler(httpd_req_t *req) {
@@ -1242,11 +1264,12 @@ static esp_err_t indexHandler(httpd_req_t *req) {
   return httpd_resp_send(
       req,
       "smart-bottle-s3\n/jpg  one frame\n/stream  MJPEG\n/status  JSON\n"
+      "/config  get/set runtime config (?posture_url=http://host:8090/infer)\n"
       "/tone  I2S test tone\n/play?scene=drink|posture&volume=0-100  reminder prompt\n"
       "/playurl?url=http://host/clip.wav&volume=0-100  stream WAV\n"
       "/weight  HX711 raw/grams; ?tare=1 zeroes, ?scale=<counts/g> calibrates\n"
       "/tds  ADS1115 AIN1 raw/mV\n"
-      "audio + weight + tds endpoints also on port 81 (usable while /stream is open)\n",
+      "status + config + audio + weight + tds endpoints also on port 81 (usable while /stream is open)\n",
       HTTPD_RESP_USE_STRLEN);
 }
 
@@ -2140,8 +2163,12 @@ static uint8_t *captureJpegCopy(size_t *lenOut) {
 }
 
 static String resolvePostureInferUrl() {
-  if (provPostureUrl.length() > 0) {
-    return provPostureUrl;
+  String overrideUrl;
+  if (provLock != NULL) xSemaphoreTake(provLock, portMAX_DELAY);
+  overrideUrl = provPostureUrl;
+  if (provLock != NULL) xSemaphoreGive(provLock);
+  if (overrideUrl.length() > 0) {
+    return overrideUrl;
   }
   String base = provApiBase;
   while (base.endsWith("/")) {
@@ -2161,6 +2188,73 @@ static String resolvePostureInferUrl() {
     return "";
   }
   return "http://" + host + ":" + String(POSTURE_INFER_PORT) + "/infer";
+}
+
+// Runtime configuration endpoint (registered on port 80 and 81):
+//   GET /config
+//   GET /config?posture_url=http://192.168.3.19:8090/infer
+//   GET /config?posture_url=          (clears override back to api_base:8090)
+//   GET /config?ble=1                 (starts BLE provisioning on demand)
+static esp_err_t configHandler(httpd_req_t *req) {
+  char query[384] = "";
+  char urlBuf[256] = "";
+  char bleBuf[8] = "";
+  bool hasQuery = httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK;
+  if (hasQuery &&
+      httpd_query_key_value(query, "posture_url", urlBuf, sizeof(urlBuf)) == ESP_OK) {
+    urlDecodeInPlace(urlBuf);
+    String nextUrl = String(urlBuf);
+    nextUrl.trim();
+    if (nextUrl.length() > 0 &&
+        !nextUrl.startsWith("http://") &&
+        !nextUrl.startsWith("https://")) {
+      httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "posture_url must start with http:// or https://");
+      return ESP_FAIL;
+    }
+    if (provLock != NULL) xSemaphoreTake(provLock, portMAX_DELAY);
+    if (provPrefs.begin("prov", false)) {
+      if (nextUrl.length() == 0) {
+        provPrefs.remove("posture_url");
+      } else {
+        provPrefs.putString("posture_url", nextUrl);
+      }
+      provPrefs.end();
+    }
+    provPostureUrl = nextUrl;
+    if (provLock != NULL) xSemaphoreGive(provLock);
+    logLine("# config posture_url=%s", nextUrl.length() > 0 ? nextUrl.c_str() : "(default)");
+  }
+  if (hasQuery &&
+      httpd_query_key_value(query, "ble", bleBuf, sizeof(bleBuf)) == ESP_OK &&
+      strcmp(bleBuf, "1") == 0) {
+    startBleProvisioning();
+  }
+
+  String stored;
+  if (provLock != NULL) xSemaphoreTake(provLock, portMAX_DELAY);
+  stored = provPostureUrl;
+  if (provLock != NULL) xSemaphoreGive(provLock);
+  String effective = resolvePostureInferUrl();
+
+  String payload;
+  payload.reserve(352);
+  payload += "{\"ok\":true,\"device_id\":\"";
+  payload += jsonEscape(provDeviceId);
+  payload += "\",\"model\":\"";
+  payload += MODEL;
+  payload += "\",\"fw_version\":\"";
+  payload += FW_VERSION;
+  payload += "\",\"posture_url\":\"";
+  payload += jsonEscape(stored);
+  payload += "\",\"effective_posture_url\":\"";
+  payload += jsonEscape(effective);
+  payload += "\",\"ble_active\":";
+  payload += bleStarted ? "true" : "false";
+  payload += "}";
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  httpd_resp_set_hdr(req, "Connection", "close");
+  return httpd_resp_send(req, payload.c_str(), payload.length());
 }
 
 static bool inferPostureFrame(const String &url, const uint8_t *jpg, size_t len,
@@ -2520,15 +2614,16 @@ static void reminderTask(void *arg) {
 static void startServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.server_port = 80;
-  config.max_uri_handlers = 10;
-  // MJPEG keeps one socket busy for a long time; the default 5 s send timeout
-  // would drop the stream between frames.
-  config.send_wait_timeout = 10;
+  config.max_uri_handlers = 12;
+  config.lru_purge_enable = true;
+  config.recv_wait_timeout = 3;
+  config.send_wait_timeout = 5;
 
   httpd_uri_t indexUri = {.uri = "/", .method = HTTP_GET, .handler = indexHandler, .user_ctx = NULL};
   httpd_uri_t jpgUri = {.uri = "/jpg", .method = HTTP_GET, .handler = jpgHandler, .user_ctx = NULL};
   httpd_uri_t streamUri = {.uri = "/stream", .method = HTTP_GET, .handler = streamHandler, .user_ctx = NULL};
   httpd_uri_t statusUri = {.uri = "/status", .method = HTTP_GET, .handler = statusHandler, .user_ctx = NULL};
+  httpd_uri_t configUri = {.uri = "/config", .method = HTTP_GET, .handler = configHandler, .user_ctx = NULL};
   httpd_uri_t toneUri = {.uri = "/tone", .method = HTTP_GET, .handler = toneHandler, .user_ctx = NULL};
   httpd_uri_t playUri = {.uri = "/play", .method = HTTP_GET, .handler = playHandler, .user_ctx = NULL};
   httpd_uri_t playUrlUri = {.uri = "/playurl", .method = HTTP_GET, .handler = playUrlHandler, .user_ctx = NULL};
@@ -2544,21 +2639,26 @@ static void startServer() {
   httpd_register_uri_handler(server, &jpgUri);
   httpd_register_uri_handler(server, &streamUri);
   httpd_register_uri_handler(server, &statusUri);
+  httpd_register_uri_handler(server, &configUri);
   httpd_register_uri_handler(server, &toneUri);
   httpd_register_uri_handler(server, &playUri);
   httpd_register_uri_handler(server, &playUrlUri);
   httpd_register_uri_handler(server, &weightUri);
   httpd_register_uri_handler(server, &tdsUri);
 
-  // Second HTTP server only for audio: /stream holds the main server's single
+  // Second HTTP server only for audio/control: /stream holds the main server's single
   // client slot while posture_lab is reading, so /playurl on port 80 would
   // queue behind it. Port 81 has its own task/sockets and stays responsive.
   httpd_config_t audioConfig = HTTPD_DEFAULT_CONFIG();
   audioConfig.server_port = 81;
   audioConfig.ctrl_port = config.ctrl_port + 1;
-  audioConfig.max_uri_handlers = 8;
-  audioConfig.send_wait_timeout = 10;
+  audioConfig.max_uri_handlers = 10;
+  audioConfig.lru_purge_enable = true;
+  audioConfig.recv_wait_timeout = 3;
+  audioConfig.send_wait_timeout = 5;
   if (httpd_start(&audioServer, &audioConfig) == ESP_OK) {
+    httpd_register_uri_handler(audioServer, &statusUri);
+    httpd_register_uri_handler(audioServer, &configUri);
     httpd_register_uri_handler(audioServer, &toneUri);
     httpd_register_uri_handler(audioServer, &playUri);
     httpd_register_uri_handler(audioServer, &playUrlUri);
@@ -2586,6 +2686,7 @@ void setup() {
   cameraLock = xSemaphoreCreateMutex();
   audioLock = xSemaphoreCreateMutex();
   hxLock = xSemaphoreCreateMutex();
+  provLock = xSemaphoreCreateMutex();
 
   // psramFound() is always true under CONFIG_SPIRAM_BOOT_INIT (the qio_opi
   // sdkconfig sets it), so ask the IDF driver for the real size instead.
@@ -2603,10 +2704,16 @@ void setup() {
   connectWifi();
   startActivationIfProvisioned();
   startMqttIfProvisioned();
-  // Advertise even when STA is already connected: the App writes WiFi at bind
-  // time, and that must also work for a board that still has a compile-time
-  // secrets.h SSID or a stale NVS entry.
-  startBleProvisioning();
+  // Only run BLE provisioning automatically when Wi-Fi STA is not connected
+  // with NVS credentials. Keeping BLE active alongside Wi-Fi forces ESP32-S3
+  // into BT/Wi-Fi coexistence modem sleep (~1 s RTT spikes & /jpg stalls).
+  // Re-provisioning while online can be triggered via /config?ble=1.
+  if (!wifiStaConnected || !wifiCredsFromNvs) {
+    startBleProvisioning();
+  } else {
+    WiFi.setSleep(false);
+    logLine("# ble skipped (wifi sta connected from nvs; /config?ble=1 to enable)");
+  }
   startServer();
 }
 
