@@ -6,7 +6,6 @@ import '../../config/app_config.dart';
 import '../../config/api_config.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/bootstrap_provider.dart';
-import '../../providers/device_provider.dart';
 import '../../router/route_paths.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_button.dart';
@@ -17,7 +16,10 @@ import 'auth_common.dart';
 import 'auth_widgets.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.next});
+
+  /// 登录成功后要回到的站内路径；为空时回首页。
+  final String? next;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -78,6 +80,46 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
   bool get _groupFocused => _emailFocus.hasFocus || _codeFocus.hasFocus;
 
+  /// 只接受站内绝对路径，避免被外部链接带偏；默认回首页。
+  String get _targetAfterLogin {
+    final next = widget.next;
+    if (next == null ||
+        !next.startsWith('/') ||
+        next.startsWith('//') ||
+        next == RoutePaths.login) {
+      return RoutePaths.home;
+    }
+    return next;
+  }
+
+  void _back() {
+    FocusScope.of(context).unfocus();
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(RoutePaths.home);
+    }
+  }
+
+  /// 登录成功后的去向：先回首页再 push 二级页，保证返回键能回到首页；
+  /// 底部 4 Tab 直接 go，保留 Shell 的 Tab 选择。
+  void _goAfterLogin() {
+    const shellRoutes = {
+      RoutePaths.home,
+      RoutePaths.drink,
+      RoutePaths.posture,
+      RoutePaths.settings,
+    };
+    final target = _targetAfterLogin;
+    final path = Uri.tryParse(target)?.path ?? target;
+    if (shellRoutes.contains(path)) {
+      context.go(target);
+    } else {
+      context.go(RoutePaths.home);
+      context.push(target);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
@@ -93,8 +135,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         );
         await ref.read(bootstrapProvider.notifier).refresh();
         if (!context.mounted) return;
-        final paired = ref.read(deviceProvider).paired;
-        context.go(paired ? RoutePaths.home : RoutePaths.addDevice);
+        _goAfterLogin();
       }
     });
 
@@ -104,6 +145,42 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         child: SafeArea(
           child: Column(
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Semantics(
+                    button: true,
+                    label: '返回',
+                    child: GestureDetector(
+                      onTap: _back,
+                      behavior: HitTestBehavior.opaque,
+                      child: SizedBox(
+                        height: 44,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AppIcon(
+                              AppIcons.backArrow,
+                              size: 18,
+                              color: tokens.sub,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '返回',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                                color: tokens.sub,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {

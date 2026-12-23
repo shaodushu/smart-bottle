@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../models/posture.dart';
 import '../../models/water.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/dependency_providers.dart';
 import '../../providers/device_provider.dart';
 import '../../providers/drink_provider.dart';
@@ -13,6 +14,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../providers/water_provider.dart';
 import '../../router/route_paths.dart';
+import '../../screens/auth/auth_common.dart';
 import '../../theme/app_layout.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_tokens.dart';
@@ -88,7 +90,12 @@ class HomeScreen extends ConsumerWidget {
       trailing: _HeaderIcon(
         icon: AppIcons.plus,
         label: '添加设备',
-        onTap: () => context.push(RoutePaths.addDevice),
+        onTap: () => requireLoginOr(
+          context,
+          loggedIn: ref.read(authProvider).isLoggedIn,
+          next: RoutePaths.addDevice,
+          onLoggedIn: () => context.push(RoutePaths.addDevice),
+        ),
       ),
       children: [
         Row(

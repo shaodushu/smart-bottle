@@ -77,7 +77,7 @@ class ProfileScreen extends ConsumerWidget {
           children: [
             AppListRow(
               title: '退出登录',
-              subtitle: '清空本机缓存，回到登录页',
+              subtitle: '清空本机缓存，回到首页',
               trailing: AppIcon(
                 AppIcons.squareArrowRight,
                 size: 18,
@@ -113,6 +113,6 @@ class ProfileScreen extends ConsumerWidget {
     if (confirmed != true || !context.mounted) return;
     await ref.read(deviceProvider.notifier).clearLocal();
     await ref.read(authProvider.notifier).logout();
-    if (context.mounted) context.go(RoutePaths.login);
+    if (context.mounted) context.go(RoutePaths.home);
   }
 }

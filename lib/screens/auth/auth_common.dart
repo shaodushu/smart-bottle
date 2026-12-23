@@ -46,4 +46,30 @@ String? validateEmail(String value) {
   return null;
 }
 
-void goLogin(BuildContext context) => context.go(RoutePaths.login);
+/// 登录页地址；带上 [next] 后，登录成功会回到该页面（如添加设备）。
+String loginLocation({String? next}) {
+  final hasNext = next != null && next.isNotEmpty;
+  return Uri(
+    path: RoutePaths.login,
+    queryParameters: hasNext ? {'next': next} : null,
+  ).toString();
+}
+
+/// 主动打开发登录页（可返回上一页），用于游客点击需要账号的入口。
+void openLogin(BuildContext context, {String? next}) {
+  context.push(loginLocation(next: next));
+}
+
+/// 需要登录的操作入口：已登录直接执行，未登录先去登录并在成功后回到目标页。
+void requireLoginOr(
+  BuildContext context, {
+  required bool loggedIn,
+  required String next,
+  required VoidCallback onLoggedIn,
+}) {
+  if (loggedIn) {
+    onLoggedIn();
+  } else {
+    openLogin(context, next: next);
+  }
+}

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../providers/auth_provider.dart';
 import '../../providers/camera_provider.dart';
 import '../../providers/device_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../router/route_paths.dart';
+import '../../screens/auth/auth_common.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/app_button.dart';
@@ -38,6 +40,15 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
     _volume = ref.read(settingsProvider).volume.toDouble();
   }
 
+  void _openAddDevice(BuildContext context) {
+    requireLoginOr(
+      context,
+      loggedIn: ref.read(authProvider).isLoggedIn,
+      next: RoutePaths.addDevice,
+      onLoggedIn: () => context.push(RoutePaths.addDevice),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
@@ -62,7 +73,7 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
           AppButton(
             label: '添加设备',
             expand: true,
-            onPressed: () => context.push(RoutePaths.addDevice),
+            onPressed: () => _openAddDevice(context),
           ),
         ],
       );
@@ -289,7 +300,7 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
           label: '重新配网 / 添加设备',
           variant: AppButtonVariant.ghost,
           expand: true,
-          onPressed: () => context.push(RoutePaths.addDevice),
+          onPressed: () => _openAddDevice(context),
         ),
         const SizedBox(height: 12),
         AppButton(

@@ -14,10 +14,14 @@ Future<TestHarness> pumpApp(
   WidgetTester tester, {
   AppSettings? settings,
   Duration measureDelay = Duration.zero,
+  bool paired = true,
+  bool loggedIn = true,
 }) async {
   final harness = await createHarness(
     settings: settings,
     measureDelay: measureDelay,
+    paired: paired,
+    loggedIn: loggedIn,
   );
   addTearDown(harness.container.dispose);
   await tester.pumpWidget(harness.app);
@@ -26,12 +30,69 @@ Future<TestHarness> pumpApp(
 }
 
 void main() {
-  testWidgets('first launch goes to device binding', (tester) async {
-    await pumpApp(tester, settings: const AppSettings());
-    expect(find.text('添加设备'), findsOneWidget);
-    expect(find.text('下一步：连接设备 WiFi'), findsOneWidget);
-    expect(find.text('设备已联网，直接认领'), findsOneWidget);
-    expect(find.text('跳过'), findsNothing);
+  testWidgets('first launch enters home instead of login or device binding', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      settings: const AppSettings(),
+      paired: false,
+      loggedIn: false,
+    );
+    expect(find.text('今日喝水'), findsOneWidget);
+    expect(find.text('未绑定'), findsOneWidget);
+    expect(find.text('欢迎回来'), findsNothing);
+    expect(find.text('下一步：连接设备 WiFi'), findsNothing);
+  });
+
+  testWidgets('logged-in user without device still enters home', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      settings: const AppSettings(),
+      paired: false,
+      loggedIn: true,
+    );
+    expect(find.text('今日喝水'), findsOneWidget);
+    expect(find.text('下一步：连接设备 WiFi'), findsNothing);
+  });
+
+  testWidgets('guest tapping add-device opens login and can go back', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpApp(
+      tester,
+      settings: const AppSettings(),
+      paired: false,
+      loggedIn: false,
+    );
+    await tester.tap(find.bySemanticsLabel('添加设备'));
+    await tester.pumpAndSettle();
+    expect(find.text('欢迎回来'), findsOneWidget);
+    expect(find.text('下一步：连接设备 WiFi'), findsNothing);
+
+    await tester.tap(find.text('返回'));
+    await tester.pumpAndSettle();
+    expect(find.text('今日喝水'), findsOneWidget);
+    expect(find.text('欢迎回来'), findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('guest tapping account on settings opens login', (tester) async {
+    await pumpApp(
+      tester,
+      settings: const AppSettings(),
+      paired: false,
+      loggedIn: false,
+    );
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    expect(find.text('未登录'), findsOneWidget);
+    await tester.tap(find.text('未登录'));
+    await tester.pumpAndSettle();
+    expect(find.text('欢迎回来'), findsOneWidget);
   });
 
   testWidgets('home shows account data', (tester) async {
@@ -282,7 +343,11 @@ void main() {
     await pumpApp(tester);
     await tester.tap(find.text('喝水'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byWidgetPredicate((w) => w is AppIcon && w.name == AppIcons.chevronLeft));
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is AppIcon && w.name == AppIcons.chevronLeft,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
     await tester.pumpAndSettle();

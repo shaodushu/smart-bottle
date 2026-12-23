@@ -42,7 +42,7 @@ xcrun simctl bootstatus 5D6064EB-2EEC-4576-8F88-1B4E37CBD38A -b
 /Users/baymax/flutter/flutter/bin/flutter run -d 5D6064EB-2EEC-4576-8F88-1B4E37CBD38A
 ```
 
-首次启动会进登录页；登录后若账号还没有绑定设备，会进入绑定页，输入**设备 ID + 绑定码**完成绑定。绑定码在管理端设备详情查看/轮换。
+首次启动先进入首页（未登录也可浏览各 Tab 与空态）；点右上角 `+` 添加设备、进入个人资料或修改账号设置时再引导邮箱验证码登录，登录后需要时再进入绑定页，输入**设备 ID + 绑定码**完成绑定。绑定码在管理端设备详情查看/轮换。
 
 本机后端地址默认是 `http://127.0.0.1:8080`；连接其他服务时传 `--dart-define=API_HOST=<host> --dart-define=API_PORT=<port>`。开发便利可用 `API_DEVICE_ID` / `API_BIND_CODE` 自动绑定指定设备（两者都是明文开发参数，不要用于生产分发）。
 
@@ -111,7 +111,7 @@ tools/art_gen/                    # WorkBuddy ImageGen 提示词清单、批量�
 - 路由：`go_router 14.8.1`，`StatefulShellRoute.indexedStack` 管 4 Tab；push 页隐藏底栏。
 - 主题：`AppTokens extends ThemeExtension` 提供唯一科幻手账风皮肤（纸色/墨色/蜡笔蓝/状态三色/描边 + 靛蓝青 `techInk/techLine/grid/scan`）；字号走 `AppType`（霞鹜文楷 + Patrick Hand 数字），间距/圆角/触控尺寸走 `AppSpace`/`AppRadius`/`AppSize`，动效走 `AppMotion`；描边、胶带、便签、纸纹等手绘原语与方格纸/HUD/扫描线/示波器/刻度环等精密原语在 `lib/widgets/sketch/`（`blueprint.dart`），图标统一走 `AppIcon`。完整规范见 [`docs/design/ui-guidelines.md`](docs/design/ui-guidelines.md)。
 - 数据：UI 只依赖 `SmartBottleRepository`；运行时注入 `ApiSmartBottleRepository`（REST + 每用户 MQTT state）。
-- 账号：邮箱验证码免密登录，未注册邮箱首次登录自动创建账号并随机分配昵称/头像；`AuthNotifier` 管会话，token 变化时重建 repository、断开/重连实时通道。所有业务页面都要求登录。
+- 账号：邮箱验证码免密登录，未注册邮箱首次登录自动创建账号并随机分配昵称/头像；`AuthNotifier` 管会话，token 变化时重建 repository、断开/重连实时通道。首页/喝水/坐姿/我的等页面未登录也可浏览，添加/认领设备、个人资料与设置保存等需要账号的操作会引导登录。
 - 持久化：`sb.settings.v1`、`sb.voices.v1`、`sb.device.v1`、`sb.auth.v1` 存 SharedPreferences；喝水/坐姿/水质历史从服务端加载。退出登录会清掉与账号绑定的本地数据。
 
 ### 连接真实服务
@@ -122,7 +122,7 @@ flutter run \
   --dart-define=MQTT_WS_URL=ws://<host>:<port>/mqtt
 ```
 
-必须先登录：App 用邮箱验证码换取 Bearer token 和该账号自己的 MQTT 凭证（dynsec），无需在构建参数里放共享 token。开发便利可用 `API_DEVICE_ID` / `API_BIND_CODE` 自动绑定指定设备（两者都是明文开发参数，不要用于生产分发）。
+连接账号服务需要登录：App 启动先进入首页，绑定设备或进入需要账号的入口时再用邮箱验证码换取 Bearer token 和该账号自己的 MQTT 凭证（dynsec），无需在构建参数里放共享 token。开发便利可用 `API_DEVICE_ID` / `API_BIND_CODE` 自动绑定指定设备（两者都是明文开发参数，不要用于生产分发）。
 
 - 真实公网 IP 不写进 `lib/`、README 或提交信息，只存在于 `docs/obsidian/` 的材料原文；联调用 `--dart-define` 传入。
 - 真实模式：`GET /api/v1/app/bootstrap` 取全部初始数据；喝水/坐姿/水质/提醒/设置/语音走 REST；MQTT 只订阅 `smartbottle/v1/app/u/{user_id}/{device_id}/state`，不订阅设备 topic，也读不到别的账号。
@@ -172,7 +172,7 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 - **水质分级**：按原型统一为「优/一般/偏高」，阈值默认 300/500 ppm；历史文档若写「好/中/差」为旧口径。
 - **P7 设备入口**：可操作原型里 `device()` 没有入口；App 补了首页右上和设置页两个入口。
 - **语音**：PRD 要求真实录音/上传/转码/试听；当前只开放内置选择和文字稿保存，录音/上传/播放链路尚未接入。
-- **真实 API**：App API `/api/v1/app` 与每用户 MQTT app state 已实现；App 启动后先邮箱验证码登录（免密，未注册自动建号；账号体系见 [`docs/device-management/accounts.md`](docs/device-management/accounts.md)）。接口字段见 [`docs/device-management/app-api.md`](docs/device-management/app-api.md)。
+- **真实 API**：App API `/api/v1/app` 与每用户 MQTT app state 已实现；App 启动先进入首页，需要账号的操作再做邮箱验证码登录（免密，未注册自动建号；账号体系见 [`docs/device-management/accounts.md`](docs/device-management/accounts.md)）。接口字段见 [`docs/device-management/app-api.md`](docs/device-management/app-api.md)。
 - **验证码邮件**：登录/认领验证码邮件走 `SMTP_*`（本机 lab 用 QQ 邮箱），正文为「科幻手账」HTML 模板 + 纯文本兜底 + 内嵌吉祥物图（`cid:mascot-cup`）；样式、预览与 WorkBuddy/Agent Mail 通道结论见 [`docs/design/email-template.md`](docs/design/email-template.md)。
 - **iOS 构建**：`flutter build ios --simulator` 受 Flutter 3.44.2 + Xcode 27 的 `lipo` 多架构兼容问题影响；用 `flutter run -d <UDID>` 验证。
 - **Android**：已生成平台目录，未验证构建；debug manifest 已放行明文与 INTERNET。

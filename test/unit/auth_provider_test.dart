@@ -206,49 +206,49 @@ void main() {
   });
 
   group('auth router guard', () {
-    test('anonymous users are redirected to login', () {
+    test('anonymous users can browse home and tabs', () {
       expect(
-        authRedirect(
-          loggedIn: false,
-          path: RoutePaths.home,
-          onboardingCompleted: true,
-        ),
-        RoutePaths.login,
+        authRedirect(loggedIn: false, uri: Uri.parse(RoutePaths.home)),
+        isNull,
       );
-      // 登录页放行。
       expect(
-        authRedirect(
-          loggedIn: false,
-          path: RoutePaths.login,
-          onboardingCompleted: true,
-        ),
+        authRedirect(loggedIn: false, uri: Uri.parse(RoutePaths.drink)),
+        isNull,
+      );
+      expect(
+        authRedirect(loggedIn: false, uri: Uri.parse(RoutePaths.login)),
         isNull,
       );
     });
 
-    test('logged-in users on /login go home or add device', () {
+    test('anonymous users entering device routes go to login with next', () {
+      final redirect = authRedirect(
+        loggedIn: false,
+        uri: Uri.parse(RoutePaths.addDevice),
+      );
+      expect(redirect, isNotNull);
+      final location = Uri.parse(redirect!);
+      expect(location.path, RoutePaths.login);
+      expect(location.queryParameters['next'], RoutePaths.addDevice);
+
+      final wifi = authRedirect(
+        loggedIn: false,
+        uri: Uri.parse('${RoutePaths.wifiSetup}?device=cam-0001'),
+      );
+      expect(wifi, isNotNull);
       expect(
-        authRedirect(
-          loggedIn: true,
-          path: RoutePaths.login,
-          onboardingCompleted: true,
-        ),
+        Uri.parse(wifi!).queryParameters['next'],
+        '${RoutePaths.wifiSetup}?device=cam-0001',
+      );
+    });
+
+    test('logged-in users on /login go home', () {
+      expect(
+        authRedirect(loggedIn: true, uri: Uri.parse(RoutePaths.login)),
         RoutePaths.home,
       );
       expect(
-        authRedirect(
-          loggedIn: true,
-          path: RoutePaths.login,
-          onboardingCompleted: false,
-        ),
-        RoutePaths.addDevice,
-      );
-      expect(
-        authRedirect(
-          loggedIn: true,
-          path: RoutePaths.profile,
-          onboardingCompleted: true,
-        ),
+        authRedirect(loggedIn: true, uri: Uri.parse(RoutePaths.profile)),
         isNull,
       );
     });

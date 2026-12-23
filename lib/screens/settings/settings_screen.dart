@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/device_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../router/route_paths.dart';
+import '../../screens/auth/auth_common.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/app_list.dart';
 import '../../widgets/app_icon.dart';
@@ -26,23 +27,35 @@ class SettingsScreen extends ConsumerWidget {
         settings.reminderEnabledFor(VoiceScene.drink) ||
         settings.reminderEnabledFor(VoiceScene.posture);
 
-    final offlineBanner =
-        ref.watch(statusBannerVisibleProvider);
+    final offlineBanner = ref.watch(statusBannerVisibleProvider);
     return AppPageScaffold(
       wavyDivider: !offlineBanner,
       title: '我的',
       showBack: false,
       children: [
-        const AppSectionLabel('账号', padding: EdgeInsets.only(top: 0, bottom: 7)),
+        const AppSectionLabel(
+          '账号',
+          padding: EdgeInsets.only(top: 0, bottom: 7),
+        ),
         AppList(
           children: [
             AppListRow(
-              title: auth.user?.displayName.isNotEmpty == true
-                  ? auth.user!.displayName
-                  : (auth.user?.email ?? '未登录'),
-              subtitle: auth.user?.email ?? '',
+              title: auth.isLoggedIn
+                  ? (auth.user?.displayName.isNotEmpty == true
+                        ? auth.user!.displayName
+                        : (auth.user?.email ?? '未登录'))
+                  : '未登录',
+              subtitle: auth.isLoggedIn
+                  ? (auth.user?.email ?? '')
+                  : '登录后同步设备与记录',
               showChevron: true,
-              onTap: () => context.push(RoutePaths.profile),
+              onTap: () {
+                if (auth.isLoggedIn) {
+                  context.push(RoutePaths.profile);
+                } else {
+                  openLogin(context, next: RoutePaths.settings);
+                }
+              },
               isLast: true,
             ),
           ],
@@ -58,7 +71,7 @@ class SettingsScreen extends ConsumerWidget {
                 text: reminderOn ? '已开启' : '已关闭',
                 showChevron: true,
               ),
-              onTap: () => context.push(RoutePaths.reminders),
+              onTap: () => _openGated(context, ref, RoutePaths.reminders),
               isLast: true,
             ),
           ],
@@ -70,7 +83,7 @@ class SettingsScreen extends ConsumerWidget {
               title: '喝水目标',
               subtitle: '每天 ${settings.drinkGoal} 次',
               showChevron: true,
-              onTap: () => context.push(RoutePaths.goal),
+              onTap: () => _openGated(context, ref, RoutePaths.goal),
               isLast: true,
             ),
           ],
@@ -83,7 +96,7 @@ class SettingsScreen extends ConsumerWidget {
               subtitle:
                   '阈值 ${settings.waterLow}/${settings.waterHigh} ppm · 本地保留 30 天',
               showChevron: true,
-              onTap: () => context.push(RoutePaths.dataSettings),
+              onTap: () => _openGated(context, ref, RoutePaths.dataSettings),
               isLast: true,
             ),
           ],
@@ -98,7 +111,7 @@ class SettingsScreen extends ConsumerWidget {
                 text: device.paired ? (device.online ? '在线' : '离线') : '',
                 showChevron: true,
               ),
-              onTap: () => context.push(RoutePaths.device),
+              onTap: () => _openGated(context, ref, RoutePaths.device),
               isLast: true,
             ),
           ],
@@ -119,6 +132,15 @@ class SettingsScreen extends ConsumerWidget {
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
+    );
+  }
+
+  void _openGated(BuildContext context, WidgetRef ref, String path) {
+    requireLoginOr(
+      context,
+      loggedIn: ref.read(authProvider).isLoggedIn,
+      next: path,
+      onLoggedIn: () => context.push(path),
     );
   }
 }
