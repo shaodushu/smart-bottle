@@ -20,8 +20,19 @@ class ProvisioningProtocol {
   static const int minChunkSize = 20;
   static const int maxChunkSize = 180;
 
-  static String buildPayload({required String ssid, required String password}) {
-    return 'SSID:$ssid\nPASS:$password\n';
+  /// `API:` / `MQTT:` are optional. They are appended after PASS so older
+  /// firmware (which only knows SSID/PASS) still saves the WiFi first; newer
+  /// firmware updates the server endpoints in the same BLE session.
+  static String buildPayload({
+    required String ssid,
+    required String password,
+    String apiBase = '',
+    String mqttUri = '',
+  }) {
+    final buffer = StringBuffer('SSID:$ssid\nPASS:$password\n');
+    if (apiBase.trim().isNotEmpty) buffer.write('API:${apiBase.trim()}\n');
+    if (mqttUri.trim().isNotEmpty) buffer.write('MQTT:${mqttUri.trim()}\n');
+    return buffer.toString();
   }
 
   static int chunkSizeForMtu(int mtu) {

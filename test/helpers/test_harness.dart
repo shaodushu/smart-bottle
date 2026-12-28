@@ -78,6 +78,9 @@ Future<TestHarness> createHarness({
         ),
       ),
       realtimeProvider.overrideWith(_NoopRealtimeService.new),
+      wifiConfigPersistProvider.overrideWithValue(
+        ({required String ssid, required String password}) async {},
+      ),
       if (wifiProvisioner != null)
         wifiProvisionerProvider.overrideWithValue(wifiProvisioner),
       ...extraOverrides,

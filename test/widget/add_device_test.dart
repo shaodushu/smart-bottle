@@ -166,8 +166,8 @@ void main() {
 
     await _tapText(tester, '扫描附近设备');
     expect(provisioner.scanCalls, 1);
-    // 摄像头板 SB-CAM 必须被跳过，不显示在水杯添加列表里。
-    expect(find.text('SB-CAM-0001'), findsNothing);
+    // 摄像头板也支持通过 BLE 修改 WiFi，因此会出现在附近设备列表。
+    expect(find.text('SB-CAM-0001'), findsOneWidget);
     expect(find.text('SB-S3-0001'), findsOneWidget);
 
     await _tapText(tester, 'SB-S3-0001');
@@ -184,6 +184,33 @@ void main() {
     await _tapText(tester, '下一步：连接设备 WiFi');
     // 带识别出的 device 与 BLE remoteId（ble），供 WiFi 配网页自动选中。
     expect(find.text('wifi:sb-s3-0001:ble-aa:claim'), findsOneWidget);
+  });
+
+  testWidgets('camera board can update WiFi without account claim', (
+    tester,
+  ) async {
+    final provisioner = FakeWifiProvisioner(
+      devices: const [_cameraDevice],
+      infoJson: const {
+        'ble-cam': {
+          'device_id': 'cam-0001',
+          'name': 'SB-CAM-0001',
+          'model': 'camera-v1',
+          'fw_version': '1.0.2',
+          'state': 'sta',
+        },
+      },
+    );
+    await _pumpAddDevice(tester, provisioner: provisioner);
+
+    await _tapText(tester, '扫描附近设备');
+    await _tapText(tester, 'SB-CAM-0001');
+    expect(find.text('已识别设备'), findsOneWidget);
+    expect(find.text('下一步：修改摄像头 WiFi'), findsOneWidget);
+    expect(find.text('设备已联网，直接认领'), findsNothing);
+
+    await _tapText(tester, '下一步：修改摄像头 WiFi');
+    expect(find.text('wifi:cam-0001:ble-cam:'), findsOneWidget);
   });
 
   testWidgets('identified device can be claimed directly with its device ID', (

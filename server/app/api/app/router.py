@@ -31,7 +31,8 @@ from app.core.config import Settings
 from app.core.constants import DeviceEventType, DeviceStatus
 from app.core.security import normalize_bind_code
 from app.core.time import utcnow
-from app.db.models import Device, PostureRecord, UserDevice, VoiceClip
+from app.core.wifi_crypto import decrypt_wifi_password, encrypt_wifi_password
+from app.db.models import Device, PostureRecord, UserDevice, UserWifiConfig, VoiceClip
 from app.mqtt.topics import topic_for
 from app.schemas.app import (
     AppDeviceOut,
@@ -59,6 +60,7 @@ from app.schemas.app import (
 )
 from app.schemas.auth_app import BindDeviceIn
 from app.schemas.provisioning import ClaimCodeOut
+from app.schemas.wifi import WifiConfigIn, WifiConfigOut
 from app.services.app_service import (
     _clamp_float,
     _clamp_int,
@@ -976,3 +978,70 @@ async def wifi_networks() -> dict:
     from app.services.wifi_scan import scan_wifi_async
 
     return await scan_wifi_async()
+
+
+@router.get("/wifi/saved", response_model=list[WifiConfigOut])
+async def list_saved_wifi(
+    session: AsyncSession = Depends(get_session),
+    auth: AppAuthContext = Depends(require_app_user),
+) -> list[WifiConfigOut]:
+    """Return this account's saved Wi-Fi credentials (owner-only)."""
+    rows = (
+        await session.execute(
+            select(UserWifiConfig)
+            .where(UserWifiConfig.user_id == auth.user.id)
+            .order_by(UserWifiConfig.updated_at.desc())
+        )
+    ).scalars().all()
+    out: list[WifiConfigOut] = []
+    for row in rows:
+        try:
+            password = decrypt_wifi_password(
+                row.password_encrypted, auth.settings.credential_secret
+            )
+        except (ValueError, TypeError):
+            # A corrupt/legacy row or rotated secret should not break the list;
+            # the user can overwrite it by provisioning again.
+            password = ""
+        out.append(
+            WifiConfigOut(ssid=row.ssid, password=password, updated_at=row.updated_at)
+        )
+    return out
+
+
+@router.put("/wifi/saved", response_model=WifiConfigOut)
+async def save_wifi(
+    payload: WifiConfigIn,
+    session: AsyncSession = Depends(get_session),
+    auth: AppAuthContext = Depends(require_app_user),
+) -> WifiConfigOut:
+    """Upsert one Wi-Fi credential under the signed-in account.
+
+    Passwords are encrypted before they touch the database. The App calls this
+    after a successful BLE provisioning write so the account has a reusable,
+    encrypted copy for the next Wi-Fi change; device-specific state (SSID,
+    model, firmware) remains in the devices table.
+    """
+    ssid = payload.ssid.strip()
+    if not ssid:
+        raise HTTPException(status_code=422, detail="WiFi 名称不能为空")
+    row = await session.scalar(
+        select(UserWifiConfig).where(
+            UserWifiConfig.user_id == auth.user.id,
+            UserWifiConfig.ssid == ssid,
+        )
+    )
+    encrypted = encrypt_wifi_password(payload.password, auth.settings.credential_secret)
+    if row is None:
+        row = UserWifiConfig(
+            user_id=auth.user.id,
+            ssid=ssid,
+            password_encrypted=encrypted,
+        )
+        session.add(row)
+    else:
+        row.password_encrypted = encrypted
+        row.updated_at = utcnow()
+    await session.commit()
+    await session.refresh(row)
+    return WifiConfigOut(ssid=row.ssid, password=payload.password, updated_at=row.updated_at)

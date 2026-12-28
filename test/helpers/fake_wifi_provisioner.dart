@@ -52,6 +52,8 @@ class FakeWifiProvisioner implements WifiProvisioner {
     required ProvisioningDevice device,
     required String ssid,
     required String password,
+    String apiBase = '',
+    String mqttUri = '',
   }) async {
     if (provisionFailure != null) {
       throw WifiProvisionException(provisionFailure!);

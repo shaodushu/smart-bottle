@@ -13,6 +13,7 @@ import '../../models/device_option.dart';
 import '../../models/drink.dart';
 import '../../models/posture.dart';
 import '../../models/reminder.dart';
+import '../../models/saved_wifi.dart';
 import '../../models/voice.dart';
 import '../../models/water.dart';
 
@@ -123,6 +124,29 @@ class AppApiClient {
         .whereType<Map<String, dynamic>>()
         .map(DeviceOption.fromApiJson)
         .toList();
+  }
+
+  /// 账号下加密保存的 WiFi（用于下次重新配网时读取）。
+  Future<List<SavedWifiConfig>> loadSavedWifi() async {
+    final decoded = await _send('GET', '/app/wifi/saved');
+    final items = decoded as List<dynamic>? ?? const [];
+    return items
+        .whereType<Map<String, dynamic>>()
+        .map(SavedWifiConfig.fromApiJson)
+        .toList();
+  }
+
+  /// 把 WiFi 密码加密保存到当前账号（服务端 AES-GCM，响应不回显密钥）。
+  Future<SavedWifiConfig> saveWifiConfig({
+    required String ssid,
+    required String password,
+  }) async {
+    final decoded = await _send(
+      'PUT',
+      '/app/wifi/saved',
+      body: {'ssid': ssid, 'password': password},
+    );
+    return SavedWifiConfig.fromApiJson(decoded as Map<String, dynamic>);
   }
 
   /// 用设备 ID + 绑定码绑定设备；返回校验过归属的设备信息。

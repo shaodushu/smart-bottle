@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../config/api_config.dart';
 import '../../providers/bootstrap_provider.dart';
 import '../../providers/dependency_providers.dart';
 import '../../providers/settings_provider.dart';
@@ -95,6 +96,31 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
                     : '没找到附近 WiFi，请确认电脑无线网卡已开启。'))
           : null;
     });
+  }
+
+  /// 读取当前账号里加密保存的 WiFi，填入表单（不自动联网/不自动写入设备）。
+  Future<void> _loadSavedWifi() async {
+    try {
+      final saved = await ref.read(apiClientProvider).loadSavedWifi();
+      if (!mounted) return;
+      if (saved.isEmpty) {
+        showAppToast(context, '账号里还没有保存过的 WiFi', tone: AppToastTone.error);
+        return;
+      }
+      final latest = saved.first;
+      setState(() {
+        _ssidController.text = latest.ssid;
+        _passwordController.text = latest.password;
+      });
+      showAppToast(
+        context,
+        '已填入账号保存的 WiFi：${latest.ssid}',
+        tone: AppToastTone.success,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showAppToast(context, '读取账号 WiFi 失败，请检查网络后重试', tone: AppToastTone.error);
+    }
   }
 
   void _syncFocus() {
@@ -283,8 +309,8 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
           widget.thenClaim
               ? '正在为 ${widget.deviceId} 配网。设备只支持 2.4G WiFi，'
                     '写入后会自动重启并联网，下一步再认领到账号。'
-              : '已绑定 ${widget.deviceId}。设备只支持 2.4G WiFi，'
-                    'WiFi 名称和密码会通过蓝牙写入设备，不会上传到服务器。',
+              : '正在为 ${widget.deviceId} 更新 WiFi。设备只支持 2.4G WiFi，'
+                    '写入后会自动重启并重连；电脑换网后也可以用这里更新服务器地址。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         AppSectionLabel('附近的设备'),
@@ -371,6 +397,10 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
               onPressed: _scanningWifi ? null : _scanWifi,
               child: Text(_scanningWifi ? '查找中…' : '刷新'),
             ),
+            TextButton(
+              onPressed: busy ? null : _loadSavedWifi,
+              child: const Text('读取账号保存'),
+            ),
           ],
         ),
         if (_scanningWifi)
@@ -449,8 +479,8 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          '密码只在手机和设备之间传输，保存在设备本地。'
-          '写入成功后设备会自动重启并连接这个 WiFi。',
+          'WiFi 密码会在写入前加密保存到你的账号；同时把当前后端地址和 MQTT 地址一起写入设备，'
+          '所以电脑换 WiFi / IP 变化后也能通过这里重新找到服务器。写入成功后设备会自动重启并连接这个 WiFi。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         if (state.error != null && state.devices.isNotEmpty) ...[
@@ -495,7 +525,12 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
     }
     await ref
         .read(wifiProvisioningProvider.notifier)
-        .provision(ssid: ssid, password: _passwordController.text);
+        .provision(
+          ssid: ssid,
+          password: _passwordController.text,
+          apiBase: ApiConfig.serverBaseUrl,
+          mqttUri: ApiConfig.mqttWsUrl,
+        );
   }
 
   Future<void> _finish() async {

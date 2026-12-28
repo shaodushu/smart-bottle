@@ -25,22 +25,22 @@ class ProvisioningDevice {
 bool isProvisioningCameraName(String name) =>
     name.trim().toUpperCase().startsWith('SB-CAM');
 
-/// 判断一条 BLE 广播是否属于水杯配网目标。
+/// 判断一条 BLE 广播是否属于配网目标（智能水杯或独立摄像头板）。
 ///
-/// - 摄像头板 `SB-CAM-*` 即使广播同一个配网服务 UUID 也跳过；
-/// - 水杯接受带配网服务 UUID 的设备（旧固件无 `model` 也能识别），
-///   以及只有 `SB-S3` 广播名前缀的旧设备。
-bool isBottleProvisioningAdvertisement({
+/// 两者共用同一套配网服务 UUID；`SB-CAM-*` 是独立摄像头，只用于修改
+/// WiFi/服务器地址，不在 App 里绑定账号（由管理后台关联到主设备）。
+bool isProvisioningAdvertisement({
   required String name,
   required Iterable<String> serviceUuids,
 }) {
   final upperName = name.trim().toUpperCase();
-  if (upperName.startsWith('SB-CAM')) return false;
   final target = ProvisioningProtocol.serviceUuid.toLowerCase();
   final hasService = serviceUuids.any(
     (uuid) => uuid.trim().toLowerCase().contains(target),
   );
-  return hasService || upperName.startsWith('SB-S3');
+  return hasService ||
+      upperName.startsWith('SB-S3') ||
+      upperName.startsWith('SB-CAM');
 }
 
 class WifiProvisionException implements Exception {
@@ -139,6 +139,8 @@ abstract class WifiProvisioner {
     required ProvisioningDevice device,
     required String ssid,
     required String password,
+    String apiBase = '',
+    String mqttUri = '',
   });
 }
 
@@ -198,8 +200,7 @@ class BleWifiProvisioner implements WifiProvisioner {
         final uuids = adv.serviceUuids
             .map((u) => u.toString().toLowerCase())
             .toList();
-        // 摄像头板 SB-CAM 也广播同一个配网服务 UUID，必须先排除。
-        if (!isBottleProvisioningAdvertisement(
+        if (!isProvisioningAdvertisement(
           name: name,
           serviceUuids: uuids,
         )) {
@@ -242,9 +243,6 @@ class BleWifiProvisioner implements WifiProvisioner {
 
   @override
   Future<ProvisioningIdentity> identify(ProvisioningDevice device) async {
-    if (isProvisioningCameraName(device.name)) {
-      throw const WifiProvisionException('这是独立摄像头，不是智能水杯；摄像头请在管理后台关联到水杯主机');
-    }
     await _ensureAndroidBlePermission();
     final target = BluetoothDevice.fromId(device.id);
     try {
@@ -276,12 +274,6 @@ class BleWifiProvisioner implements WifiProvisioner {
       final identity = ProvisioningIdentity.fromInfoText(
         ProvisioningProtocol.decodeInfo(value),
       );
-      // 广播名可能为空或只有服务 UUID；最终再按 info 的 model/name 拒绝摄像头板。
-      if (identity.model == 'camera-v1' || isProvisioningCameraName(identity.name)) {
-        throw const WifiProvisionException(
-          '这是独立摄像头，不是智能水杯；摄像头请在管理后台关联到水杯主机',
-        );
-      }
       return identity;
     } on WifiProvisionException {
       rethrow;
@@ -308,10 +300,9 @@ class BleWifiProvisioner implements WifiProvisioner {
     required ProvisioningDevice device,
     required String ssid,
     required String password,
+    String apiBase = '',
+    String mqttUri = '',
   }) async {
-    if (isProvisioningCameraName(device.name)) {
-      throw const WifiProvisionException('这是独立摄像头，不是智能水杯；摄像头请在管理后台关联到水杯主机');
-    }
     await _ensureAndroidBlePermission();
     final target = BluetoothDevice.fromId(device.id);
     StreamSubscription<List<int>>? statusSub;
@@ -356,6 +347,8 @@ class BleWifiProvisioner implements WifiProvisioner {
       final payload = ProvisioningProtocol.buildPayload(
         ssid: ssid,
         password: password,
+        apiBase: apiBase,
+        mqttUri: mqttUri,
       );
       for (final chunk in ProvisioningProtocol.chunkPayload(
         payload,

@@ -169,6 +169,9 @@ class ApiConfig {
 
   static String get apiBaseUrl => '$scheme://$_activeHost:$port/api/v1';
 
+  /// Device-facing backend origin (without `/api/v1`), e.g. for NVS `api_base`.
+  static String get serverBaseUrl => '$scheme://$_activeHost:$port';
+
   static String get mqttWsUrl {
     if (mqttWsOverride.isNotEmpty) {
       if (lanEnabled) {

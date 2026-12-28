@@ -28,8 +28,10 @@ import '../auth/auth_widgets.dart';
 
 /// 标准接入：扫描附近设备 → 自动识别设备 ID → BLE 配网 → 设备联网激活 → 绑定。
 ///
-/// - 主流程不再手填设备 ID：点选扫描到的蓝牙设备后读取 info 特征；设备联网后
-///   固件会关闭 BLE 广播，因此提供局域网 `/status` 查找兜底（直接认领）。
+/// - 主流程不再手填设备 ID：点选扫描到的蓝牙设备后读取 info 特征。
+/// - 新主控板在线时仍保持 BLE 可发现，用于修改 WiFi / 服务器地址；摄像头板也
+///   可通过同一配网服务更新 WiFi，但不在 App 里绑定账号。
+/// - 局域网 `/status` 查找作为在线水杯直接认领的兜底。
 /// - 旧设备仍保留折叠的「手动输入设备 ID / 旧设备绑定码」入口。
 class AddDeviceScreen extends ConsumerStatefulWidget {
   const AddDeviceScreen({super.key});
@@ -61,6 +63,12 @@ class _IdentifiedBottle {
   final bool fromLan;
 
   String get deviceId => identity.deviceId;
+
+  /// 独立摄像头只更新 WiFi/服务器地址，不走账号认领/绑定。
+  bool get isCamera =>
+      identity.model == 'camera-v1' ||
+      isProvisioningCameraName(name) ||
+      isProvisioningCameraName(identity.name);
 }
 
 class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
@@ -151,6 +159,7 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
     final busy = _scanning || identifying || _lanScanning || connecting;
     final target = _target;
     final fromLan = target?.fromLan == true;
+    final isCameraTarget = target?.isCamera == true;
 
     return AppPageScaffold(
       title: '添加设备',
@@ -158,9 +167,9 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
         ExcludeSemantics(child: _OnboardingHero()),
         const SizedBox(height: 14),
         Text(
-          '新设备上电后会通过蓝牙广播。点「扫描附近设备」并点选你的水杯，'
-          'App 会自动读出设备 ID；下一步把家里的 2.4G WiFi 写进设备，'
-          '联网后再认领到账号。设备联网后会关闭蓝牙广播，这时用'
+          '点「扫描附近设备」并点选你的水杯或独立摄像头，App 会自动读出设备 ID。'
+          '主控板在线时也会保持蓝牙可发现，可随时修改 WiFi / 服务器地址；'
+          '摄像头不在 App 绑定账号，只在这里更新它的 WiFi。在线水杯也可以用'
           '「设备已联网？在局域网查找」直接认领。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
@@ -198,7 +207,7 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
         ] else if (_bleScanned && !_scanning && _scanError == null) ...[
           const SizedBox(height: 8),
           Text(
-            '没找到附近的蓝牙设备。设备联网后会自动关闭蓝牙广播，请用下面的局域网查找。',
+            '没找到附近的蓝牙设备。确认设备已上电并靠近手机；在线水杯也可以用下面的局域网查找。',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
@@ -260,19 +269,26 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
         const SizedBox(height: 14),
         if (!fromLan) ...[
           AppButton(
-            label: '下一步：连接设备 WiFi',
+            label: isCameraTarget ? '下一步：修改摄像头 WiFi' : '下一步：连接设备 WiFi',
             icon: AppIcons.wifi,
             expand: true,
             onPressed: busy || target == null ? null : _goWifi,
           ),
           const SizedBox(height: 8),
         ],
-        AppButton(
-          label: '设备已联网，直接认领',
-          variant: fromLan ? AppButtonVariant.primary : AppButtonVariant.soft,
-          expand: true,
-          onPressed: busy || target == null ? null : _goClaim,
-        ),
+        if (!isCameraTarget)
+          AppButton(
+            label: '设备已联网，直接认领',
+            variant: fromLan ? AppButtonVariant.primary : AppButtonVariant.soft,
+            expand: true,
+            onPressed: busy || target == null ? null : _goClaim,
+          )
+        else
+          Text(
+            '这是独立摄像头板：这里只更新它的 WiFi 和服务器地址，不绑定账号；'
+            '摄像头与主设备的关联仍在管理后台完成。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         if (target == null) ...[
           const SizedBox(height: 8),
           Text(
@@ -354,10 +370,8 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
       final devices = await ref.read(wifiProvisionerProvider).scan();
       if (!mounted) return;
       setState(() {
-        // 摄像头板 SB-CAM 也会广播同一个配网服务 UUID，水杯添加流程必须跳过。
-        _nearby.addAll(
-          devices.where((device) => !isProvisioningCameraName(device.name)),
-        );
+        // 水杯和独立摄像头共用配网服务；摄像头由识别结果决定只改 WiFi。
+        _nearby.addAll(devices);
         _bleScanned = true;
       });
     } on WifiProvisionException catch (error) {
@@ -379,7 +393,6 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
 
   Future<void> _identifyDevice(ProvisioningDevice device) async {
     if (_scanning || _identifyingId != null || _lanScanning) return;
-    if (isProvisioningCameraName(device.name)) return;
     setState(() {
       _identifyingId = device.id;
       _identifyError = null;
@@ -393,6 +406,7 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
           identity: identity,
           name: identity.name.isNotEmpty ? identity.name : device.name,
           bleId: device.id,
+          model: identity.model,
         );
         _nearby.clear();
         _bleScanned = false;
@@ -492,12 +506,18 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
     if (target.fromLan) {
       showAppToast(
         context,
-        '设备已联网、蓝牙广播已关闭，请直接认领；需要换 WiFi 请先让设备重新进入配网模式',
+        '这是局域网找到的设备，只能直接认领；要修改 WiFi 请用「扫描附近设备」通过蓝牙找到它',
         tone: AppToastTone.error,
       );
       return;
     }
-    context.go(_wifiLocation(deviceId: target.deviceId, bleId: target.bleId));
+    context.go(
+      _wifiLocation(
+        deviceId: target.deviceId,
+        bleId: target.bleId,
+        thenClaim: !target.isCamera,
+      ),
+    );
   }
 
   void _goClaim() {
@@ -505,6 +525,10 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
     final target = _target;
     if (target == null) {
       showAppToast(context, '先扫描并点选附近的设备', tone: AppToastTone.error);
+      return;
+    }
+    if (target.isCamera) {
+      showAppToast(context, '独立摄像头不绑定账号，请用上面的「修改摄像头 WiFi」', tone: AppToastTone.error);
       return;
     }
     context.go(_claimLocation(target.deviceId));
@@ -633,7 +657,7 @@ class _IdentifiedCard extends StatelessWidget {
     final identity = target.identity;
     final info = <String>[
       if (target.name.isNotEmpty) target.name,
-      if (target.fromLan && hardwareModelLabel(target.model).isNotEmpty)
+      if (hardwareModelLabel(target.model).isNotEmpty)
         hardwareModelLabel(target.model),
       if (identity.fwVersion.isNotEmpty)
         '固件 ${firmwareVersionLabel(identity.fwVersion)}',

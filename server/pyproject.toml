@@ -13,6 +13,7 @@ dependencies = [
     "aiomqtt>=2.0",
     "pwdlib[argon2]>=0.2",
     "itsdangerous>=2.2",
+    "cryptography>=42",
 ]
 
 [dependency-groups]

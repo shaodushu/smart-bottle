@@ -21,6 +21,8 @@ cffi==2.1.1
     # via argon2-cffi-bindings
 click==8.5.1
     # via uvicorn
+cryptography==51.0.1
+    # via smart-bottle-server
 fastapi==0.165.2
     # via smart-bottle-server
 greenlet==3.5.6

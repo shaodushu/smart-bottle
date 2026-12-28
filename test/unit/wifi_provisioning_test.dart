@@ -19,6 +19,20 @@ void main() {
       );
     });
 
+    test('payload carries backend endpoints after PASS', () {
+      expect(
+        ProvisioningProtocol.buildPayload(
+          ssid: 'Home',
+          password: 'pass1234',
+          apiBase: 'http://192.168.3.9:8080',
+          mqttUri: 'ws://192.168.3.9:8082/mqtt',
+        ),
+        'SSID:Home\nPASS:pass1234\n'
+        'API:http://192.168.3.9:8080\n'
+        'MQTT:ws://192.168.3.9:8082/mqtt\n',
+      );
+    });
+
     test('chunks are bounded by MTU and reassemble byte-for-byte', () {
       const payload = 'SSID:一个很长的中文 WiFi 名称\nPASS:pass1234\n';
       final chunks = ProvisioningProtocol.chunkPayload(payload, mtu: 23);
@@ -153,21 +167,21 @@ void main() {
   });
 
   group('BLE 配网目标筛选', () {
-    test('skips SB-CAM camera boards even with the provisioning UUID', () {
+    test('accepts SB-CAM camera boards with the provisioning UUID', () {
       const uuids = [ProvisioningProtocol.serviceUuid];
       expect(
-        isBottleProvisioningAdvertisement(
+        isProvisioningAdvertisement(
           name: 'SB-CAM-0001',
           serviceUuids: uuids,
         ),
-        isFalse,
+        isTrue,
       );
       expect(
-        isBottleProvisioningAdvertisement(
+        isProvisioningAdvertisement(
           name: 'sb-cam-0002',
           serviceUuids: uuids,
         ),
-        isFalse,
+        isTrue,
       );
       expect(isProvisioningCameraName('SB-CAM-0001'), isTrue);
       expect(isProvisioningCameraName('SB-S3-0001'), isFalse);
@@ -175,28 +189,28 @@ void main() {
 
     test('accepts water cups by service UUID or legacy SB-S3 name', () {
       expect(
-        isBottleProvisioningAdvertisement(
+        isProvisioningAdvertisement(
           name: 'SB-S3-0001',
           serviceUuids: [ProvisioningProtocol.serviceUuid],
         ),
         isTrue,
       );
       expect(
-        isBottleProvisioningAdvertisement(
+        isProvisioningAdvertisement(
           name: 'XiaoBai',
           serviceUuids: [ProvisioningProtocol.serviceUuid.toUpperCase()],
         ),
         isTrue,
       );
       expect(
-        isBottleProvisioningAdvertisement(
+        isProvisioningAdvertisement(
           name: 'SB-S3-0002',
           serviceUuids: const [],
         ),
         isTrue,
       );
       expect(
-        isBottleProvisioningAdvertisement(
+        isProvisioningAdvertisement(
           name: 'Other',
           serviceUuids: const [],
         ),
@@ -281,6 +295,28 @@ void main() {
       expect(notifier.state.stage, WifiProvisionStage.success);
       expect(provisioner.calls.single.ssid, 'Home');
       expect(provisioner.calls.single.deviceId, 'aa');
+    });
+
+    test('provision stores the WiFi in the account vault via callback', () async {
+      final saved = <String>[];
+      final notifier = WifiProvisioningNotifier(
+        FakeWifiProvisioner(devices: const [_deviceA]),
+        persistWifi: ({required String ssid, required String password}) async {
+          saved.add('$ssid:$password');
+        },
+      );
+      addTearDown(notifier.dispose);
+
+      await notifier.scan();
+      final ok = await notifier.provision(
+        ssid: 'Home',
+        password: 'pass1234',
+        apiBase: 'http://192.168.3.9:8080',
+        mqttUri: 'ws://192.168.3.9:8082/mqtt',
+      );
+
+      expect(ok, isTrue);
+      expect(saved, ['Home:pass1234']);
     });
 
     test('provision failure keeps the selected device for retry', () async {

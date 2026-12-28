@@ -213,6 +213,16 @@ NVS key 最长 15 字符，故 token 键名是 `activation` 而不是 `activatio
 
 管理端创建任务时型号下拉必须人工选择；`flash_device.py` / `dev_flash.py` 烧录前会显示硬件名称并要求输入 `y` 确认（自动化可加 `--yes`）。`bottle-v2` 的 manifest 在 `tools/provision/manifests/bottle-v2.json`，固件在 `tools/hardware_lab/firmware/smart-bottle-s3/` 的 `env:bottle-v2` 下编译。
 
+### 账号 WiFi 与 BLE 重新配网（固件 1.0.2+）
+
+WiFi 属于账号/设备配置，不写死在代码或固件里：
+
+- 服务端 `user_wifi_configs` 表按账号保存 WiFi：SSID 明文用于展示，密码用 `credential_secret` 派生的密钥做 **AES-GCM** 加密后存 `password_encrypted`；接口只对已登录且拥有该记录的账号返回解密值。
+- App 接口：`GET /api/v1/app/wifi/saved` / `PUT /api/v1/app/wifi/saved`（`{"ssid","password"}`）。App 在 BLE 写入设备时同时把 WiFi 和当前后端的 `api_base`、`mqtt_uri` 一起下发，并由服务端加密保存 WiFi。
+- 固件 `camera-v1` / `bottle-v2` 1.0.2 在联网状态下仍保持 BLE 可发现（`SB-CAM-*` 摄像头板也共用同一配网服务）；BLE 数据行新增可选 `API:<origin>` / `MQTT:<ws-uri>`，写入 `prov` NVS 后设备重启。这样 **电脑换 WiFi / IP 变化后，App 自动发现新后端，再用 BLE 把新 WiFi 和新后端地址一起写回设备**，不需要重烧。
+- App 的“重新配网 / 添加设备”流程可以找到在线的主控板和独立摄像头：摄像头只更新 WiFi，不绑定账号；主控板仍按原流程自动认领/绑定。
+- 注：`credential_secret` 更换后旧密文无法解密，需要重新保存 WiFi；生产环境请通过 HTTPS 访问 App API，并妥善保管该密钥。
+
 管理端「设备接入」页也可以直接操作：
 
 - 「新建设备接入任务」填写 `device_id`（必填）与型号，可选填写名称、固件版本、预写 WiFi；

@@ -474,6 +474,29 @@ class AppUser(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
 
+class UserWifiConfig(Base):
+    """Per-account Wi-Fi credentials, encrypted at rest (AES-GCM).
+
+    The SSID is stored plaintext for display/deduplication; the password is
+    stored only as ``password_encrypted``. The App retrieves its own entries
+    through the authenticated App API and writes them to devices over BLE.
+    """
+
+    __tablename__ = "user_wifi_configs"
+    __table_args__ = (
+        UniqueConstraint("user_id", "ssid", name="uq_user_wifi_configs_user_ssid"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("app_users.id", ondelete="CASCADE"), index=True
+    )
+    ssid: Mapped[str] = mapped_column(String(64))
+    password_encrypted: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
 class AppSession(Base):
     __tablename__ = "app_sessions"
 

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/ble/wifi_provisioner.dart';
+import 'dependency_providers.dart';
 
 enum WifiProvisionStage { idle, scanning, ready, writing, success, failure }
 
@@ -44,11 +45,15 @@ class WifiProvisioningState {
   }
 }
 
+typedef WifiConfigPersist =
+    Future<void> Function({required String ssid, required String password});
+
 class WifiProvisioningNotifier extends StateNotifier<WifiProvisioningState> {
-  WifiProvisioningNotifier(this._provisioner)
+  WifiProvisioningNotifier(this._provisioner, {this.persistWifi})
     : super(const WifiProvisioningState());
 
   final WifiProvisioner _provisioner;
+  final WifiConfigPersist? persistWifi;
 
   /// 扫描附近配网设备。
   ///
@@ -104,6 +109,8 @@ class WifiProvisioningNotifier extends StateNotifier<WifiProvisioningState> {
   Future<bool> provision({
     required String ssid,
     required String password,
+    String apiBase = '',
+    String mqttUri = '',
   }) async {
     final device = state.selected;
     if (device == null) {
@@ -121,7 +128,19 @@ class WifiProvisioningNotifier extends StateNotifier<WifiProvisioningState> {
         device: device,
         ssid: name,
         password: password,
+        apiBase: apiBase,
+        mqttUri: mqttUri,
       );
+      // Store an encrypted copy under the signed-in account. A server save
+      // failure must not make the already-written device look like a failure.
+      final persist = persistWifi;
+      if (persist != null) {
+        try {
+          await persist(ssid: name, password: password);
+        } catch (_) {
+          // Best effort; the device is already rebooting with the new WiFi.
+        }
+      }
       if (!mounted) return false;
       state = state.copyWith(stage: WifiProvisionStage.success);
       return true;
@@ -163,10 +182,21 @@ final wifiProvisionerProvider = Provider<WifiProvisioner>((ref) {
   return BleWifiProvisioner();
 });
 
+/// Saves the WiFi credential through the current account's encrypted vault.
+final wifiConfigPersistProvider = Provider<WifiConfigPersist>((ref) {
+  final client = ref.read(apiClientProvider);
+  return ({required String ssid, required String password}) async {
+    await client.saveWifiConfig(ssid: ssid, password: password);
+  };
+});
+
 final wifiProvisioningProvider =
     StateNotifierProvider.autoDispose<
       WifiProvisioningNotifier,
       WifiProvisioningState
     >((ref) {
-      return WifiProvisioningNotifier(ref.read(wifiProvisionerProvider));
+      return WifiProvisioningNotifier(
+        ref.read(wifiProvisionerProvider),
+        persistWifi: ref.read(wifiConfigPersistProvider),
+      );
     });

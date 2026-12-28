@@ -136,7 +136,7 @@
 #endif
 
 #define PART_BOUNDARY "123456789000000000000987654321"
-#define FW_VERSION "1.0.1"
+#define FW_VERSION "1.0.2"
 #define MODEL "camera-v1"
 #define CHIP "esp32s3"
 #ifndef MQTT_HEARTBEAT_INTERVAL_MS
@@ -765,6 +765,28 @@ static void handleProvLine(String line) {
   } else if (line.startsWith("PASS:")) {
     wifiPass = line.substring(5);
     applyWifiProvision();
+  } else if (line.startsWith("API:")) {
+    String next = line.substring(4);
+    if (next.length() == 0 || next.length() > 160) {
+      setProvStatus("error:bad api");
+    } else {
+      provApiBase = next;
+      if (provPrefs.begin("prov", false)) {
+        provPrefs.putString("api_base", provApiBase);
+        provPrefs.end();
+      }
+    }
+  } else if (line.startsWith("MQTT:")) {
+    String next = line.substring(5);
+    if (next.length() == 0 || next.length() > 160) {
+      setProvStatus("error:bad mqtt");
+    } else {
+      provMqttUri = next;
+      if (provPrefs.begin("prov", false)) {
+        provPrefs.putString("mqtt_uri", provMqttUri);
+        provPrefs.end();
+      }
+    }
   } else if (line == "PING") {
     setProvStatus("pong");
   } else if (line == "RESET") {
@@ -1064,14 +1086,10 @@ void setup() {
   startActivationIfProvisioned();
   startMqttIfProvisioned();
 
-  // BLE only while Wi-Fi is not usable: an online camera skips the BT/Wi-Fi
-  // coexistence penalty. With BLE skip, re-provisioning needs a full flash or
-  // a boot where the station cannot associate.
-  if (!wifiStaConnected) {
-    startBleProvisioning();
-  } else {
-    logLine("# ble skipped (wifi sta connected)");
-  }
+  // Keep BLE discoverable also while online so the App can update WiFi +
+  // backend endpoints without reflashing the camera. The App only connects
+  // when the user opens the WiFi reconfiguration flow.
+  startBleProvisioning();
 
   // No HTTP listener until a network interface exists (Wi-Fi STA only here).
   if (wifiStaConnected) startServer();

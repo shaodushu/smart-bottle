@@ -85,6 +85,10 @@
   不带摄像头主控 `bottle-v2`、独立摄像头 `camera-v1`，不再默认 smart-bottle-s3；
   `flash_device.py` / `dev_flash.py` 烧录前显示硬件名称并要求手输 y（自动化 `--yes`）。
   新增 `bottle-v2` manifest 与固件 bring-up 变体（无摄像头继续启动，阶段 2 远程抓拍未实现）。
+- 账号加密 WiFi + BLE 重新配网（2026-12-28）：新增 `user_wifi_configs` 与
+  `GET/PUT /api/v1/app/wifi/saved`（AES-GCM 加密存密码，按账号隔离）；App 写入设备时同时下发
+  WiFi + 当前后端 `api_base`/`mqtt_uri`，并保存到账号。`bottle-v2` / `camera-v1` 固件 1.0.2
+  在线时保持 BLE 可发现，支持电脑换 WiFi/IP 后通过 App 重新指向新服务器，无需重烧。
 - 实机烧录验证（2026-12-28）：新主控板 `sb-3a6061c8`（bottle-v2）整片烧录 + 五项读回校验成功；
   启动日志无欠压重启，ADS1115 0x48、HX711、I2S 初始化成功，WiFi 获取 IP 并激活成功。
   CH340 板默认使用 `default-reset`；写入后校验沿用同一复位入口。

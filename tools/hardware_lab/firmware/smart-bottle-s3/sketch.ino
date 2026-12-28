@@ -119,7 +119,7 @@
 
 #define PART_BOUNDARY "123456789000000000000987654321"
 #ifdef BOTTLE_V2
-#define FW_VERSION "1.0.1"
+#define FW_VERSION "1.0.2"
 #define MODEL "bottle-v2"
 #define STATUS_RGB_PIN 48
 #else
@@ -1094,6 +1094,28 @@ static void handleProvLine(String line) {
   } else if (line.startsWith("PASS:")) {
     wifiPass = line.substring(5);
     applyWifiProvision();
+  } else if (line.startsWith("API:")) {
+    String next = line.substring(4);
+    if (next.length() == 0 || next.length() > 160) {
+      setProvStatus("error:bad api");
+    } else {
+      provApiBase = next;
+      if (provPrefs.begin("prov", false)) {
+        provPrefs.putString("api_base", provApiBase);
+        provPrefs.end();
+      }
+    }
+  } else if (line.startsWith("MQTT:")) {
+    String next = line.substring(5);
+    if (next.length() == 0 || next.length() > 160) {
+      setProvStatus("error:bad mqtt");
+    } else {
+      provMqttUri = next;
+      if (provPrefs.begin("prov", false)) {
+        provPrefs.putString("mqtt_uri", provMqttUri);
+        provPrefs.end();
+      }
+    }
   } else if (line == "PING") {
     setProvStatus("pong");
   } else if (line == "RESET") {
@@ -2757,15 +2779,19 @@ void setup() {
   connectWifi();
   startActivationIfProvisioned();
   startMqttIfProvisioned();
-  // Only run BLE provisioning automatically when Wi-Fi STA is not connected
-  // with NVS credentials. Keeping BLE active alongside Wi-Fi forces ESP32-S3
-  // into BT/Wi-Fi coexistence modem sleep (~1 s RTT spikes & /jpg stalls).
-  // Re-provisioning while online can be triggered via /config?ble=1.
+  // New no-camera main board keeps BLE discoverable while online so the App
+  // can update WiFi + backend endpoints at any time without reflashing.
+  // The old integrated-camera board keeps the low-coexistence behavior.
+#ifdef BOTTLE_V2
+  startBleProvisioning();
+  logLine("# ble provisioning kept available while online (bottle-v2)");
+#else
   if (!wifiStaConnected || !wifiCredsFromNvs) {
     startBleProvisioning();
   } else {
     logLine("# ble skipped (wifi sta connected from nvs; /config?ble=1 to enable)");
   }
+#endif
   // No HTTP listener until a network interface exists.
   if (wifiStaConnected || (WiFi.getMode() & WIFI_MODE_AP)) startServer();
 }
