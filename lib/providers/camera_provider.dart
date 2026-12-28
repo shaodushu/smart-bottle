@@ -30,10 +30,19 @@ class CameraHostNotifier extends StateNotifier<String?> {
     await _store.clearCameraHost();
   }
 
-  Future<LanCameraMatch?> autoDiscover({String? expectedDeviceId}) async {
+  /// 自动扫描并保存摄像头地址。
+  ///
+  /// [expectedDeviceId] 关联了独立摄像头时传 `camera.id`（见
+  /// `Device.cameraMatchDeviceId`），否则传主设备 ID；[cameraOnly] 表示
+  /// 主设备有独立摄像头，回退匹配只接受 `camera-v1`，不把旧一体板当摄像头。
+  Future<LanCameraMatch?> autoDiscover({
+    String? expectedDeviceId,
+    bool cameraOnly = false,
+  }) async {
     final match = await _client.discoverOnLan(
       expectedDeviceId: expectedDeviceId,
       currentHost: state,
+      cameraOnly: cameraOnly,
     );
     if (match != null) {
       await setHost(match.host);

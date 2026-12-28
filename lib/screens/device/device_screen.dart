@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../models/device.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/camera_provider.dart';
 import '../../providers/device_provider.dart';
@@ -55,6 +56,7 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
     final settings = ref.watch(settingsProvider);
     final device = ref.watch(deviceProvider);
     final cameraHost = ref.watch(cameraHostProvider);
+    final camera = device.hasSeparateCamera ? device.camera : null;
     final offline = !device.online;
 
     if (!device.paired) {
@@ -127,6 +129,13 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
                 '${offline ? '离线' : '在线'} · ${device.ssid}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+              if (device.specLabel.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(
+                  device.specLabel,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
               const SizedBox(height: 14),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -272,9 +281,20 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
         const AppSectionLabel('摄像头'),
         AppList(
           children: [
+            if (camera != null)
+              AppListRow(
+                title: camera.name.isNotEmpty ? camera.name : '独立摄像头',
+                subtitle: _cameraSubtitle(camera),
+                trailing: AppChip(
+                  label: camera.online ? '在线' : '离线',
+                  tone: camera.online ? AppChipTone.good : AppChipTone.gray,
+                ),
+              ),
             AppListRow(
               title: '局域网地址',
-              subtitle: '同 Wi-Fi 下直连摄像头查看实时画面',
+              subtitle: camera != null
+                  ? '同 Wi-Fi 下直连独立摄像头查看实时画面'
+                  : '同 Wi-Fi 下直连摄像头查看实时画面',
               isLast: true,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -412,4 +432,14 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
     await ref.read(deviceProvider.notifier).unbind();
     if (mounted) context.go(RoutePaths.addDevice);
   }
+}
+
+/// 已关联独立摄像头时的副标题：固件与 IP（IP 未上报时给出提示）。
+String _cameraSubtitle(DeviceCamera camera) {
+  final parts = <String>[
+    if (camera.name.isNotEmpty) '独立摄像头',
+    if (camera.fwVersion.isNotEmpty) '固件 ${camera.firmwareLabel}',
+    'IP ${camera.ipAddress.isNotEmpty ? camera.ipAddress : '未上报'}',
+  ];
+  return parts.join(' · ');
 }

@@ -102,6 +102,79 @@ void main() {
     expect(state.todayDate, '2026-12-06');
   });
 
+  test('bootstrap and realtime state carry model, firmware and camera', () {
+    final camera = {
+      'id': 'cam-01',
+      'name': 'SB-CAM-01',
+      'model': 'camera-v1',
+      'online': true,
+      'fw_version': '0.1.0',
+      'ip_address': '192.168.3.50',
+      'last_seen_at': '2026-12-28T06:00:00Z',
+    };
+    final snapshot = AppSnapshot.fromBootstrapJson({
+      'device': {
+        'id': 'cup-01',
+        'name': '水杯',
+        'model': 'bottle-v2',
+        'fw_version': '2.0.1',
+        'online': true,
+        'camera': camera,
+      },
+    }, settingsFallback: const AppSettings());
+    expect(snapshot.device.model, 'bottle-v2');
+    expect(snapshot.device.fwVersion, '2.0.1');
+    expect(snapshot.device.camera?.id, 'cam-01');
+    expect(snapshot.device.camera?.online, isTrue);
+    expect(snapshot.device.camera?.fwVersion, '0.1.0');
+    expect(snapshot.device.camera?.ipAddress, '192.168.3.50');
+    expect(snapshot.device.cameraMatchDeviceId, 'cam-01');
+
+    final state = RemoteState.fromJson({
+      'ts': '2026-12-28T06:00:01Z',
+      'today_date': '2026-12-28',
+      'device': {
+        'id': 'cup-01',
+        'model': 'bottle-v2',
+        'fw_version': '2.0.1',
+        'camera': {
+          'id': 'cam-01',
+          'name': 'SB-CAM-01',
+          'model': 'camera-v1',
+          'online': false,
+          'fw_version': '0.1.0',
+          'ip_address': '192.168.3.50',
+        },
+      },
+      'drink_events': <dynamic>[],
+      'posture_records': <dynamic>[],
+      'water_readings': <dynamic>[],
+      'reminder': {'today_count': 0, 'next_at_label': '15:00'},
+    });
+    expect(state.device.model, 'bottle-v2');
+    expect(state.device.camera?.id, 'cam-01');
+    expect(state.device.camera?.online, isFalse);
+    expect(state.device.camera?.ipAddress, '192.168.3.50');
+
+    // 摄像头解绑后后端下发 camera = null，实时状态里也要能清掉旧关联。
+    final unbound = RemoteState.fromJson({
+      'ts': '2026-12-28T06:00:02Z',
+      'today_date': '2026-12-28',
+      'device': {
+        'id': 'cup-01',
+        'model': 'bottle-v2',
+        'fw_version': '2.0.1',
+        'camera': null,
+      },
+      'drink_events': <dynamic>[],
+      'posture_records': <dynamic>[],
+      'water_readings': <dynamic>[],
+      'reminder': {'today_count': 0, 'next_at_label': '15:00'},
+    });
+    expect(unbound.device.camera, isNull);
+    expect(unbound.device.hasSeparateCamera, isFalse);
+  });
+
   test('AppApiClient sends bearer token and parses responses', () async {
     final requests = <http.Request>[];
     final client = AppApiClient(

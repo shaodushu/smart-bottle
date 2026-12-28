@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.constants import (
+    CAMERA_MODELS,
+    PROVISIONING_MODELS,
     DeviceEventType,
     DeviceStatus,
     OfflineReason,
@@ -29,9 +31,6 @@ from app.services.event_service import add_device_event
 from app.services.mqtt_admin import DynsecAdmin
 
 logger = logging.getLogger(__name__)
-
-PROVISIONING_MODELS = {"smart-bottle-s3", "desk-dock-s3", "bottle-base-c3"}
-
 
 def _normalize_model(raw: str | None) -> str:
     value = str(raw or "").strip().lower()
@@ -280,6 +279,8 @@ async def request_claim_code(
     device = await session.get(Device, normalized)
     if device is None or not _status_active(device):
         raise HTTPException(status_code=404, detail="设备不存在或暂不可认领")
+    if (device.hardware_model or device.model) in CAMERA_MODELS:
+        raise HTTPException(status_code=409, detail="摄像头设备不能绑定账号，请关联到水杯主设备")
     if not device.claim_required:
         raise HTTPException(status_code=409, detail="该设备使用旧绑定码，请直接输入绑定码")
 

@@ -43,6 +43,10 @@ Authorization: Bearer <opaque-session-token>
   [{"id":"sim-dock-01","name":"桌面基座","model":"desk-dock-s3","online":true,
     "last_seen_at":"2026-12-06T14:00:00Z","weight_g":412,"tds_ppm":138,"battery_pct":86}]
   ```
+- 设备对象新增 `camera`：主设备关联的独立摄像头（`camera-v1`）信息，未关联或旧一体板为
+  `null`。字段：`id,name,model,online,fw_version,ip_address,last_seen_at`。摄像头设备本身
+  不绑定账号，不出现在 `/devices` 列表或认领流程中；绑定/认领摄像头设备返回 409。
+  示例：`"camera":{"id":"cam-01","name":"独立摄像头","model":"camera-v1","online":true,"fw_version":"1.0.0","ip_address":"192.168.50.9","last_seen_at":"..."}`
 - `GET /devices/{device_id}`：单台设备当前状态（字段同 bootstrap.device，未绑定 404）。
 - `POST /devices/{device_id}/claim-code`：设备联网并 `active` 后申请一次性认领码。
   后台发到当前登录账号邮箱，返回 202；TTL 10 分钟，冷却 60 秒、每小时最多 5 次。
@@ -76,7 +80,8 @@ Authorization: Bearer <opaque-session-token>
     "signal": "强", "last_heartbeat_label": "3 秒前", "ssid": "sim-wifi",
     "water_temp_c": 25.1, "tds_ppm": 138, "turbidity_ntu": 0.8,
     "battery_pct": 86, "distance_cm": 30.4, "fw_version": "1.0.0",
-    "last_seen_at": "2026-12-06T14:00:00Z", "paired": true
+    "last_seen_at": "2026-12-06T14:00:00Z", "paired": true,
+    "camera": null
   },
   "settings": {
     "design_mode": "vibe", "drink_goal": 8, "drink_reminder_minutes": 60,
@@ -160,6 +165,14 @@ Authorization: Bearer <opaque-session-token>
 ```
 
 无人时 `{"record":null}`。同样走 MQTT 命令/结果。
+
+- `GET /posture/live?device_id=&debug_camera=false`：实时画面（JPEG，`Cache-Control: no-store`）。
+  - 主设备关联了独立摄像头时，从关联摄像头的 `ip_address` 拉取 `/jpg`，响应头
+    `X-Camera-Source: camera`；未关联时保持旧逻辑，从主设备自身 IP 拉取，响应头为 `board`。
+  - 调试版（仅 `APP_ENV=development` 且 `device_id == DEBUG_CAMERA_DEVICE_ID`）在主设备/摄像头
+    取帧失败时可回退电脑相机：`X-Camera-Source: computer`；回退也失败返回 503 `computer_failed`。
+  - 取帧失败：503 `camera_unavailable`（摄像头初始化失败）/ `frame_failed` / `device_unreachable`；
+    关联摄像头不存在或还没上报 IP：409（中文 detail）。App 应清除断开前的旧画面。
 
 ### 提醒
 

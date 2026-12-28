@@ -84,6 +84,8 @@ class Device(Base):
     # legacy CHECK constraint; this column lets smart-bottle-s3 show correctly
     # without rebuilding the SQLite table.
     hardware_model: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    # 分离式摄像头：主设备指向自己关联的 camera-v1 设备；摄像头设备不绑定 App 账号。
+    camera_device_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     fw_version: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     online: Mapped[bool] = mapped_column(Boolean, default=False)
     offline_reason: Mapped[str | None] = mapped_column(

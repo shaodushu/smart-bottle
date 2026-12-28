@@ -15,22 +15,16 @@ import 'sketch/sketch_box.dart';
 /// 返回保存后的地址（空串表示已清除），取消返回 null。
 Future<String?> showCameraHostDialog(BuildContext context, WidgetRef ref) {
   final current = ref.read(cameraHostProvider) ?? '';
-  final deviceId = ref.read(deviceProvider).id;
   return showCupertinoDialog<String>(
     context: context,
-    builder: (dialogContext) =>
-        _CameraHostDialog(initialHost: current, expectedDeviceId: deviceId),
+    builder: (dialogContext) => _CameraHostDialog(initialHost: current),
   );
 }
 
 class _CameraHostDialog extends ConsumerStatefulWidget {
-  const _CameraHostDialog({
-    required this.initialHost,
-    required this.expectedDeviceId,
-  });
+  const _CameraHostDialog({required this.initialHost});
 
   final String initialHost;
-  final String expectedDeviceId;
 
   @override
   ConsumerState<_CameraHostDialog> createState() => _CameraHostDialogState();
@@ -61,10 +55,12 @@ class _CameraHostDialogState extends ConsumerState<_CameraHostDialog> {
       _error = null;
       _status = '正在扫描当前 Wi-Fi 网段…';
     });
+    final device = ref.read(deviceProvider);
     final match = await ref
         .read(lanCameraClientProvider)
         .discoverOnLan(
-          expectedDeviceId: widget.expectedDeviceId,
+          expectedDeviceId: device.cameraMatchDeviceId,
+          cameraOnly: device.hasSeparateCamera,
           currentHost: _controller.text.trim(),
         );
     if (!mounted) return;
@@ -80,7 +76,8 @@ class _CameraHostDialogState extends ConsumerState<_CameraHostDialog> {
       setState(() {
         _scanning = false;
         _status = null;
-        _error = '未扫描到设备，请确认手机与水杯在同一 2.4G/局域网 Wi-Fi，或手动输入 IP';
+        final target = device.hasSeparateCamera ? '摄像头' : '水杯';
+        _error = '未扫描到设备，请确认手机与$target在同一 2.4G/局域网 Wi-Fi，或手动输入 IP';
       });
     }
   }
@@ -104,6 +101,9 @@ class _CameraHostDialogState extends ConsumerState<_CameraHostDialog> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final target = ref.watch(deviceProvider).hasSeparateCamera
+        ? '独立摄像头'
+        : '水杯';
     return AppDialog(
       title: '摄像头局域网地址',
       seed: 13,
@@ -127,7 +127,7 @@ class _CameraHostDialogState extends ConsumerState<_CameraHostDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '手机与水杯连在同一 Wi-Fi 时，App 可直连该地址查看实时画面（留空则清除）。',
+            '手机与$target连在同一 Wi-Fi 时，App 可直连该地址查看实时画面（留空则清除）。',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),

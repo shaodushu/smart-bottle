@@ -104,10 +104,21 @@ class LanCameraClient {
     }
   }
 
-  /// 探测单个主机是否为 smart-bottle-s3 设备（读取 `/status`）。
+  /// 探测单个主机是否为摄像头设备（读取 `/status`）。
+  ///
+  /// 识别型号：
+  /// - `camera-v1`：独立摄像头板；
+  /// - `smart-bottle-s3`：旧款带摄像头一体板（含 1.0.5 无 model 的四字段旧固件）。
+  ///
+  /// [expectedDeviceId] 命中（不区分大小写）时 `exactDeviceMatch = true`。
+  ///
+  /// [cameraOnly] 用于主设备关联了独立摄像头的场景：只有精确命中摄像头设备 ID
+  /// 才接受一体板；非精确的回退匹配只接受 `camera-v1`。这样扫描时不会把
+  /// 智能水杯主设备（旧一体板）误当独立摄像头。默认 false = 旧一体板逻辑。
   Future<LanCameraMatch?> probeHost(
     String host, {
     String? expectedDeviceId,
+    bool cameraOnly = false,
     Duration connectTimeout = const Duration(milliseconds: 300),
     Duration readTimeout = const Duration(milliseconds: 800),
   }) async {
@@ -134,18 +145,25 @@ class LanCameraClient {
       final deviceId = (decoded['device_id'] ?? '').toString();
       final fwVersion = (decoded['fw_version'] ?? '').toString();
 
-      // 新固件带 model=smart-bottle-s3；兼容旧固件 1.0.5（wifi/psram/frames/fps 四字段）。
-      final isSmartBottle =
+      // 独立摄像头板显式上报 camera-v1；旧一体板有两种形态：
+      // 新固件带 model=smart-bottle-s3，旧固件 1.0.5 只有 wifi/psram/frames/fps。
+      // 其它型号（例如无摄像头主控 bottle-v2）即使带旧四字段也不当作摄像头。
+      final isCameraV1 = model == 'camera-v1';
+      final isAllInOne =
           model == 'smart-bottle-s3' ||
-          (decoded['wifi'] is String &&
+          (model.isEmpty &&
+              decoded['wifi'] is String &&
               decoded['psram'] is num &&
               decoded['frames'] is num &&
               decoded['fps'] is num);
-      if (!isSmartBottle) return null;
+      if (!isCameraV1 && !isAllInOne) return null;
 
       final expected = expectedDeviceId?.trim().toLowerCase() ?? '';
       final exact =
           expected.isNotEmpty && deviceId.trim().toLowerCase() == expected;
+      // 关联了独立摄像头时：精确命中摄像头设备 ID 才接受一体板；
+      // 回退匹配只接受 camera-v1（旧一体板仍走默认的旧逻辑）。
+      if (cameraOnly && !exact && !isCameraV1) return null;
       return LanCameraMatch(
         host: normalized,
         deviceId: deviceId,
@@ -160,17 +178,20 @@ class LanCameraClient {
     }
   }
 
-  /// 扫描手机当前所在的 `/24` 局域网，寻找智能水杯摄像头。
+  /// 扫描手机当前所在的 `/24` 局域网，寻找摄像头。
   ///
   /// 优先匹配 [expectedDeviceId]；若 [currentHost] 可达直接返回。
+  /// [cameraOnly] 见 [probeHost]：直连与回退匹配都遵守同一规则。
   Future<LanCameraMatch?> discoverOnLan({
     String? expectedDeviceId,
     String? currentHost,
+    bool cameraOnly = false,
   }) async {
     if (currentHost != null && currentHost.trim().isNotEmpty) {
       final direct = await probeHost(
         currentHost,
         expectedDeviceId: expectedDeviceId,
+        cameraOnly: cameraOnly,
         connectTimeout: const Duration(milliseconds: 700),
         readTimeout: const Duration(milliseconds: 1200),
       );
@@ -215,6 +236,7 @@ class LanCameraClient {
           final match = await probeHost(
             candidate,
             expectedDeviceId: expectedDeviceId,
+            cameraOnly: cameraOnly,
           );
           if (match == null) return;
           if (match.exactDeviceMatch) {

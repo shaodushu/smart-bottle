@@ -22,6 +22,9 @@ class DeviceOut(BaseModel):
     name: str
     model: str
     hardware_model: str | None
+    camera_device_id: str | None = None
+    # 仅摄像头设备：当前占用它的主设备 ID（只读，由服务端按主设备 camera_device_id 计算）。
+    linked_main_device_id: str | None = None
     fw_version: str | None
     online: bool
     offline_reason: str | None
@@ -128,6 +131,8 @@ class BindCodeOut(BaseModel):
 
 
 class DeviceDetailOut(DeviceOut):
+    # 已关联的摄像头完整信息；未关联为 null。
+    camera: DeviceOut | None = None
     heartbeats: list[HeartbeatOut] = Field(default_factory=list)
     recent_tasks: list[TaskBriefOut] = Field(default_factory=list)
     recent_events: list[dict] = Field(default_factory=list)
@@ -141,3 +146,4 @@ class DeviceDetailOut(DeviceOut):
 class DevicePatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=128)
     notes: str | None = Field(default=None, max_length=2000)
+    camera_device_id: str | None = Field(default=None, max_length=64)

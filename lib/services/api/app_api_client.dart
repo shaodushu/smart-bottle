@@ -348,9 +348,19 @@ class AppApiClient {
         .timeout(ApiConfig.requestTimeout);
     final response = await http.Response.fromStream(streamed);
     if (response.statusCode != 200) {
-      final detail = response.statusCode == 503
-          ? (jsonDecode(utf8.decode(response.bodyBytes))['detail'] ?? '').toString()
-          : '';
+      // 503 的 detail 是错误码（camera_unavailable 等）；409 等是后端中文说明
+      // （例如关联摄像头未配置 IP），都解析出来交给实时画面展示/映射。
+      var detail = '';
+      try {
+        final decoded = jsonDecode(
+          utf8.decode(response.bodyBytes, allowMalformed: true),
+        );
+        if (decoded is Map<String, dynamic> && decoded['detail'] is String) {
+          detail = decoded['detail'] as String;
+        }
+      } catch (_) {
+        // 非 JSON 错误体：保留空 detail，由调用方展示默认错误文案。
+      }
       return (bytes: null, source: '', error: detail);
     }
     // HTTP header names are case insensitive, including through local proxies.

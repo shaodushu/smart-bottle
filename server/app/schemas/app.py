@@ -50,6 +50,18 @@ class AppSettingsIn(BaseModel):
         return self
 
 
+class AppCameraOut(BaseModel):
+    """主设备关联的独立摄像头（camera-v1）；旧一体板该字段为 null。"""
+
+    id: str
+    name: str
+    model: str
+    online: bool
+    fw_version: str | None = None
+    ip_address: str | None = None
+    last_seen_at: datetime | None = None
+
+
 class AppDeviceOut(BaseModel):
     id: str
     name: str
@@ -72,6 +84,7 @@ class AppDeviceOut(BaseModel):
     fw_version: str | None = None
     last_seen_at: datetime | None = None
     paired: bool = True
+    camera: AppCameraOut | None = None
 
 
 class DeviceOptionOut(BaseModel):

@@ -34,6 +34,8 @@ import type { Firmware, Page } from "@/lib/types";
 
 const MODELS = [
   { value: "smart-bottle-s3", label: "喝一杯水" },
+  { value: "bottle-v2", label: "喝一杯水 v2（新款主控）" },
+  { value: "camera-v1", label: "独立摄像头" },
   { value: "desk-dock-s3", label: "桌面基座 S3" },
   { value: "bottle-base-c3", label: "检测底座 C3" },
 ];
@@ -45,11 +47,16 @@ export default function FirmwaresPage() {
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
+  const [modelFilter, setModelFilter] = useState<string | undefined>();
   const [form] = Form.useForm<{ model: string; version: string; notes?: string }>();
 
+  const firmwareParams = new URLSearchParams({ page_size: "100" });
+  if (modelFilter) firmwareParams.set("model", modelFilter);
+
   const firmwares = useQuery({
-    queryKey: ["firmwares"],
-    queryFn: () => apiGet<Page<Firmware>>("/api/v1/admin/firmwares?page_size=100"),
+    queryKey: ["firmwares", modelFilter],
+    queryFn: () =>
+      apiGet<Page<Firmware>>(`/api/v1/admin/firmwares?${firmwareParams.toString()}`),
   });
 
   const remove = useMutation({
@@ -187,6 +194,20 @@ export default function FirmwaresPage() {
           </Space>
         }
       />
+
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Select
+          allowClear
+          value={modelFilter}
+          placeholder="全部型号"
+          style={{ width: 210 }}
+          onChange={(value) => setModelFilter(value)}
+          options={MODELS}
+        />
+        <span className="muted" style={{ fontSize: 13 }}>
+          上传固件时请选择与设备型号一致的固件，OTA 只会下发到同型号设备
+        </span>
+      </Space>
 
       {firmwares.error ? (
         <Alert

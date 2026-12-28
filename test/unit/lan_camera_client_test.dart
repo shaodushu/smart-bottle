@@ -35,6 +35,22 @@ void main() {
     late HttpServer server;
     const client = LanCameraClient();
 
+    Future<HttpServer> startStatusServer(Map<String, dynamic> status) async {
+      final bound = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      bound.listen((req) async {
+        if (req.uri.path == '/status') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode(status));
+        } else {
+          req.response.statusCode = 404;
+        }
+        await req.response.close();
+      });
+      return bound;
+    }
+
     tearDown(() async {
       await server.close(force: true);
     });
@@ -106,6 +122,168 @@ void main() {
       expect(match, isNotNull);
       expect(match!.model, 'smart-bottle-s3');
       expect(match.exactDeviceMatch, isFalse);
+    });
+
+    test('probeHost recognizes camera-v1 and matches by camera device ID', () async {
+      server = await startStatusServer({
+        'model': 'camera-v1',
+        'fw_version': '0.1.0',
+        'device_id': 'cam-01',
+        'wifi': '192.168.3.50',
+        'rssi': -41,
+        'psram': 8388608,
+        'camera_ready': true,
+        'frames': 30,
+        'fps': 2.0,
+      });
+      final host = '127.0.0.1:${server.port}';
+
+      final exact = await client.probeHost(
+        host,
+        expectedDeviceId: 'cam-01',
+        cameraOnly: true,
+      );
+      expect(exact, isNotNull);
+      expect(exact!.model, 'camera-v1');
+      expect(exact.deviceId, 'cam-01');
+      expect(exact.fwVersion, '0.1.0');
+      expect(exact.exactDeviceMatch, isTrue);
+
+      // 没有精确命中时，独立摄像头模式只允许 camera-v1 作为回退匹配。
+      final fallback = await client.probeHost(
+        host,
+        expectedDeviceId: 'other-cam',
+        cameraOnly: true,
+      );
+      expect(fallback, isNotNull);
+      expect(fallback!.model, 'camera-v1');
+      expect(fallback.exactDeviceMatch, isFalse);
+
+      // 普通探测（不区分独立/一体板）也认识 camera-v1。
+      final plain = await client.probeHost(host);
+      expect(plain, isNotNull);
+      expect(plain!.model, 'camera-v1');
+    });
+
+    test('cameraOnly rejects the smart-bottle-s3 all-in-one board', () async {
+      server = await startStatusServer({
+        'model': 'smart-bottle-s3',
+        'fw_version': '1.0.9',
+        'device_id': 'sb_s3_steven',
+        'wifi': '192.168.3.183',
+        'rssi': -39,
+        'psram': 8388608,
+        'frames': 12,
+        'fps': 0.0,
+      });
+      final host = '127.0.0.1:${server.port}';
+
+      // 主设备关联了独立摄像头：扫描时不能把水杯主设备（旧一体板）当摄像头。
+      final rejected = await client.probeHost(
+        host,
+        expectedDeviceId: 'cam-01',
+        cameraOnly: true,
+      );
+      expect(rejected, isNull);
+
+      // 旧一体板逻辑不变：未关联独立摄像头时按主设备 ID 精确匹配，并允许回退。
+      final exact = await client.probeHost(
+        host,
+        expectedDeviceId: 'sb_s3_steven',
+      );
+      expect(exact, isNotNull);
+      expect(exact!.exactDeviceMatch, isTrue);
+      expect(exact.model, 'smart-bottle-s3');
+
+      final fallback = await client.probeHost(
+        host,
+        expectedDeviceId: 'another-bottle',
+      );
+      expect(fallback, isNotNull);
+      expect(fallback!.exactDeviceMatch, isFalse);
+      expect(fallback.model, 'smart-bottle-s3');
+    });
+
+    test('cameraOnly rejects legacy 1.0.5 status shape', () async {
+      server = await startStatusServer({
+        'wifi': '192.168.3.183',
+        'rssi': -42,
+        'psram': 8388608,
+        'frames': 5,
+        'fps': 0.0,
+      });
+      final host = '127.0.0.1:${server.port}';
+
+      final rejected = await client.probeHost(
+        host,
+        expectedDeviceId: 'cam-01',
+        cameraOnly: true,
+      );
+      expect(rejected, isNull);
+
+      // 旧固件仍按旧逻辑识别为 smart-bottle-s3（该固件不上报 device_id，只能回退匹配）。
+      final legacy = await client.probeHost(
+        host,
+        expectedDeviceId: 'sb_s3_steven',
+      );
+      expect(legacy, isNotNull);
+      expect(legacy!.model, 'smart-bottle-s3');
+      expect(legacy.exactDeviceMatch, isFalse);
+    });
+
+    test('probeHost never treats a bottle-v2 main board as a camera', () async {
+      server = await startStatusServer({
+        'model': 'bottle-v2',
+        'fw_version': '2.0.1',
+        'device_id': 'cup-01',
+        'wifi': '192.168.3.60',
+        'rssi': -40,
+        'psram': 8388608,
+        // 即使带旧四字段，显式型号为 bottle-v2 也不能被当成摄像头。
+        'frames': 0,
+        'fps': 0.0,
+      });
+      final host = '127.0.0.1:${server.port}';
+
+      expect(await client.probeHost(host), isNull);
+      expect(
+        await client.probeHost(host, expectedDeviceId: 'cup-01'),
+        isNull,
+      );
+      expect(
+        await client.probeHost(
+          host,
+          expectedDeviceId: 'cam-01',
+          cameraOnly: true,
+        ),
+        isNull,
+      );
+    });
+
+    test('discoverOnLan direct host matches camera-v1 by camera ID', () async {
+      server = await startStatusServer({
+        'model': 'camera-v1',
+        'fw_version': '0.1.0',
+        'device_id': 'cam-01',
+        'wifi': '192.168.3.50',
+        'rssi': -41,
+        'psram': 8388608,
+        'camera_ready': true,
+        'frames': 30,
+        'fps': 2.0,
+      });
+      final host = '127.0.0.1:${server.port}';
+
+      final match = await client.discoverOnLan(
+        expectedDeviceId: 'cam-01',
+        currentHost: host,
+        cameraOnly: true,
+      );
+      expect(match, isNotNull);
+      expect(match!.host, host);
+      expect(match.deviceId, 'cam-01');
+      expect(match.model, 'camera-v1');
+      expect(match.exactDeviceMatch, isTrue);
     });
   });
 }

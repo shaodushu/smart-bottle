@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_bottle/models/device.dart';
 import 'package:smart_bottle/models/drink.dart';
 import 'package:smart_bottle/models/posture.dart';
 import 'package:smart_bottle/models/reminder.dart';
@@ -14,6 +15,153 @@ void main() {
       expect(FakeSeed.device.copyWith(weightG: -5).waterRemainingMl, 0);
       expect(FakeSeed.device.copyWith(weightG: 600).waterRemainingMl, 500);
       expect(FakeSeed.device.bottleCapacityMl, 500);
+    });
+  });
+
+  group('Device hardware info & separate camera', () {
+    test('fromApiJson parses model, firmware and camera', () {
+      final device = Device.fromApiJson({
+        'id': 'cup-01',
+        'name': '水杯 01',
+        'online': true,
+        'model': 'bottle-v2',
+        'fw_version': '2.0.1',
+        'camera': {
+          'id': 'cam-01',
+          'name': 'SB-CAM-01',
+          'model': 'camera-v1',
+          'online': true,
+          'fw_version': '0.1.0',
+          'ip_address': '192.168.3.50',
+          'last_seen_at': '2026-12-28T06:00:00Z',
+        },
+      });
+      expect(device.model, 'bottle-v2');
+      expect(device.modelLabel, '智能水杯 v2');
+      expect(device.fwVersion, '2.0.1');
+      expect(device.firmwareLabel, 'v2.0.1');
+      expect(device.specLabel, '型号 智能水杯 v2 · 固件 v2.0.1');
+      expect(device.hasSeparateCamera, isTrue);
+      expect(device.cameraMatchDeviceId, 'cam-01');
+
+      final camera = device.camera!;
+      expect(camera.id, 'cam-01');
+      expect(camera.name, 'SB-CAM-01');
+      expect(camera.model, 'camera-v1');
+      expect(camera.modelLabel, '独立摄像头');
+      expect(camera.online, isTrue);
+      expect(camera.fwVersion, '0.1.0');
+      expect(camera.firmwareLabel, 'v0.1.0');
+      expect(camera.ipAddress, '192.168.3.50');
+      expect(camera.lastSeenAt?.toUtc(), DateTime.utc(2026, 12, 28, 6));
+    });
+
+    test('fromApiJson tolerates missing/null camera and old fields', () {
+      final legacy = Device.fromApiJson({'id': 'cup-01', 'online': true});
+      expect(legacy.camera, isNull);
+      expect(legacy.hasSeparateCamera, isFalse);
+      expect(legacy.model, '');
+      expect(legacy.fwVersion, '');
+      expect(legacy.specLabel, '');
+      expect(legacy.cameraMatchDeviceId, 'cup-01');
+
+      final unbound = Device.fromApiJson({
+        'id': 'cup-01',
+        'model': 'smart-bottle-s3',
+        'fw_version': '1.0.9',
+        'camera': null,
+      });
+      expect(unbound.camera, isNull);
+      expect(unbound.hasSeparateCamera, isFalse);
+      expect(unbound.cameraMatchDeviceId, 'cup-01');
+      expect(unbound.modelLabel, '智能水杯 v1');
+      expect(unbound.firmwareLabel, 'v1.0.9');
+
+      // 后端 camera 对象里的 fw_version/ip_address 可能为 null。
+      final camera = DeviceCamera.fromApiJson({
+        'id': 'cam-02',
+        'fw_version': null,
+        'ip_address': null,
+      });
+      expect(camera.fwVersion, '');
+      expect(camera.ipAddress, '');
+      expect(camera.online, isFalse);
+
+      // 空 ID 或类型不对的 camera 视作未关联，不能拿空 ID 当期望设备。
+      final emptyCamera = Device.fromApiJson({
+        'id': 'cup-01',
+        'camera': {'id': ''},
+      });
+      expect(emptyCamera.hasSeparateCamera, isFalse);
+      expect(emptyCamera.cameraMatchDeviceId, 'cup-01');
+      expect(
+        Device.fromApiJson({'id': 'cup-01', 'camera': 'not-a-map'}).camera,
+        isNull,
+      );
+    });
+
+    test('local cache JSON roundtrip keeps camera and stays backward compatible', () {
+      final device = Device.fromJson({
+        'id': 'cup-01',
+        'name': '水杯',
+        'paired': true,
+        'model': 'bottle-v2',
+        'fwVersion': '2.0.1',
+        'camera': {
+          'id': 'cam-01',
+          'name': 'SB-CAM-01',
+          'model': 'camera-v1',
+          'online': true,
+          'fwVersion': '0.1.0',
+          'ipAddress': '192.168.3.50',
+          'lastSeenAt': '2026-12-28T06:00:00.000Z',
+        },
+      });
+      expect(device.camera, isNotNull);
+      final restored = Device.fromJson(device.toJson());
+      expect(restored.camera, device.camera);
+      expect(restored.model, 'bottle-v2');
+      expect(restored.fwVersion, '2.0.1');
+
+      // 旧缓存（没有 model/fwVersion/camera 字段）照常读取。
+      final oldCache = Device.fromJson({
+        'id': 'old-01',
+        'name': '旧缓存',
+        'online': true,
+        'weightG': 100,
+        'paired': true,
+      });
+      expect(oldCache.model, '');
+      expect(oldCache.fwVersion, '');
+      expect(oldCache.camera, isNull);
+      expect(oldCache.id, 'old-01');
+    });
+
+    test('copyWith keeps camera and supports clearing it', () {
+      final base = Device.fromApiJson({
+        'id': 'cup-01',
+        'model': 'bottle-v2',
+        'fw_version': '2.0.1',
+        'camera': {'id': 'cam-01', 'model': 'camera-v1', 'online': true},
+      });
+      final updated = base.copyWith(weightG: 200);
+      expect(updated.camera, base.camera);
+      expect(updated.weightG, 200);
+      expect(updated.model, 'bottle-v2');
+      final cleared = base.copyWith(camera: null);
+      expect(cleared.camera, isNull);
+      expect(cleared.hasSeparateCamera, isFalse);
+      expect(cleared.model, 'bottle-v2');
+    });
+
+    test('hardware model and firmware labels', () {
+      expect(hardwareModelLabel('smart-bottle-s3'), '智能水杯 v1');
+      expect(hardwareModelLabel('bottle-v2'), '智能水杯 v2');
+      expect(hardwareModelLabel('camera-v1'), '独立摄像头');
+      expect(hardwareModelLabel(''), '');
+      expect(firmwareVersionLabel('1.0.9'), 'v1.0.9');
+      expect(firmwareVersionLabel('v0.1.0'), 'v0.1.0');
+      expect(firmwareVersionLabel(''), '');
     });
   });
 

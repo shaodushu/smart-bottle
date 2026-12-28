@@ -71,7 +71,9 @@ function NewDeploymentWizard() {
     if (preselectedRef.current) return;
     if (!firmware || !preselectDevice) return;
     const candidate = devices.data?.items.find(
-      (item) => item.id === preselectDevice && item.model === firmware.model,
+      (item) =>
+        item.id === preselectDevice &&
+        (item.hardware_model ?? item.model) === firmware.model,
     );
     if (candidate) {
       preselectedRef.current = true;

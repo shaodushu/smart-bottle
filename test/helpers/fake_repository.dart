@@ -20,16 +20,18 @@ class FakeSmartBottleRepository implements SmartBottleRepository {
   FakeSmartBottleRepository({
     this.clock = const SystemClock(),
     this.measureDelay = Duration.zero,
+    this.seedDevice = FakeSeed.device,
     Random? random,
   }) : _random = random ?? Random();
 
   final Clock clock;
   final Duration measureDelay;
+  final Device seedDevice;
   final Random _random;
 
   @override
   Future<AppSnapshot> loadSnapshot() async {
-    return FakeSeed.snapshot(clock: clock);
+    return FakeSeed.snapshot(clock: clock, device: seedDevice);
   }
 
   @override
@@ -67,7 +69,7 @@ class FakeSmartBottleRepository implements SmartBottleRepository {
 
   @override
   Future<Device> claimAuto(String deviceId) async {
-    return FakeSeed.device.copyWith(id: deviceId, paired: true, online: true);
+    return seedDevice.copyWith(id: deviceId, paired: true, online: true);
   }
 
   @override

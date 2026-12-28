@@ -43,9 +43,12 @@ Future<TestHarness> createHarness({
   Duration measureDelay = Duration.zero,
   bool paired = true,
   bool loggedIn = true,
+  Device? device,
+  String? cameraHost,
   List<Override> extraOverrides = const [],
 }) async {
   final initial = settings ?? AppSettings(onboardingCompleted: paired);
+  final initialDevice = device ?? FakeSeed.device;
   final auth = AuthSession(
     token: 'test-token',
     expiresAt: DateTime(2099),
@@ -53,8 +56,9 @@ Future<TestHarness> createHarness({
   );
   SharedPreferences.setMockInitialValues({
     LocalStore.settingsKey: jsonEncode(initial.toJson()),
-    if (paired) LocalStore.deviceKey: jsonEncode(FakeSeed.device.toJson()),
+    if (paired) LocalStore.deviceKey: jsonEncode(initialDevice.toJson()),
     if (loggedIn) LocalStore.authKey: jsonEncode(auth.toJson()),
+    LocalStore.cameraHostKey: ?cameraHost,
   });
   final prefs = await SharedPreferences.getInstance();
   final clock = FixedClock(now ?? DateTime(2026, 12, 5, 15, 0));
@@ -66,6 +70,7 @@ Future<TestHarness> createHarness({
         FakeSmartBottleRepository(
           clock: clock,
           measureDelay: measureDelay,
+          seedDevice: initialDevice,
           random: Random(7),
         ),
       ),

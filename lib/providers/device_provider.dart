@@ -22,9 +22,14 @@ class DeviceNotifier extends StateNotifier<Device> {
   Future<void> applyRemote(Device device) async {
     final previous = state;
     state = device.copyWith(paired: true);
+    // 型号、固件、关联摄像头（含在线/IP/固件变化）也随设备缓存落盘，
+    // 否则重启后旧缓存会让设备页/实时画面拿不到独立摄像头信息。
     if (previous.id != state.id ||
         previous.name != state.name ||
-        previous.ssid != state.ssid) {
+        previous.ssid != state.ssid ||
+        previous.model != state.model ||
+        previous.fwVersion != state.fwVersion ||
+        previous.camera != state.camera) {
       await _store.saveDevice(state);
     }
   }

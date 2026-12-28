@@ -9,7 +9,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.constants import DeviceEventType, DeviceModel, DeviceStatus, OfflineReason
+from app.core.constants import (
+    CAMERA_MODELS,
+    FIRMWARE_MODELS,
+    DeviceEventType,
+    DeviceModel,
+    DeviceStatus,
+    OfflineReason,
+)
 from app.core.time import utcnow
 from app.db.models import Device, DeviceHeartbeat
 from app.services.binding_service import new_bind_code
@@ -36,13 +43,17 @@ def normalize_model(raw: str | None) -> str:
 
 
 def apply_reported_model(device: Device, raw: str | None) -> None:
-    """记录设备上报型号：smart-bottle-s3 超出旧 CHECK 约束，存入 hardware_model。"""
+    """记录设备上报型号：超出旧 CHECK 约束的型号存入 hardware_model。"""
     value = str(raw or "").strip().lower()
     if not value:
         return
     device.model = normalize_model(value)
-    if value == DeviceModel.SMART_BOTTLE.value:
+    if value in FIRMWARE_MODELS:
         device.hardware_model = value
+
+
+def is_camera_device(device: Device) -> bool:
+    return (device.hardware_model or device.model) in CAMERA_MODELS
 
 
 def _clamp_int(value, minimum: int | None = None, maximum: int | None = None) -> int | None:

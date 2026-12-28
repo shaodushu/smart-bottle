@@ -61,24 +61,28 @@ def computer_frame():
     return None
 
 
-async def live_frame(device_id: str, ip: str, settings: Settings, debug: bool):
+async def live_frame(
+    device_id: str, ip: str, settings: Settings, debug: bool, *, source: str = "board"
+):
     data, failure = await asyncio.to_thread(board_frame, ip)
-    source = "board"
+    source_state = source
     if (not data and debug and settings.app_env == "development"
             and device_id and device_id == settings.debug_camera_device_id):
         async with _lock:
             data = await asyncio.to_thread(computer_frame)
-        source = "computer" if data else "computer_failed"
-    if not data and source == "board":
-        source = "unavailable"
-    state = (source, failure)
+        source_state = "computer" if data else "computer_failed"
+    if not data and source_state == source:
+        source_state = "unavailable"
+    state = (source_state, failure)
     if _last_source.get(device_id) != state:
-        log.warning("Camera device=%s source=%s board_error=%s", device_id, source, failure)
+        log.warning(
+            "Camera device=%s source=%s board_error=%s", device_id, source_state, failure
+        )
         _last_source[device_id] = state
     if not data:
-        reason = "computer_failed" if source == "computer_failed" else failure
+        reason = "computer_failed" if source_state == "computer_failed" else failure
         raise HTTPException(status_code=503, detail=reason)
     return Response(content=data, media_type="image/jpeg", headers={
-        "Cache-Control": "no-store", "X-Camera-Source": source,
+        "Cache-Control": "no-store", "X-Camera-Source": source_state,
         "X-Board-Error": failure,
     })

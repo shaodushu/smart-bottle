@@ -39,6 +39,7 @@ from app.services.audit_service import add_audit
 from app.services.auth_service import normalize_email
 from app.services.binding_service import rotate_bind_code
 from app.services.deployment_service import active_tasks_for_devices
+from app.services.device_service import is_camera_device, normalize_device_id
 from app.services.provisioning_service import request_claim_code, revoke_device
 
 router = APIRouter(
@@ -60,6 +61,14 @@ async def _device_out(
     active_task: UpgradeTask | None = None,
 ) -> DeviceOut:
     base = DeviceOut.model_validate(device)
+    linked_main_device_id = None
+    if is_camera_device(device):
+        linked_main_device_id = await session.scalar(
+            select(Device.id)
+            .where(Device.camera_device_id == device.id)
+            .order_by(Device.id)
+            .limit(1)
+        )
     active_out = None
     if active_task is not None:
         deployment = await session.get(Deployment, active_task.deployment_id)
@@ -76,6 +85,7 @@ async def _device_out(
         update={
             "last_seen_seconds_ago": _seconds_ago(device.last_seen_at),
             "active_task": active_out,
+            "linked_main_device_id": linked_main_device_id,
         }
     )
 
@@ -298,6 +308,11 @@ async def get_device(
 
     active = await active_tasks_for_devices(session, [device.id])
     base = await _device_out(session, device, active.get(device.id))
+    camera_out = None
+    if device.camera_device_id:
+        linked_camera = await session.get(Device, device.camera_device_id)
+        if linked_camera is not None:
+            camera_out = await _device_out(session, linked_camera)
     business, activity = await _business_summary(session, device, settings)
 
     heartbeats_result = await session.execute(
@@ -347,6 +362,7 @@ async def get_device(
     )
     return DeviceDetailOut(
         **base.model_dump(),
+        camera=camera_out,
         heartbeats=[HeartbeatOut.model_validate(item) for item in heartbeats_result.scalars()],
         recent_tasks=[TaskBriefOut.model_validate(item) for item in tasks_result.scalars()],
         recent_events=events,
@@ -468,6 +484,43 @@ async def patch_device(
         device.name = changes["name"]
     if "notes" in changes:
         device.notes = changes["notes"]
+    if "camera_device_id" in changes:
+        raw_camera_id = changes.pop("camera_device_id")
+        if raw_camera_id is None or not str(raw_camera_id).strip():
+            if is_camera_device(device):
+                raise HTTPException(
+                    status_code=422, detail="摄像头设备不能关联其他摄像头"
+                )
+            device.camera_device_id = None
+            changes["camera_device_id"] = None
+        else:
+            if is_camera_device(device):
+                raise HTTPException(
+                    status_code=422, detail="摄像头设备不能关联其他摄像头"
+                )
+            camera_id = normalize_device_id(str(raw_camera_id))
+            if camera_id == device.id:
+                raise HTTPException(status_code=422, detail="不能把设备关联为自身的摄像头")
+            camera = await session.get(Device, camera_id)
+            if camera is None:
+                raise HTTPException(status_code=404, detail="关联的摄像头设备不存在")
+            if not is_camera_device(camera):
+                raise HTTPException(status_code=422, detail="只能关联 camera-v1 独立摄像头")
+            occupied_by = await session.scalar(
+                select(Device.id)
+                .where(
+                    Device.camera_device_id == camera.id,
+                    Device.id != device.id,
+                )
+                .order_by(Device.id)
+                .limit(1)
+            )
+            if occupied_by is not None:
+                raise HTTPException(
+                    status_code=409, detail=f"该摄像头已关联到设备 {occupied_by}，请先解绑"
+                )
+            device.camera_device_id = camera.id
+            changes["camera_device_id"] = camera.id
     add_audit(
         session,
         actor_user_id=auth.user.id,

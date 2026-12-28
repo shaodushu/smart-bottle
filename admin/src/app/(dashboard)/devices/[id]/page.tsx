@@ -1,6 +1,15 @@
 "use client";
 
-import { ArrowLeftOutlined, EditOutlined, KeyOutlined, ReloadOutlined, RocketOutlined } from "@ant-design/icons";
+import {
+  ArrowLeftOutlined,
+  CameraOutlined,
+  DisconnectOutlined,
+  EditOutlined,
+  KeyOutlined,
+  ReloadOutlined,
+  RocketOutlined,
+  SaveOutlined,
+} from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
@@ -15,6 +24,7 @@ import {
   Modal,
   Popconfirm,
   Row,
+  Select,
   Skeleton,
   Space,
   Statistic,
@@ -25,7 +35,7 @@ import {
 } from "antd";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { PageHeader } from "@/components/PageHeader";
 import { Sparkline } from "@/components/Sparkline";
@@ -45,7 +55,7 @@ import {
   statusText,
   waterGrade,
 } from "@/lib/format";
-import type { BindCode, DeviceDetail, Heartbeat, TaskBrief } from "@/lib/types";
+import type { BindCode, Device, DeviceDetail, Heartbeat, Page, TaskBrief } from "@/lib/types";
 
 const PROVISIONING_LABELS: Record<string, { text: string; color: string }> = {
   pending: { text: "待烧录/待激活", color: "gold" },
@@ -61,6 +71,296 @@ function provisioningText(status: string): string {
 
 function provisioningColor(status: string): string {
   return PROVISIONING_LABELS[status]?.color ?? "default";
+}
+
+function cameraOptionLabel(camera: Device, isCurrent: boolean) {
+  const onlineText = camera.online ? "在线" : "离线";
+  const firmwareText = camera.fw_version ? ` · v${camera.fw_version}` : "";
+  return `${camera.name}（${camera.id}）· ${onlineText}${firmwareText}${
+    isCurrent ? " · 当前关联" : ""
+  }`;
+}
+
+/** 主设备的「摄像头」卡片：展示已关联摄像头，并支持关联 / 解除关联 camera-v1 设备。 */
+function CameraCard({
+  device,
+  deviceId,
+  onChanged,
+}: {
+  device: DeviceDetail;
+  deviceId: string;
+  onChanged?: () => void;
+}) {
+  const { message } = App.useApp();
+  const queryClient = useQueryClient();
+  const currentCamera = device.camera ?? null;
+  const currentCameraId = device.camera_device_id ?? currentCamera?.id ?? undefined;
+  // null 表示未手动改选（跟随服务端当前关联）；非 null 表示用户当前的选择。
+  const [selection, setSelection] = useState<{ cameraId: string | undefined } | null>(null);
+  const selectedCameraId = selection ? selection.cameraId : currentCameraId;
+  const dirty = selectedCameraId !== currentCameraId;
+
+  const cameras = useQuery({
+    queryKey: ["camera-candidates", deviceId],
+    queryFn: () =>
+      apiGet<Page<Device>>("/api/v1/admin/devices?model=camera-v1&page_size=100"),
+    refetchInterval: 5000,
+  });
+
+  const allCameras = useMemo(() => cameras.data?.items ?? [], [cameras.data]);
+
+  // 只列出未关联其它主设备的 camera-v1 设备；当前已关联到本设备的保留可选。
+  const candidates = useMemo(
+    () =>
+      allCameras.filter(
+        (item) =>
+          item.id !== deviceId &&
+          ((item.linked_main_device_id ?? null) === null ||
+            item.linked_main_device_id === deviceId),
+      ),
+    [allCameras, deviceId],
+  );
+
+  // 当前关联与用户已选但已不可用的摄像头也保留在选项中，避免下拉框显示裸 ID。
+  const options = useMemo(() => {
+    const list: { value: string; label: string; disabled?: boolean }[] = candidates.map(
+      (camera) => ({
+        value: camera.id,
+        label: cameraOptionLabel(camera, camera.id === currentCameraId),
+      }),
+    );
+    const has = (id: string) => list.some((option) => option.value === id);
+    if (currentCamera) {
+      if (!has(currentCamera.id)) {
+        list.push({ value: currentCamera.id, label: cameraOptionLabel(currentCamera, true) });
+      }
+    } else if (currentCameraId && !has(currentCameraId)) {
+      list.push({
+        value: currentCameraId,
+        label: `摄像头 ${currentCameraId}（信息缺失）`,
+        disabled: true,
+      });
+    }
+    if (selectedCameraId && selectedCameraId !== currentCameraId && !has(selectedCameraId)) {
+      const selected = allCameras.find((camera) => camera.id === selectedCameraId);
+      list.push(
+        selected
+          ? {
+              value: selected.id,
+              label: `${selected.name}（${selected.id}）· 当前不可用`,
+              disabled: true,
+            }
+          : {
+              value: selectedCameraId,
+              label: `摄像头 ${selectedCameraId}（不可用）`,
+              disabled: true,
+            },
+      );
+    }
+    return list;
+  }, [allCameras, candidates, currentCamera, currentCameraId, selectedCameraId]);
+
+  const selectedUnavailable =
+    !!selectedCameraId &&
+    selectedCameraId !== currentCameraId &&
+    !candidates.some((camera) => camera.id === selectedCameraId);
+
+  const linkCamera = useMutation({
+    mutationFn: (cameraId: string | null) =>
+      apiPatch<Device>(`/api/v1/admin/devices/${encodeURIComponent(deviceId)}`, {
+        camera_device_id: cameraId,
+      }),
+    onSuccess: (_result, cameraId) => {
+      message.success(cameraId ? "摄像头关联已保存" : "已解除摄像头关联");
+      setSelection(null);
+      queryClient.invalidateQueries({ queryKey: ["device", deviceId] });
+      queryClient.invalidateQueries({ queryKey: ["devices"] });
+      queryClient.invalidateQueries({ queryKey: ["camera-candidates"] });
+      onChanged?.();
+    },
+    onError: (error: Error) => {
+      // 后端 detail（例如目标不是 camera-v1、已被其它主设备关联、不能关联自己）直接展示。
+      message.error(error.message);
+      queryClient.invalidateQueries({ queryKey: ["camera-candidates"] });
+    },
+  });
+
+  const saving =
+    linkCamera.isPending && typeof linkCamera.variables === "string" && !!linkCamera.variables;
+  const unlinking = linkCamera.isPending && linkCamera.variables === null;
+  const noAvailableCamera = !cameras.isLoading && !cameras.error && candidates.length === 0;
+
+  return (
+    <Card
+      variant="borderless"
+      title={
+        <Space size={8}>
+          <CameraOutlined />
+          摄像头
+        </Space>
+      }
+    >
+      {currentCamera ? (
+        <Descriptions column={1} size="small" colon={false}>
+          <Descriptions.Item label="已关联摄像头">
+            <Space size={8} wrap>
+              <StatusDot online={currentCamera.online} />
+              <Link
+                href={`/devices/${encodeURIComponent(currentCamera.id)}`}
+                style={{ fontWeight: 600 }}
+              >
+                {currentCamera.name}
+              </Link>
+              <Tag color={currentCamera.online ? "success" : "default"}>
+                {currentCamera.online ? "在线" : "离线"}
+              </Tag>
+            </Space>
+          </Descriptions.Item>
+          <Descriptions.Item label="设备 ID">
+            <span className="mono">{currentCamera.id}</span>
+          </Descriptions.Item>
+          <Descriptions.Item label="固件版本">
+            {currentCamera.fw_version ? `v${currentCamera.fw_version}` : "—"}
+          </Descriptions.Item>
+          <Descriptions.Item label="IP 地址">
+            {currentCamera.ip_address || "—"}
+          </Descriptions.Item>
+          <Descriptions.Item label="最近心跳">
+            {formatRelative(currentCamera.last_heartbeat_at)}
+          </Descriptions.Item>
+        </Descriptions>
+      ) : currentCameraId ? (
+        <Alert
+          type="warning"
+          showIcon
+          title="已关联的摄像头信息缺失"
+          description={`当前记录关联的摄像头 ${currentCameraId} 不存在或已删除，请重新选择可用摄像头或解除关联。`}
+          style={{ marginBottom: 12 }}
+        />
+      ) : (
+        <div className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
+          尚未关联摄像头。请先烧录并上线独立摄像头，再在下方选择关联；未关联时 App
+          实时画面仍使用主设备自身摄像头（一体板）。
+        </div>
+      )}
+
+      {cameras.error ? (
+        <Alert
+          type="error"
+          showIcon
+          title="摄像头候选列表加载失败"
+          description={
+            cameras.error instanceof Error ? cameras.error.message : "请稍后重试"
+          }
+          action={
+            <Button size="small" onClick={() => cameras.refetch()}>
+              重试
+            </Button>
+          }
+          style={{ marginBottom: 12 }}
+        />
+      ) : null}
+
+      {noAvailableCamera && !currentCamera ? (
+        <Alert
+          type="info"
+          showIcon
+          title="暂无可关联的摄像头设备"
+          description={
+            <span>
+              还没有未关联的 camera-v1 设备。请先到
+              <Link href="/onboarding">「设备接入」</Link>
+              创建独立摄像头任务并完成烧录上线；若已有摄像头，请先在其当前所属主设备上解除关联。
+            </span>
+          }
+          style={{ marginBottom: 12 }}
+        />
+      ) : null}
+
+      <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>
+        关联摄像头
+      </div>
+      <Select
+        showSearch
+        allowClear
+        optionFilterProp="label"
+        style={{ width: "100%" }}
+        placeholder={
+          cameras.isLoading ? "正在加载摄像头…" : "选择未关联的独立摄像头（camera-v1）"
+        }
+        loading={cameras.isLoading}
+        value={selectedCameraId}
+        options={options}
+        onChange={(value) =>
+          setSelection({ cameraId: value ?? undefined })
+        }
+        notFoundContent={
+          cameras.isLoading
+            ? "正在加载…"
+            : cameras.error
+              ? "加载失败"
+              : "暂无可选摄像头"
+        }
+      />
+      <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+        仅列出未关联其它主设备的 camera-v1 设备；一台摄像头只能关联一台主设备。
+        {currentCameraId ? "当前已关联的摄像头保留可选。" : ""}
+      </div>
+      {selectedUnavailable ? (
+        <Alert
+          type="warning"
+          showIcon
+          title="所选摄像头当前不可用"
+          description="该摄像头可能已被其它主设备关联或已不在候选列表中。请重新选择可用摄像头；若确实需要它，请先在其所属主设备详情页解除关联。"
+          style={{ marginTop: 12 }}
+        />
+      ) : null}
+
+      <Space style={{ marginTop: 12 }} wrap>
+        <Button
+          type="primary"
+          size="small"
+          icon={<SaveOutlined />}
+          loading={saving}
+          disabled={
+            !dirty ||
+            !selectedCameraId ||
+            selectedUnavailable ||
+            unlinking
+          }
+          onClick={() => {
+            if (!selectedCameraId || !dirty || selectedUnavailable) return;
+            linkCamera.mutate(selectedCameraId);
+          }}
+        >
+          保存
+        </Button>
+        {currentCameraId ? (
+          <Popconfirm
+            title="解除摄像头关联？"
+            description="仅解除主设备与摄像头的关联，不会删除摄像头设备。"
+            okText="解除"
+            cancelText="取消"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => linkCamera.mutate(null)}
+          >
+            <Button
+              size="small"
+              danger
+              icon={<DisconnectOutlined />}
+              loading={unlinking}
+              disabled={saving}
+            >
+              解除关联
+            </Button>
+          </Popconfirm>
+        ) : null}
+      </Space>
+      <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+        关联后 App 实时画面会改用该摄像头的 IP 取帧；重新关联会替换当前摄像头。
+      </div>
+    </Card>
+  );
 }
 
 export default function DeviceDetailPage() {
@@ -151,6 +451,7 @@ export default function DeviceDetailPage() {
   }
 
   const data = device.data;
+  const isCameraDevice = (data.hardware_model ?? data.model) === "camera-v1";
   const activityKindLabel: Record<string, string> = {
     drink: "喝水",
     posture: "坐姿",
@@ -434,7 +735,31 @@ export default function DeviceDetailPage() {
           </Card>
         </Col>
         <Col xs={24} xl={10}>
-          <Card variant="borderless" title="所有者与接入状态">
+          {isCameraDevice ? (
+            <Card
+              variant="borderless"
+              title={
+                <Space size={8}>
+                  <CameraOutlined />
+                  摄像头
+                </Space>
+              }
+            >
+              <Alert
+                type="info"
+                showIcon
+                title="独立摄像头设备"
+                description="该设备是独立摄像头（camera-v1），请到水杯主设备详情页的「摄像头」卡片中关联或解除关联；摄像头不直接绑定 App 账号。"
+              />
+            </Card>
+          ) : (
+            <CameraCard
+              device={data}
+              deviceId={deviceId}
+              onChanged={() => device.refetch()}
+            />
+          )}
+          <Card variant="borderless" title="所有者与接入状态" style={{ marginTop: 16 }}>
             <Descriptions column={1} size="small" colon={false}>
               <Descriptions.Item label="接入状态">
                 <Tag color={provisioningColor(data.status)}>
@@ -463,7 +788,9 @@ export default function DeviceDetailPage() {
                 {data.activated_at ? formatDateTime(data.activated_at) : "—"}
               </Descriptions.Item>
               <Descriptions.Item label="认领方式">
-                {data.claim_required ? (
+                {isCameraDevice ? (
+                  <span className="muted">不适用（独立摄像头不绑定 App 账号）</span>
+                ) : data.claim_required ? (
                   <span className="muted">
                     邮件认领码（设备联网后由用户在 App 申请，后台不展示明文）
                   </span>
@@ -484,7 +811,7 @@ export default function DeviceDetailPage() {
               </Descriptions.Item>
             </Descriptions>
             <Space style={{ marginTop: 8 }} wrap>
-              {data.claim_required ? (
+              {isCameraDevice ? null : data.claim_required ? (
                 <Button
                   size="small"
                   icon={<KeyOutlined />}
@@ -528,7 +855,9 @@ export default function DeviceDetailPage() {
               )}
             </Space>
             <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>
-              {data.claim_required
+              {isCameraDevice
+                ? "独立摄像头不绑定 App 账号；请到所属水杯主设备详情页的「摄像头」卡片关联或解除关联。"
+                : data.claim_required
                 ? "设备联网并 active 后，用户在 App 输入设备 ID 申请认领码；码只发到账号邮箱，绑定成功即作废。"
                 : "旧设备仍使用绑定码：App 添加设备时输入设备 ID 与绑定码，绑定成功后自动轮换。"}
             </div>

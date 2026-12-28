@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import '../../services/camera/lan_camera_client.dart';
+import '../../services/camera/live_frame_copy.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -424,7 +425,8 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
   }
 
   Future<void> _initAndStart() async {
-    final host = ref.read(cameraHostProvider);
+    final host = await _validatedHost();
+    if (!mounted) return;
     if (host == null || host.isEmpty) {
       await _autoScan();
     }
@@ -434,6 +436,29 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _load());
   }
 
+  /// 返回可用于局域网直连的地址。
+  ///
+  /// 主设备关联了独立摄像头时，即使地址是之前保存的也要按摄像头设备 ID 校验
+  /// （回退只接受 camera-v1），避免把水杯主设备（旧一体板）误当独立摄像头；
+  /// 校验不通过就清掉，让调用方重新扫描或回退后端。
+  Future<String?> _validatedHost() async {
+    final device = ref.read(deviceProvider);
+    final host = ref.read(cameraHostProvider);
+    if (!device.hasSeparateCamera || host == null || host.isEmpty) {
+      return host;
+    }
+    final match = await ref
+        .read(lanCameraClientProvider)
+        .probeHost(
+          host,
+          expectedDeviceId: device.cameraMatchDeviceId,
+          cameraOnly: true,
+        );
+    if (match != null) return host;
+    await ref.read(cameraHostProvider.notifier).clear();
+    return null;
+  }
+
   Future<void> _autoScan() async {
     if (_scanning) return;
     setState(() {
@@ -441,10 +466,13 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
       _loading = true;
       _error = null;
     });
-    final deviceId = ref.read(deviceProvider).id;
+    final device = ref.read(deviceProvider);
     await ref
         .read(cameraHostProvider.notifier)
-        .autoDiscover(expectedDeviceId: deviceId);
+        .autoDiscover(
+          expectedDeviceId: device.cameraMatchDeviceId,
+          cameraOnly: device.hasSeparateCamera,
+        );
     if (!mounted) return;
     setState(() {
       _scanning = false;
@@ -456,6 +484,8 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
     _inFlight = true;
     try {
       final host = ref.read(cameraHostProvider);
+      final device = ref.read(deviceProvider);
+      final separate = device.hasSeparateCamera;
       Uint8List? bytes;
       var failure = '';
       var source = 'board';
@@ -467,22 +497,32 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
         }
       }
       if (!mounted) return;
-      // Only debug builds request the developer's explicitly enabled webcam.
-      if (bytes == null && (kDebugMode || host == null || host.isEmpty)) {
-        final id = ref.read(deviceProvider).id;
-        final result = await ref.read(apiClientProvider).cameraFrame(id);
+      // 局域网拿不到画面时回退后端：后端按关联摄像头 / 主设备 / 调试电脑相机
+      // 取帧；调试电脑相机仍只在 debug 构建里附带 debug_camera=true。
+      if (bytes == null) {
+        final result = await ref.read(apiClientProvider).cameraFrame(device.id);
         bytes = result.bytes;
         source = result.source;
-        if (failure.isEmpty || result.error == 'computer_failed') failure = result.error;
+        final backendError = result.error;
+        // 后端返回中文 detail（409 等）时优先展示；已知错误码沿用既有优先级
+        // （局域网 camera_unavailable 比后端笼统错误更具体，computer_failed 除外）。
+        if (backendError.isNotEmpty &&
+            (failure.isEmpty ||
+                backendError == 'computer_failed' ||
+                !CameraLiveCopy.errorCodes.contains(backendError))) {
+          failure = backendError;
+        }
       }
       if (!mounted) return;
-      final message = switch (failure) {
-        'camera_unavailable' => '板载摄像头初始化失败，请检查排线后重启设备',
-        'computer_failed' => '板载摄像头不可用，电脑摄像头启动失败',
-        'frame_failed' => '板载摄像头取帧失败，正在重试',
-        _ => '无法连接摄像头，请检查设备网络或点「地址」重扫',
-      };
-      _showResult(bytes, source, message);
+      if (bytes != null && bytes.isNotEmpty) {
+        _showResult(bytes, source, '');
+        return;
+      }
+      _showResult(
+        null,
+        '',
+        CameraLiveCopy.errorMessage(error: failure, separateCamera: separate),
+      );
     } catch (_) {
       if (mounted) _showResult(null, '', '实时画面连接失败，正在重试');
     } finally {
@@ -494,9 +534,13 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
 
   void _showResult(Uint8List? bytes, String source, String error) {
     final ok = bytes != null && bytes.isNotEmpty;
-    final hint = !ok ? error : source == 'computer'
-        ? '调试模式 · 板载摄像头不可用，已切换到电脑摄像头'
-        : '板载摄像头已启动';
+    final separate = ref.read(deviceProvider).hasSeparateCamera;
+    final hint = ok
+        ? CameraLiveCopy.successHint(
+            source: source,
+            separateCamera: separate,
+          )
+        : error;
     if (kDebugMode && hint != (_sourceHint ?? _error)) debugPrint('[camera] $hint');
     setState(() {
       // Never present a stale image as a live frame after a disconnect.
@@ -515,6 +559,13 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
       _error = null;
       _loading = true;
     });
+    // 手动填写的地址也要按独立摄像头校验；被清除/不匹配时重新扫描，与打开时一致。
+    final host = await _validatedHost();
+    if (!mounted) return;
+    if (host == null || host.isEmpty) {
+      await _autoScan();
+    }
+    if (!mounted) return;
     await _load();
   }
 

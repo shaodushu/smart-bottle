@@ -1,0 +1,34 @@
+{
+  "model": "camera-v1",
+  "chip": "esp32s3",
+  "description": "独立摄像头板（ESP32-S3-N16R8-CAM V2，16MB flash，8MB PSRAM，OV3660/OV2640）。自带 WiFi/BLE/MQTT：激活后上报 hello/status/heartbeat 与 IP/MAC/固件版本，供后端关联与 App 实时画面。",
+  "flash": {
+    "baud": 460800,
+    "mode": "dio",
+    "freq": "80m",
+    "size": "16MB",
+    "backup_bytes": "0x1000000"
+  },
+  "project_dir": "tools/hardware_lab/firmware/camera-v1",
+  "build_cmd": ["bash", "build.sh"],
+  "artifacts": {
+    "bootloader": ".pio/build/camera-v1/bootloader.bin",
+    "partition_table": ".pio/build/camera-v1/partitions.bin",
+    "app": ".pio/build/camera-v1/firmware.bin",
+    "boot_app0": "~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+  },
+  "offsets": {
+    "bootloader": "0x0",
+    "partition_table": "0x8000",
+    "nvs": "0x9000",
+    "boot_app0": "0xe000",
+    "app": "0x10000"
+  },
+  "nvs": {
+    "offset": "0x9000",
+    "size": "0x5000",
+    "partition_csv": "default_16MB.csv"
+  },
+  "default_mode": "full",
+  "verification": ["bootloader", "partition_table", "nvs", "boot_app0", "app"]
+}

@@ -64,7 +64,7 @@ from app.services.app_service import (
     _clamp_int,
     add_voice,
     attach_posture_image,
-    app_device,
+    app_device_with_camera,
     build_bootstrap,
     delete_voice,
     rename_voice,
@@ -92,7 +92,7 @@ from app.services.app_service import (
 )
 from app.services.binding_service import rotate_bind_code
 from app.services.command_service import CommandBroker
-from app.services.device_service import normalize_device_id
+from app.services.device_service import is_camera_device, normalize_device_id
 from app.services.event_service import add_device_event
 from app.services.provisioning_service import request_claim_code, verify_claim_code
 
@@ -191,12 +191,16 @@ async def bind_device(
         DeviceStatus.RETIRED.value,
     ):
         raise HTTPException(status_code=404, detail="设备不存在或绑定码错误")
+    if is_camera_device(device):
+        raise HTTPException(
+            status_code=409, detail="摄像头设备不能绑定账号，请关联到水杯主设备"
+        )
 
     now = utcnow()
     existing = await session.get(UserDevice, (auth.user.id, device.id))
     if existing is not None:
         # Already ours: re-binding is a no-op, no code needed.
-        return app_device(device, now)
+        return await app_device_with_camera(session, device, now)
 
     owner = await session.scalar(
         select(UserDevice.user_id).where(UserDevice.device_id == device.id)
@@ -232,7 +236,7 @@ async def bind_device(
         await rotate_bind_code(session, device)
     await session.commit()
     await _publish_state(request, device.id)
-    return app_device(device, now)
+    return await app_device_with_camera(session, device, now)
 
 
 @router.post("/devices/{device_id}/claim-auto", response_model=AppDeviceOut)
@@ -257,11 +261,15 @@ async def claim_device_auto(
         DeviceStatus.RETIRED.value,
     ):
         raise HTTPException(status_code=404, detail="设备不存在")
+    if is_camera_device(device):
+        raise HTTPException(
+            status_code=409, detail="摄像头设备不能绑定账号，请关联到水杯主设备"
+        )
 
     now = utcnow()
     existing = await session.get(UserDevice, (auth.user.id, device.id))
     if existing is not None:
-        return app_device(device, now)
+        return await app_device_with_camera(session, device, now)
 
     owner = await session.scalar(
         select(UserDevice.user_id).where(UserDevice.device_id == device.id)
@@ -288,7 +296,7 @@ async def claim_device_auto(
         await rotate_bind_code(session, device)
     await session.commit()
     await _publish_state(request, device.id)
-    return app_device(device, now)
+    return await app_device_with_camera(session, device, now)
 
 
 @router.delete("/devices/{device_id}", status_code=204)
@@ -333,7 +341,7 @@ async def get_device(
     auth: AppAuthContext = Depends(require_app_user),
 ) -> AppDeviceOut:
     device, _ = await device_owned_or_404(session, auth.user.id, device_id)
-    return app_device(device, utcnow())
+    return await app_device_with_camera(session, device, utcnow())
 
 
 @router.get("/bootstrap", response_model=BootstrapOut)
@@ -692,7 +700,23 @@ async def get_posture_live_frame(
     from app.services.camera_source import live_frame
 
     device, _ = await device_owned_or_404(session, auth.user.id, device_id)
-    return await live_frame(device_id, device.ip_address or "", settings, debug_camera)
+    camera_id = device.camera_device_id
+    if camera_id:
+        camera = await session.get(Device, camera_id)
+        if camera is None or not is_camera_device(camera):
+            raise HTTPException(
+                status_code=409, detail="关联的摄像头设备不存在，请在管理后台重新关联"
+            )
+        if not camera.ip_address:
+            raise HTTPException(
+                status_code=409, detail="关联的摄像头还没上报局域网 IP，稍后再试"
+            )
+        return await live_frame(
+            device_id, camera.ip_address, settings, debug_camera, source="camera"
+        )
+    if not device.ip_address:
+        raise HTTPException(status_code=409, detail="设备还没上报局域网 IP，稍后再试")
+    return await live_frame(device_id, device.ip_address, settings, debug_camera)
 
 
 @router.post("/posture/snapshot")

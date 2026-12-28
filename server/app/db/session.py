@@ -90,6 +90,7 @@ def _ensure_sqlite_columns(sync_connection) -> None:  # noqa: ANN001
             "bind_code_set_at": "DATETIME",
             "status": "VARCHAR(16) NOT NULL DEFAULT 'active'",
             "hardware_model": "VARCHAR(32)",
+            "camera_device_id": "VARCHAR(64)",
             "provisioned_at": "DATETIME",
             "activated_at": "DATETIME",
             "activation_token_hash": "VARCHAR(64)",

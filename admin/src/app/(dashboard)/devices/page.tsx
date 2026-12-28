@@ -295,6 +295,8 @@ export default function DevicesPage() {
           }}
           options={[
             { value: "smart-bottle-s3", label: "喝一杯水" },
+            { value: "bottle-v2", label: "喝一杯水 v2（新款主控）" },
+            { value: "camera-v1", label: "独立摄像头" },
             { value: "desk-dock-s3", label: "桌面基座 S3" },
             { value: "bottle-base-c3", label: "检测底座 C3" },
             { value: "unknown", label: "未知型号" },

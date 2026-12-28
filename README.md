@@ -176,7 +176,7 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 - **验证码邮件**：登录/认领验证码邮件走 `SMTP_*`（本机 lab 用 QQ 邮箱），正文为「科幻手账」HTML 模板 + 纯文本兜底 + 内嵌吉祥物图（`cid:mascot-cup`）；样式、预览与 WorkBuddy/Agent Mail 通道结论见 [`docs/design/email-template.md`](docs/design/email-template.md)。
 - **iOS 构建**：`flutter build ios --simulator` 受 Flutter 3.44.2 + Xcode 27 的 `lipo` 多架构兼容问题影响；用 `flutter run -d <UDID>` 验证。
 - **Android**：已生成平台目录，未验证构建；debug manifest 已放行明文与 INTERNET。
-- **App 不做**：多人/家庭共享、多设备管理、云端长期历史/导出、消息推送、摄像头实时预览、语音唤醒、真实设备 BLE 链路；语音录音/播放尚未接入。
+- **App 不做**：多人/家庭共享、多设备管理、云端长期历史/导出、消息推送、语音唤醒、真实设备 BLE 链路；语音录音/播放尚未接入。
 - **设备管理后台**：已实做 MQTT 设备链路、在线信息、固件与远程 OTA；App 业务 API 在 `/api/v1/app`，管理端在 `/api/v1/admin`，设备固件下载在 `/api/v1/device`。
 
 ## 开发命令
@@ -200,6 +200,22 @@ flutter run -d <UDID>           # iOS 模拟器
 - 浏览器预览：`cd tools/posture_lab && python3 -m http.server 8765 --bind 127.0.0.1`，Safari 打开 `http://127.0.0.1:8765/posture_demo.html`
 - 默认只记录关键点/角度/标签，不保存图像、不上传；`--record-video` / `--save-error-frames` 为显式 opt-in。
 - 笔记本视角的结论只代表「笔记本视角」；产品立板需按 200 mm / 40–60 cm / 0–10° 机位复测。
+
+## 分离式摄像头（camera-v1，阶段 1）
+
+- 硬件：无摄像头主控板（新款型号 `bottle-v2`，主控固件待新板引脚确认）+ 独立摄像头板
+  `camera-v1`（ESP32-S3-N16R8 CAM V2 + OV3660/OV2640，独立供电、独立联网）。
+- 固件：`tools/hardware_lab/firmware/camera-v1/`（1.0.0，仅取帧 / WiFi / BLE / MQTT，无传感器），
+  烧录清单 `tools/provision/manifests/camera-v1.json`；相机引脚默认沿用旧板 ESP32-S3-EYE 映射，
+  **待新板实物核对**，详见固件 README。
+- 接入：管理端「设备接入」用 `camera-v1` 创建任务并预写 WiFi → 工位烧录上线 → 主设备详情
+  「摄像头」卡片关联。摄像头是独立 Device（独立 device_id / MQTT 一机一密 / IP），不绑定 App 账号。
+- 实时画面：`/api/v1/app/posture/live` 优先从关联摄像头 IP 取帧（`X-Camera-Source: camera`）；
+  未关联时旧一体板保持 `board`。App 同步支持型号/固件/摄像头展示，局域网扫描识别
+  `camera-v1` 并按摄像头设备 ID 匹配。
+- 本阶段未做：`bottle-v2` 主控固件与主控远程抓拍、真实固件 OTA、按 MAC 自动选固件/登记角色、
+  自动关联、App 摄像头 BLE 配网。完整约定与验收见
+  [`docs/design/separate-camera.md`](docs/design/separate-camera.md)。
 
 ## 硬件模拟环境（Hardware Lab）
 
@@ -252,6 +268,7 @@ cd server && uv run python ../scripts/e2e_app.py --api-base http://127.0.0.1:808
 
 ## 版本
 
+`App 0.5.2+6` · 分离式摄像头阶段 1：`camera-v1` 独立摄像头固件与型号 / OTA 目标 · 主设备关联摄像头（管理端设备详情）· 实时画面改用关联摄像头 IP 并区分来源 · App 型号/固件/摄像头展示与局域网按摄像头 ID 匹配 · 2026-12-28
 `App 0.5.1+5` · 摄像头缺失时固件继续启动并上报 `camera_unavailable`（1.0.9 候选，板上 1.0.8）· 调试版实时画面可回退电脑相机（仅预览、不落盘）· Windows 固件下载 400、WiFi 配网测试超时、局域网地址与 MQTT 跟随切换、本地后端启动修复 · 2026-12-28
 `App 0.5.0` · 视觉二次打磨：手绘保留、质感精致化（单线描边轻阴影、纸纹减噪、字阶收紧、Tab 下划线指示器）+ 首页/提醒/语音/设置/登录重排 · 2026-12-18
 `App 0.5.0+4` · 科幻手账（V3）：靛蓝/青色精密笔触数据层（方格纸、HUD 角标、扫描线、示波器折线、刻度环）、6 张科技融合英雄插画、图表升级与全页面接入 · 2026-12-18

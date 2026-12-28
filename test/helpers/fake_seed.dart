@@ -25,6 +25,31 @@ class FakeSeed {
     calibrationErrorG: 1.2,
     ssid: 'TestWiFi',
     paired: true,
+    model: 'smart-bottle-s3',
+    fwVersion: '1.0.9',
+  );
+
+  /// 新款无摄像头主控 + 已关联的独立摄像头（分离式方案）。
+  static const cameraDevice = Device(
+    id: 'test-01',
+    name: '托盘 test-01',
+    online: true,
+    weightG: 412,
+    lastHeartbeatLabel: '3 秒前',
+    signal: '强',
+    calibrationErrorG: 1.2,
+    ssid: 'TestWiFi',
+    paired: true,
+    model: 'bottle-v2',
+    fwVersion: '2.0.1',
+    camera: DeviceCamera(
+      id: 'cam-01',
+      name: 'SB-CAM-01',
+      model: 'camera-v1',
+      online: true,
+      fwVersion: '0.1.0',
+      ipAddress: '192.168.3.50',
+    ),
   );
 
   static const user = UserProfile(name: '测试用户');
@@ -70,12 +95,13 @@ class FakeSeed {
   static AppSnapshot snapshot({
     AppSettings settings = const AppSettings(),
     Clock clock = const SystemClock(),
+    Device? device,
   }) {
     final now = clock.now();
     return AppSnapshot(
       settings: settings,
       user: user,
-      device: device,
+      device: device ?? FakeSeed.device,
       drinkDays: drinkDays(now),
       postureToday: postureToday(now),
       waterReadings: waterReadings(now),

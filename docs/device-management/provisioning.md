@@ -29,6 +29,25 @@
 - 认领码 TTL 10 分钟、一次性、绑定或过期即作废；重发受 60 秒冷却、每小时 5 次、
   最多 5 次尝试限制。
 
+### 独立摄像头 `camera-v1`（分离式方案，阶段 1）
+
+独立摄像头板也是 `Device`（独立 `device_id`、MQTT 一机一密、激活 token、IP、固件版本），
+`hardware_model = "camera-v1"`，但**不绑定 App 账号**，直接对它绑定/认领返回 409。
+
+1. 管理端「设备接入」创建任务时型号选 `camera-v1`；App 暂不接 `SB-CAM-*` 的 BLE 配网，
+   因此任务要填写 `wifi_ssid` / `wifi_pass`，或烧录后再用其它方式写入 NVS `wifi`。
+2. 工位用 `tools/provision/manifests/camera-v1.json` 整片烧录；固件工程
+   `tools/hardware_lab/firmware/camera-v1/`（1.0.0，端点 `/jpg` `/stream` `/status`）。
+3. 摄像头联网后 `POST /api/v1/device/activate`（`model=camera-v1`）并连 MQTT 上报
+   `hello/status/heartbeat`（含 IP、MAC、固件版本）。
+4. 管理端打开水杯主设备详情 →「摄像头」卡片 → 选择一个未被占用的 `camera-v1` 设备保存。
+   一台摄像头只能关联一台主设备；解除关联只清 `camera_device_id`，不删摄像头设备。
+5. App 只绑定水杯主设备；实时画面自动改用关联摄像头的 IP。详见
+   [separate-camera.md](../design/separate-camera.md)。
+
+注意：`camera-v1` 固件的相机引脚默认沿用旧板 ESP32-S3-EYE 映射，新摄像头板到货后必须按实物核对
+（见固件 README）。本阶段真实 OTA、按 MAC 自动选固件/自动关联尚未实现。
+
 ## 设备身份与状态
 
 - `device_id`：3–64 位小写字母、数字、`_`、`-`；MQTT username = `device_id`。

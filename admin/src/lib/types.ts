@@ -54,6 +54,10 @@ export interface Device {
   chip: string | null;
   mac: string | null;
   notes: string | null;
+  /** 主设备关联的摄像头设备 ID；摄像头自身该字段为 null。 */
+  camera_device_id: string | null;
+  /** 只读：仅 camera-v1 设备返回当前占用它的主设备 ID，未关联为 null。 */
+  linked_main_device_id: string | null;
   status: string;
   provisioned_at: string | null;
   activated_at: string | null;
@@ -151,6 +155,8 @@ export interface DeviceDetail extends Device {
   owner: DeviceOwner | null;
   bind_code: string | null;
   bind_code_set_at: string | null;
+  /** 已关联的摄像头设备完整对象；未关联为 null。 */
+  camera: Device | null;
 }
 
 export interface AppUserDevice {

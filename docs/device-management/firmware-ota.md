@@ -5,7 +5,7 @@
 `POST /api/v1/admin/firmwares`（管理员 Cookie + CSRF）：
 
 - `file`：只能 `.bin`；ESP 应用镜像 magic `0xE9`（由 `REQUIRE_ESP_MAGIC` 控制）。
-- `model`：`desk-dock-s3` / `bottle-base-c3`。
+- `model`：`desk-dock-s3` / `bottle-base-c3` / `smart-bottle-s3` / `bottle-v2` / `camera-v1`。
 - `version`：`X.Y.Z`，允许前导 `v`。
 - `notes`：更新说明。
 
@@ -58,3 +58,6 @@
 - 只支持 `.bin` ESP 应用镜像；不支持合并镜像、差分升级、断点续传。
 - 下载 URL 不支持 Range。
 - 固件只做完整性校验，不做来源签名；正式化需安全启动/签名清单。
+- 截至 2026-12-28，真机固件 `smart-bottle-s3` 1.0.8/1.0.9 与 `camera-v1` 1.0.0 的
+  `ota/command` 尚未落盘实现（只记录日志），真实 OTA 仍待开发；当前只有 `sb-sim`
+  模拟器能跑通升级流程。`camera-v1` 首次上线需通过 USB 整片烧录。

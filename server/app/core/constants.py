@@ -10,6 +10,31 @@ class DeviceModel(StrEnum):
     UNKNOWN = "unknown"
 
 
+# 硬件型号（写入 Device.hardware_model；旧 CHECK 约束只允许 DeviceModel 的三个旧值）。
+# 注意：旧款带摄像头一体板仍上报 smart-bottle-s3，不重命名，避免既有设备/OTA 断档。
+BOTTLE_V2_MODEL = "bottle-v2"
+CAMERA_V1_MODEL = "camera-v1"
+FIRMWARE_MODELS = frozenset(
+    {
+        DeviceModel.DESK_DOCK.value,
+        DeviceModel.BOTTLE_BASE.value,
+        DeviceModel.SMART_BOTTLE.value,
+        BOTTLE_V2_MODEL,
+        CAMERA_V1_MODEL,
+    }
+)
+# 允许创建烧录任务的型号；bottle-v2 主控固件待新板引脚确认后再加入。
+PROVISIONING_MODELS = frozenset(
+    {
+        DeviceModel.DESK_DOCK.value,
+        DeviceModel.BOTTLE_BASE.value,
+        DeviceModel.SMART_BOTTLE.value,
+        CAMERA_V1_MODEL,
+    }
+)
+CAMERA_MODELS = frozenset({CAMERA_V1_MODEL})
+
+
 class OfflineReason(StrEnum):
     LWT = "lwt"
     STALE = "stale"

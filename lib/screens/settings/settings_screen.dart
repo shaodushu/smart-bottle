@@ -106,7 +106,14 @@ class SettingsScreen extends ConsumerWidget {
           children: [
             AppListRow(
               title: '我的设备',
-              subtitle: device.paired ? device.name : '还没有绑定设备',
+              subtitle: device.paired
+                  ? [
+                      device.name,
+                      if (device.modelLabel.isNotEmpty) device.modelLabel,
+                      if (device.firmwareLabel.isNotEmpty)
+                        '固件 ${device.firmwareLabel}',
+                    ].join(' · ')
+                  : '还没有绑定设备',
               trailing: _Value(
                 text: device.paired ? (device.online ? '在线' : '离线') : '',
                 showChevron: true,
@@ -121,7 +128,7 @@ class SettingsScreen extends ConsumerWidget {
           children: [
             AppListRow(
               title: '喝一杯水 · 桌面健康助手',
-              subtitle: 'v0.5.0',
+              subtitle: 'v0.5.2',
               isLast: true,
             ),
           ],

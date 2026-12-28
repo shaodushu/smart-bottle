@@ -53,6 +53,7 @@ import type {
 
 const MODEL_OPTIONS = [
   { value: "smart-bottle-s3", label: "喝一杯水（smart-bottle-s3）" },
+  { value: "camera-v1", label: "独立摄像头（camera-v1）" },
 ];
 
 const TASK_STATUS_OPTIONS = [

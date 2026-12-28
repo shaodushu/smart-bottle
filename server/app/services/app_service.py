@@ -13,6 +13,7 @@ import hashlib
 from pathlib import Path
 
 from app.core.config import Settings, get_settings
+from app.core.constants import CAMERA_MODELS
 from app.core.time import utcnow
 from app.db.models import (
     Device,
@@ -27,6 +28,7 @@ from app.db.models import (
     new_id,
 )
 from app.schemas.app import (
+    AppCameraOut,
     AppDeviceOut,
     AppSettingsIn,
     AppStateOut,
@@ -197,7 +199,31 @@ def signal_label(rssi: int | None) -> str:
     return "弱"
 
 
-def app_device(device: Device, now: datetime) -> AppDeviceOut:
+def app_camera(camera: Device) -> AppCameraOut:
+    return AppCameraOut(
+        id=camera.id,
+        name=camera.name,
+        model=camera.hardware_model or camera.model,
+        online=camera.online,
+        fw_version=camera.fw_version,
+        ip_address=camera.ip_address,
+        last_seen_at=camera.last_seen_at,
+    )
+
+
+async def camera_for_device(session: AsyncSession, device: Device) -> Device | None:
+    """返回主设备关联的 camera-v1 设备；未关联/不存在/型号不符时为 None。"""
+    if not device.camera_device_id:
+        return None
+    camera = await session.get(Device, device.camera_device_id)
+    if camera is None or (camera.hardware_model or camera.model) not in CAMERA_MODELS:
+        return None
+    return camera
+
+
+def app_device(
+    device: Device, now: datetime, camera: Device | None = None
+) -> AppDeviceOut:
     return AppDeviceOut(
         id=device.id,
         name=device.name,
@@ -218,7 +244,14 @@ def app_device(device: Device, now: datetime) -> AppDeviceOut:
         distance_cm=device.distance_cm,
         fw_version=device.fw_version,
         last_seen_at=device.last_seen_at,
+        camera=app_camera(camera) if camera is not None else None,
     )
+
+
+async def app_device_with_camera(
+    session: AsyncSession, device: Device, now: datetime
+) -> AppDeviceOut:
+    return app_device(device, now, await camera_for_device(session, device))
 
 
 def water_grade(ppm: int, low: int = 300, high: int = 500) -> str:
@@ -1274,7 +1307,7 @@ async def build_app_state(
         device_id=device_id,
         ts=current,
         today_date=local_date_str(current, offset_minutes),
-        device=app_device(device, current),
+        device=await app_device_with_camera(session, device, current),
         drink_events=[
             DrinkEventOut(
                 time=row.occurred_at,
@@ -1318,7 +1351,7 @@ async def build_bootstrap(
     return BootstrapOut(
         server_time=current,
         user=UserOut(name=user_name),
-        device=app_device(device, current),
+        device=await app_device_with_camera(session, device, current),
         settings=settings,
         drink_days=await drink_days(
             session,
@@ -1371,7 +1404,7 @@ async def device_options(session: AsyncSession, user_id: str) -> list[DeviceOpti
         DeviceOptionOut(
             id=row.id,
             name=row.name,
-            model=row.model,
+            model=row.hardware_model or row.model,
             online=row.online,
             last_seen_at=row.last_seen_at,
             last_seen_label=relative_label(row.last_seen_at, now),

@@ -13,18 +13,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.constants import DeviceModel
+from app.core.constants import FIRMWARE_MODELS
 from app.core.time import utcnow
 from app.db.models import Deployment, FirmwareRelease, UpgradeTask
 from app.services.signing import sign_download_token, verify_download_token
 from app.services.storage import safe_resolve, stream_upload_to_file
 
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-ALLOWED_MODELS = {
-    DeviceModel.DESK_DOCK.value,
-    DeviceModel.BOTTLE_BASE.value,
-    DeviceModel.SMART_BOTTLE.value,
-}
+ALLOWED_MODELS = set(FIRMWARE_MODELS)
 
 
 def normalize_version(raw: str) -> str:

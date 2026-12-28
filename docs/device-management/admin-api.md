@@ -50,14 +50,15 @@ Base：`/api/v1/admin`。除登录外，所有接口要求 `sb_admin_session` Ht
 ## 设备
 
 - `GET /devices?q=&online=true|false&model=&fw_version=&page=&page_size=&sort=last_seen_at&order=desc`
-  - 设备字段：`id,name,model,fw_version,online,offline_reason,last_seen_at,last_heartbeat_at,rssi_dbm,uptime_s,free_heap_bytes,ip_address,ssid,weight_g,calibration_error_g,water_temp_c,tds_ppm,turbidity_ntu,battery_pct,distance_cm,chip,mac,notes,status,provisioned_at,activated_at,claim_required,last_seen_seconds_ago,active_task`
+  - 设备字段：`id,name,model,hardware_model,camera_device_id,linked_main_device_id,fw_version,online,offline_reason,last_seen_at,last_heartbeat_at,rssi_dbm,uptime_s,free_heap_bytes,ip_address,ssid,weight_g,calibration_error_g,water_temp_c,tds_ppm,turbidity_ntu,battery_pct,distance_cm,chip,mac,notes,status,provisioned_at,activated_at,claim_required,last_seen_seconds_ago,active_task`
+  - 硬件型号为 `smart-bottle-s3`（旧带摄像头一体板）、`bottle-v2`（新款无摄像头主控）、`camera-v1`（独立摄像头）；`model` 保留旧约束值，筛选/OTA/展示以 `hardware_model or model` 为准。`linked_main_device_id` 仅摄像头设备有值，表示当前占用它的主设备。
 - `GET /devices?status=pending|active|bound|disabled|retired`：按接入状态筛选；`sort` 支持 `status`。
-- `GET /devices/{id}`：详情 + 最近 60 条心跳 + 最近 5 个任务 + 最近 20 个事件 + `business`（今日饮水/坐姿/提醒/最近水质）+ `recent_activity`（四类业务事件合并，最多 20 条）+ `owner`（`id/email/display_name/bound_at`，未绑定为 `null`）+ 旧设备 `bind_code`/`bind_code_set_at`。新设备 `bind_code=null`，不展示认领码明文。
-- `PATCH /devices/{id}`：`{"name":"...","notes":"..."}`；审计。
+- `GET /devices/{id}`：详情 + `camera`（已关联的 `camera-v1` 设备完整对象，未关联为 `null`）+ 最近 60 条心跳 + 最近 5 个任务 + 最近 20 个事件 + `business`（今日饮水/坐姿/提醒/最近水质）+ `recent_activity`（四类业务事件合并，最多 20 条）+ `owner`（`id/email/display_name/bound_at`，未绑定为 `null`）+ 旧设备 `bind_code`/`bind_code_set_at`。新设备 `bind_code=null`，不展示认领码明文。
+- `PATCH /devices/{id}`：`{"name":"...","notes":"...","camera_device_id":"cam-01"}`；`camera_device_id` 可设为 `camera-v1` 设备 ID 或 `null` 解除关联。校验：目标必须是 `camera-v1`、不能是设备自身、不能被其他主设备占用（409）；摄像头设备本身不能关联摄像头（422）。审计 `device_update`。
 - `POST /devices/{id}/bind-code`：旧设备轮换绑定码，返回 `{"bind_code","created_at"}`；审计 `device_bind_code_rotated`。新设备不应调用（App 用邮件认领码）。
 - `POST /devices/{id}/claim-code/resend`：`{"email":"user@example.com"}`；仅 `claim_required=true` 且未绑定的 `active` 设备；受 60 秒冷却/每小时 5 次限制；审计 `device_claim_code_resent`，不返回明文。
 - `POST /devices/{id}/revoke`：置 `disabled` 并 dynsec `disableClient`；审计 `device_revoked`。
-- `POST /provisioning/tasks`：`{device_id,model,name?,wifi_ssid?,wifi_pass?,firmware_version?,rework?}`；预建一机一密并返回 `{task_id,device_id,model,status}`；审计 `provisioning_task_created`。
+- `POST /provisioning/tasks`：`{device_id,model,name?,wifi_ssid?,wifi_pass?,firmware_version?,rework?}`；`model` 支持 `smart-bottle-s3`、`desk-dock-s3`、`bottle-base-c3`、`camera-v1`；预建一机一密并返回 `{task_id,device_id,model,status}`；审计 `provisioning_task_created`。
 - `GET /provisioning/tasks/{task_id}`：任务状态、固件 SHA、工位、错误。
 - `GET /devices/{id}/heartbeats?limit=60`
 - `GET /devices/{id}/tasks?page=&page_size=`
@@ -77,6 +78,7 @@ Base：`/api/v1/admin`。除登录外，所有接口要求 `sb_admin_session` Ht
 
 - `GET /firmwares?model=&q=&include_deleted=&page=&page_size=`
 - `POST /firmwares`（multipart）：`file`（`.bin`）、`model`、`version`（`X.Y.Z`）、`notes?`
+  - `model` 支持 `smart-bottle-s3`、`desk-dock-s3`、`bottle-base-c3`、`bottle-v2`、`camera-v1`；部署按 `hardware_model or model` 精确匹配，不会把摄像头固件下发到主控板。
   - 流式落盘 + SHA-256；校验 ESP magic `0xE9`；`(model,version)`、`(model,sha256)` 唯一；超 16 MiB 返回 413。
 - `GET /firmwares/{id}`；`GET /firmwares/{id}/download`（管理员 Cookie）。
 - `DELETE /firmwares/{id}`：软删；被部署引用时 409。
