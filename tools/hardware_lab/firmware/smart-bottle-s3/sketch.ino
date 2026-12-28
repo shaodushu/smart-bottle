@@ -119,8 +119,9 @@
 
 #define PART_BOUNDARY "123456789000000000000987654321"
 #ifdef BOTTLE_V2
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.0.1"
 #define MODEL "bottle-v2"
+#define STATUS_RGB_PIN 48
 #else
 #define FW_VERSION "1.0.9"
 #define MODEL "smart-bottle-s3"
@@ -249,6 +250,39 @@ static Preferences wifiPrefs;
 static String wifiSsid;
 static String wifiPass;
 static bool wifiStaConnected = false;
+
+#ifdef BOTTLE_V2
+// New main board: single WS2812 RGB status LED on GPIO48 (not fitted/used on
+// the old camera board). Blue slow blink = Wi-Fi STA connected; otherwise off.
+static bool statusLedOnline = false;
+static bool statusLedOn = false;
+static uint32_t statusLedLastToggleMs = 0;
+
+static void statusLedTick() {
+  const bool online = WiFi.status() == WL_CONNECTED;
+  const uint32_t now = millis();
+  if (!online) {
+    if (statusLedOnline) {
+      rgbLedWrite(STATUS_RGB_PIN, 0, 0, 0);
+      statusLedOnline = false;
+      statusLedOn = false;
+    }
+    return;
+  }
+  if (!statusLedOnline) {
+    statusLedOnline = true;
+    statusLedOn = true;
+    statusLedLastToggleMs = now;
+    rgbLedWrite(STATUS_RGB_PIN, 0, 0, 48);
+    return;
+  }
+  if (now - statusLedLastToggleMs >= 500) {
+    statusLedLastToggleMs = now;
+    statusLedOn = !statusLedOn;
+    rgbLedWrite(STATUS_RGB_PIN, 0, 0, statusLedOn ? 48 : 0);
+  }
+}
+#endif
 static bool wifiCredsFromNvs = false;
 
 // Load credentials written by the App first; secrets.h is the factory fallback
@@ -2742,6 +2776,9 @@ void loop() {
 
   mqttTick();
   weightDrinkTick();
+#ifdef BOTTLE_V2
+  statusLedTick();
+#endif
 
   if (rebootAtMs != 0 && (int32_t)(millis() - rebootAtMs) >= 0) {
     logLine("# rebooting to apply wifi credentials");
