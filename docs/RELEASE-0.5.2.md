@@ -85,6 +85,9 @@
   不带摄像头主控 `bottle-v2`、独立摄像头 `camera-v1`，不再默认 smart-bottle-s3；
   `flash_device.py` / `dev_flash.py` 烧录前显示硬件名称并要求手输 y（自动化 `--yes`）。
   新增 `bottle-v2` manifest 与固件 bring-up 变体（无摄像头继续启动，阶段 2 远程抓拍未实现）。
+- 实机烧录验证（2026-12-28）：新主控板 `sb-3a6061c8`（bottle-v2）整片烧录 + 五项读回校验成功；
+  启动日志无欠压重启，ADS1115 0x48、HX711、I2S 初始化成功，WiFi 获取 IP 并激活成功。
+  CH340 板默认使用 `default-reset`；写入后校验沿用同一复位入口。
 
 ## 硬件与联调待办
 
@@ -94,7 +97,7 @@
 - 真机验证 BLE 自动识别：现有水杯 1.0.8/1.0.9 的 info 特征返回 JSON、Android 12+ 权限弹窗、
   `SB-S3-XXXX` 扫描与读取；已联网设备验证局域网 `/status` 发现；`SB-CAM-*` 确实被跳过。
   本次仅做 Flutter 单测/组件测试，未接触真实蓝牙。
-- Windows 原生烧录链路（构建 / NVS / esptool 参数 / 串口发现）已适配并做过无硬件验证；
-  仍需在到货的新板上做首次整片烧录与读回校验，确认 COM 口和 `--before usb-reset` 行为。
+- Windows 原生烧录链路（构建 / NVS / esptool 参数 / 串口发现）已适配；新主控板已完成
+  首次整片烧录与五项读回校验（COM9，CH340 使用 `default-reset`）。
 - 阶段 2：`bottle-v2` 主控固件（无相机、远程抓拍/局域网取帧）、真实固件 OTA、首次烧录按
   MAC/角色自动选固件、自动发现与自动关联、App 摄像头 BLE 配网。

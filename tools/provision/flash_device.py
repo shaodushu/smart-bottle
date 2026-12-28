@@ -123,7 +123,7 @@ def confirm_hardware(identity: Identity, manifest: dict, args: argparse.Namespac
     label = manifest.get("hardware_label") or manifest["model"]
     log("")
     log(f"硬件确认: 当前任务准备烧录到【{label}】")
-    log("  带摄像头一体板 = smart-bottle-s3 / 不带摄像头主控 = bottle-v2 / 独立摄像头 = camera-v1")
+    log("  带摄像头一体板（旧款） = smart-bottle-s3 / 不带摄像头主控板（新款） = bottle-v2 / 独立摄像头板 = camera-v1")
     log(f"  任务 device_id={identity.device_id}，固件型号={manifest['model']}")
     try:
         answer = input("确认硬件无误请输入 y 继续，其他任意输入取消: ").strip().lower()
@@ -149,7 +149,13 @@ def run_flash(
     confirm_hardware(identity, manifest, args)
 
     mode = args.mode or manifest.get("default_mode", "full")
-    before = str(resolve(args.before, "SB_ESPTOOL_BEFORE", config, "esptool_before", "usb-reset"))
+    manifest_before = str(manifest.get("esptool_before") or "usb-reset")
+    before_explicit = bool(
+        args.before
+        or os.environ.get("SB_ESPTOOL_BEFORE")
+        or config.get("esptool_before")
+    )
+    before = str(resolve(args.before, "SB_ESPTOOL_BEFORE", config, "esptool_before", manifest_before))
     station_id = str(resolve(args.station_id, "SB_STATION_ID", config, "station_id", socket.gethostname()))
     port = None if args.dry_run else resolve_port(resolve(args.port, "SB_PORT", config, "port", None))
 
@@ -207,12 +213,16 @@ def run_flash(
                     artifacts=artifacts,
                     nvs_image=nvs_image if writes_nvs else None,
                     mode=mode if mode in ("full", "nvs") else "app",
+                    before=before,
                 )
                 last_error = None
                 break
             except (FlashError, VerifyError) as exc:
                 last_error = exc
                 warn(str(exc))
+                if before == "usb-reset" and not before_explicit:
+                    before = "default-reset"
+                    log("连接失败：自动切换到 default-reset（CH340/CH343 串口）重试")
                 if attempt < attempts:
                     time.sleep(2)
         if last_error is not None:

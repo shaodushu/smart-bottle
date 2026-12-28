@@ -52,9 +52,9 @@ import type {
 } from "@/lib/types";
 
 const MODEL_OPTIONS = [
-  { value: "smart-bottle-s3", label: "带摄像头一体板（smart-bottle-s3）" },
-  { value: "bottle-v2", label: "不带摄像头主控板（bottle-v2）" },
-  { value: "camera-v1", label: "独立摄像头（camera-v1）" },
+  { value: "smart-bottle-s3", label: "带摄像头一体板（旧款 · smart-bottle-s3）" },
+  { value: "bottle-v2", label: "不带摄像头主控板（新款 · bottle-v2）" },
+  { value: "camera-v1", label: "独立摄像头板（camera-v1）" },
 ];
 
 /** 新设备默认 ID：sb- + 8 位随机十六进制；可手工改成标签上的 ID。 */

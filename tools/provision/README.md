@@ -81,7 +81,9 @@ $py = 'C:\Users\王鱼\AppData\Local\Programs\Python\Python312\python.exe'
 - 串口：Windows 自动枚举 `COM` 口；不唯一或找不到时显式 `--port COMx`。
 - 构建：manifest 的 `pio_env` 存在时直接 `pio run -e <env>`，并自动同步 `sketch.ino -> src/main.cpp`；不再调用 `build.sh`。找不到 `pio` 时可用 `PIO_BIN` 指定。
 - `boot_app0.bin`：manifest 里的 `~/.platformio/...` 会自动改为 `PLATFORMIO_CORE_DIR` 下的真实路径（本机为 `F:\platformio`）。
-- 单测：`& $py -m unittest discover -s tools\provision\tests -v`（在仓库根目录执行；测试用 12 项）。
+- 单测：`& $py -m unittest discover -s tools\provision\tests -v`（在仓库根目录执行；测试用 13 项）。
+
+> CH340/CH343 串口板需要 `default-reset`：`bottle-v2` manifest 已默认此值；未显式指定时若 `usb-reset` 连接失败会自动回退。写入后的 `verify-flash` 沿用与写入相同的复位入口。
 
 ## 硬件版本（烧录前必须确认）
 

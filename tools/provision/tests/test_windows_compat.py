@@ -223,6 +223,9 @@ class WindowsCompatTests(unittest.TestCase):
             self.assertEqual(manifest["model"], model)
             self.assertEqual(manifest["pio_env"], model)
             self.assertIn(label_part, manifest["hardware_label"])
+        self.assertEqual(
+            common.load_manifest("bottle-v2").get("esptool_before"), "default-reset"
+        )
 
     def test_flash_device_requires_manual_hardware_confirmation(self):
         identity = common.Identity(task_id=None, device_id="dev-confirm-01", model="bottle-v2")
@@ -239,6 +242,27 @@ class WindowsCompatTests(unittest.TestCase):
             with mock.patch("builtins.input") as prompt:
                 flash_device.confirm_hardware(identity, manifest, args_yes)
                 prompt.assert_not_called()
+
+    def test_verify_flash_uses_same_reset_entry(self):
+        manifest = {
+            "model": "bottle-v2",
+            "chip": "esp32s3",
+            "flash": {"baud": 460800, "mode": "dio", "freq": "80m", "size": "16MB"},
+            "offsets": {"nvs": "0x9000", "app": "0x10000"},
+        }
+        with mock.patch.object(common, "esptool_cmd", return_value=["esptool"]):
+            with mock.patch.object(common, "_run") as run:
+                common.verify_flash(
+                    "COM9",
+                    manifest,
+                    artifacts={},
+                    nvs_image=Path("nvs.bin"),
+                    mode="nvs",
+                    before="default-reset",
+                )
+        cmd = run.call_args.args[0]
+        self.assertIn("verify-flash", cmd)
+        self.assertEqual(cmd[cmd.index("--before") + 1], "default-reset")
 
 
 if __name__ == "__main__":

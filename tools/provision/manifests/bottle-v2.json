@@ -2,7 +2,7 @@
   "model": "bottle-v2",
   "chip": "esp32s3",
   "description": "不带摄像头的新主控板（ESP32-S3-N16R8，16MB flash，8MB PSRAM）。bottle-v2 首版烧录用固件：沿用 smart-bottle-s3 的传感器/联网逻辑，无摄像头启动；远程抓拍等阶段 2 能力尚未实现。",
-  "hardware_label": "不带摄像头的新主控板（bottle-v2）",
+  "hardware_label": "不带摄像头的新主控板（新款 · bottle-v2）",
   "flash": {
     "baud": 460800,
     "mode": "dio",
@@ -12,6 +12,7 @@
   },
   "project_dir": "tools/hardware_lab/firmware/smart-bottle-s3",
   "pio_env": "bottle-v2",
+  "esptool_before": "default-reset",
   "build_cmd": ["bash", "build.sh", "bottle-v2"],
   "artifacts": {
     "bootloader": ".pio/build/bottle-v2/bootloader.bin",

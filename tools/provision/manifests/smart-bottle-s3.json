@@ -2,7 +2,7 @@
   "model": "smart-bottle-s3",
   "chip": "esp32s3",
   "description": "喝一杯水（ESP32-S3-N16R8-CAM，16MB flash，OV2640）。摄像头板，不连 MQTT。",
-  "hardware_label": "带摄像头的一体板（smart-bottle-s3）",
+  "hardware_label": "带摄像头的一体板（旧款 · smart-bottle-s3）",
   "flash": {
     "baud": 460800,
     "mode": "dio",

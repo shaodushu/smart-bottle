@@ -928,6 +928,7 @@ def verify_flash(
     artifacts: dict[str, Path],
     nvs_image: Path | None,
     mode: str,
+    before: str = "no-reset",
 ) -> None:
     offsets = manifest["offsets"]
     pairs: list[str] = []
@@ -952,9 +953,12 @@ def verify_flash(
         add("nvs", nvs_image)
     else:
         raise VerifyError(f"未知校验模式: {mode}")
-    # Connect to the still-running stub (write left it there) so the firmware
-    # never runs before verification; reset once at the end.
-    cmd = _base_cmd(manifest, port, "no-reset") + [
+    # Native USB boards keep the stub across processes; CH340/CH343 boards
+    # reset when the first esptool process closes the port, so verification
+    # must use the same reset entry as the write instead of hard-coded no-reset.
+    # Either path connects to the ROM/stub without booting the new app, so NVS
+    # is not rewritten before verification.
+    cmd = _base_cmd(manifest, port, before) + [
         "verify-flash",
         *_flash_opts(manifest),
         *pairs,

@@ -45,9 +45,9 @@ export function signalLabel(rssi: number | null | undefined) {
 export function modelLabel(model: string | null | undefined) {
   if (model === "desk-dock-s3") return "桌面基座 S3";
   if (model === "bottle-base-c3") return "检测底座 C3";
-  if (model === "smart-bottle-s3") return "带摄像头一体板";
-  if (model === "bottle-v2") return "不带摄像头主控板";
-  if (model === "camera-v1") return "独立摄像头";
+  if (model === "smart-bottle-s3") return "带摄像头一体板（旧款）";
+  if (model === "bottle-v2") return "不带摄像头主控板（新款）";
+  if (model === "camera-v1") return "独立摄像头板";
   return "未知型号";
 }
 
