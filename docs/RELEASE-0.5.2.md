@@ -75,6 +75,12 @@
 - 本机联调：用假 camera HTTP 服务（192.168.1.177:80，真实 `/jpg`）把 `cam-admin-ui-a` 置为在线，
   App bootstrap 返回关联摄像头；`/app/posture/live?device_id=cam-0001` 返回 200、45,843 字节 JPEG，
   `X-Camera-Source: camera`，取到的内容与源图逐字节一致。测试后已恢复该摄像头原状态。
+- Windows 烧录适配（2026-12-28）：`tools/provision` 不再依赖 bash/uv；构建走 manifest
+  `pio_env`（`pio run -e`），`boot_app0.bin` 自动按 `PLATFORMIO_CORE_DIR` 解析，NVS 生成器
+  可回退当前 Python 的 `esp_idf_nvs_partition_gen`，串口自动枚举 `COM*`。新增
+  `tools/provision/tests/test_windows_compat.py`：**10 passed**；Windows 下两个固件
+  （`camera-v1`、`smart-bottle-s3`）用新路径增量编译均 SUCCESS，`camera-v1` app SHA-256
+  仍为 `1AD0E6B8…BC3391D20`，NVS 镜像实测 0x5000 字节。尚未真机烧录。
 
 ## 硬件与联调待办
 
@@ -84,8 +90,7 @@
 - 真机验证 BLE 自动识别：现有水杯 1.0.8/1.0.9 的 info 特征返回 JSON、Android 12+ 权限弹窗、
   `SB-S3-XXXX` 扫描与读取；已联网设备验证局域网 `/status` 发现；`SB-CAM-*` 确实被跳过。
   本次仅做 Flutter 单测/组件测试，未接触真实蓝牙。
-- 本机 `tools/provision` 的 `bash build.sh` 与 manifest 中 `~/.platformio/.../boot_app0.bin`
-  在 Windows 下需要先适配（旧 `smart-bottle-s3` 清单同样存在）；当前固件已用 PlatformIO 在
-  本机编译通过，真机烧录前需确认整片烧录路径。
+- Windows 原生烧录链路（构建 / NVS / esptool 参数 / 串口发现）已适配并做过无硬件验证；
+  仍需在到货的新板上做首次整片烧录与读回校验，确认 COM 口和 `--before usb-reset` 行为。
 - 阶段 2：`bottle-v2` 主控固件（无相机、远程抓拍/局域网取帧）、真实固件 OTA、首次烧录按
   MAC/角色自动选固件、自动发现与自动关联、App 摄像头 BLE 配网。

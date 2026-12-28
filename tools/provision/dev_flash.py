@@ -38,7 +38,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--device-id", help="dev 设备 ID，建议 dev-<name>")
     parser.add_argument("--task-file", help="复用已有任务文件，不新建后台任务")
     parser.add_argument("--model", default="smart-bottle-s3")
-    parser.add_argument("--port", help="串口，默认自动识别唯一 /dev/cu.usbmodem*")
+    parser.add_argument("--port", help="串口，默认自动识别唯一串口（macOS: /dev/cu.usbmodem*，Windows: COM*）")
     parser.add_argument("--full", action="store_true", help="整片烧录（bootloader/分区表也写）")
     parser.add_argument("--wifi-ssid", help="写入 NVS 的 Wi-Fi SSID")
     parser.add_argument("--wifi-pass", help="写入 NVS 的 Wi-Fi 密码")

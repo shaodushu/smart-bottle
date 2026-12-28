@@ -10,6 +10,7 @@
     "backup_bytes": "0x1000000"
   },
   "project_dir": "tools/hardware_lab/firmware/smart-bottle-s3",
+  "pio_env": "smart-bottle-s3",
   "build_cmd": ["bash", "build.sh"],
   "artifacts": {
     "bootloader": ".pio/build/smart-bottle-s3/bootloader.bin",

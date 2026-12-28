@@ -57,13 +57,43 @@ station_id = "lab-01"
 管理员登录走邮箱验证码：先 `--send-code`（或管理端登录页获取），再用 `--admin-code` 传入 6 位码；
 单个脚本进程只登录一次，`flash_station.py` 批量时复用同一会话。
 
-## 依赖
+## Windows（PowerShell）
+
+2026-12-28 起支持 Windows 原生烧录，不需要 bash/uv：
+
+```powershell
+Set-Location E:\做个杯子\smart-bottle
+$py = 'C:\Users\王鱼\AppData\Local\Programs\Python\Python312\python.exe'
+
+# 1) 后台建任务并导出任务文件（管理员邮箱验证码；本地兼容共享 station key）
+& $py tools\provision\create_task.py --device-id sb-xxxxxxxx --model camera-v1 `
+  --wifi-ssid <ssid> --wifi-pass <pass> `
+  --admin-email admin@local.dev --admin-code <6位码> `
+  --station-key lab-station-key-001
+
+# 2) 整片烧录到 COM7（--port 省略时自动找唯一的 COM 口）
+& $py tools\provision\flash_device.py --task-file "$env:USERPROFILE\.config\smart-bottle\tasks\<task_id>.json" `
+  --port COM7 --backup "$env:USERPROFILE\backups\camera-v1-16MB.bin"
+```
+
+- 工位配置：`%USERPROFILE%\.config\smart-bottle\station.toml`（首次配对/显式 `--station-key`）。
+- 任务文件：`%USERPROFILE%\.config\smart-bottle\tasks\<task_id>.json`（0600，含凭证，勿提交）。
+- 串口：Windows 自动枚举 `COM` 口；不唯一或找不到时显式 `--port COMx`。
+- 构建：manifest 的 `pio_env` 存在时直接 `pio run -e <env>`，并自动同步 `sketch.ino -> src/main.cpp`；不再调用 `build.sh`。找不到 `pio` 时可用 `PIO_BIN` 指定。
+- `boot_app0.bin`：manifest 里的 `~/.platformio/...` 会自动改为 `PLATFORMIO_CORE_DIR` 下的真实路径（本机为 `F:\platformio`）。
+- 单测：`& $py -m unittest discover -s tools\provision\tests -v`（在仓库根目录执行；测试用 10 项）。
+
+## 依赖（macOS / Windows）
 
 - Python 3.11+（`tomllib`）。
-- esptool：优先 `~/.platformio/packages/tool-esptool/esptool`，否则 `esptool`/`uvx`。
+- esptool：优先 `~/.platformio/packages/tool-esptool/esptool`，否则 `esptool` / `esptool.exe` / `python -m esptool`。
 - NVS 生成：`uv run --with esp-idf-nvs-partition-gen`（首次联网下载）；离线环境用
-  `NVS_PARTITION_GEN` 指向已安装命令。
-- 构建：`bash build.sh`（内部用 `pio` / `uvx --from platformio` / `PIO_BIN`）。
+  `NVS_PARTITION_GEN` 指向已安装命令；没有 uv 时自动回退到当前 Python 的
+  `esp_idf_nvs_partition_gen` 模块（`pip install esp-idf-nvs-partition-gen`）。
+- 构建：macOS/Linux 用 `bash build.sh`（内部用 `pio` / `uvx --from platformio` / `PIO_BIN`）；
+  Windows 不需要 bash，由 manifest 的 `pio_env` 直接调用 PlatformIO。
+- `boot_app0.bin`：manifest 的 `~/.platformio/...` 路径会自动解析到 `PLATFORMIO_CORE_DIR`
+  （未设置时默认 `~/.platformio`）。
 
 ## NVS 键
 

@@ -171,8 +171,9 @@ mkdir -p src && cp sketch.ino src/main.cpp
 pio run -e camera-v1       # 在 camera-v1 目录执行
 ```
 
-- Windows 本机没有 bash / uvx 时，先手动复制源码，再直接调 pio（本机 pio：`C:\Users\王鱼\AppData\Local\Programs\Python\Python312\Scripts\pio.exe`）：
-  `Copy-Item sketch.ino src\main.cpp -Force; & '<pio.exe>' run -e camera-v1`
+- Windows 不需要 bash：走 `tools/provision`（`flash_device.py`）时，manifest 的 `pio_env` 会直接调用
+  `pio run -e camera-v1`，并自动把 `sketch.ino` 同步为 `src/main.cpp`；手工编译也可：
+  `Copy-Item sketch.ino src\main.cpp -Force; & 'C:\Users\王鱼\AppData\Local\Programs\Python\Python312\Scripts\pio.exe' run -e camera-v1`
 - `build.sh` 支持 `PIO_BIN` 指定 pio，或在没有 pio 时回退 `uvx --from platformio`（与旧工程一致）。
 - 依赖：`platform = espressif32@9.0.0`、`board = esp32-s3-devkitc-1`、`framework = arduino`；`lib_deps` 仅 `h2zero/NimBLE-Arduino@^2.6.0`（实测装到 **2.6.1**）。`esp32-camera`、`esp_http_server`、esp-mqtt 由 framework 预编译提供；**不再有 HX711**。首次构建需联网下载 NimBLE（旧工程 `.pio/libdeps` 里的 2.6.1 也可复用）。
 - 关键选项：`board_upload.flash_size = 16MB`、`board_build.partitions = default_16MB.csv`、`board_build.memory_type = qio_opi`、`-DBOARD_HAS_PSRAM`、`-DARDUINO_USB_CDC_ON_BOOT=1`。
@@ -210,7 +211,7 @@ python tools/provision/flash_device.py --task-id <task_id> --port <port> --backu
 - `full` 模式写入 bootloader/分区表/NVS/boot_app0/app；提供 `--backup <path>` 时先整片备份 16 MB（`backup_bytes = 0x1000000`），未提供则跳过并警告。`--mode app` 保留 NVS；`--mode nvs` 只写 NVS。
 - **烧录任务需带 WiFi 凭证**（`wifi_ssid`/`wifi_pass`），`flash_device.py` 会把 `wifi/ssid|pass` 和 `prov/*` 一起写入 NVS；任务未带 WiFi 时，板子上电会停在 BLE 配网等待。
 - 清单已通过 `flash_device.py --task-file <mock> --no-report --dry-run` 校验：识别 `model=camera-v1`、`mode=full with_nvs=True`，退出码 0。
-- **`boot_app0` 路径注意**：沿用旧 manifest 的 `~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin` 约定，`common.artifact_paths()` 会用 `expanduser()` 展开。若本机把 PlatformIO 核心放在别处（本机环境变量 `PLATFORMIO_CORE_DIR=F:\platformio`，`C:\Users\王鱼\.platformio` 不存在），`full` 模式构建后的产物存在性检查会在这项失败；烧录前让 `~/.platformio` 可达（如建链接）或按本机包目录临时调整/指定。本次未改 `tools/provision` 其它文件，也未烧录。
+- **`boot_app0` 路径**：manifest 仍保留 `~/.platformio/packages/.../boot_app0.bin` 的写法，`common.artifact_paths()` 会在路径不存在时自动映射到 `PLATFORMIO_CORE_DIR`（本机 `F:\platformio`），并兼容带版本后缀的 framework 目录。Windows 整片烧录已适配，详见 `tools/provision/README.md`；仍未真机烧录。
 - 本固件**未实现真实 OTA 落盘**（不订阅 `ota/command`）；阶段 1 只保证后端按 `model` 下发不串型号。
 
 ## 8. 已知限制（阶段 1）

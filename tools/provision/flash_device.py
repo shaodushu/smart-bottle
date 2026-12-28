@@ -57,7 +57,7 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--task-file", help="本地任务 JSON（create_task.py 导出）")
     parser.add_argument("--api-base", help="后台地址，如 http://127.0.0.1:8080")
     parser.add_argument("--station-key", help="工位 API Key（X-Station-Key）")
-    parser.add_argument("--port", help="串口，默认自动识别唯一 /dev/cu.usbmodem*")
+    parser.add_argument("--port", help="串口，默认自动识别唯一串口（macOS: /dev/cu.usbmodem*，Windows: COM*）")
     parser.add_argument("--manifest", help="型号 manifest 路径或型号名")
     parser.add_argument("--mode", choices=["full", "app", "nvs"], help="烧录范围")
     parser.add_argument(

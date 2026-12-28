@@ -228,15 +228,33 @@ python3 tools/provision/flash_device.py --task-file ~/.config/smart-bottle/tasks
 python3 tools/provision/dev_flash.py --device-id dev-mac-01 --port /dev/cu.usbmodem1101
 ```
 
+Windows（PowerShell，COM 口自动识别；不唯一时加 `--port COM7`）：
+
+```powershell
+$py = 'C:\Users\王鱼\AppData\Local\Programs\Python\Python312\python.exe'
+& $py tools\provision\create_task.py --device-id sb-xxxxxxxx --model camera-v1 `
+  --admin-email admin@local.dev --admin-code <6位码> --station-key lab-station-key-001
+& $py tools\provision\flash_device.py --task-file "$env:USERPROFILE\.config\smart-bottle\tasks\<task_id>.json" `
+  --port COM7 --backup "$env:USERPROFILE\backups\camera-v1-16MB.bin"
+```
+
+Windows 不需要 bash：`tools/provision` 会按 manifest 的 `pio_env` 直接调用 PlatformIO，
+自动把 `sketch.ino` 同步到 `src/main.cpp`；`boot_app0.bin` 自动使用
+`PLATFORMIO_CORE_DIR` 下的真实路径；NVS 生成器无 uv 时回退到当前 Python 模块。
+串口默认枚举 `COM*`。详见 `tools/provision/README.md`。
+
 产线批量、技能边界与排障见 `.claude/skills/flash-device/SKILL.md`。型号参数在
-`tools/provision/manifests/smart-bottle-s3.json`：16 MB、`default_16MB.csv`、NVS
-`0x9000/0x5000`、app `0x10000`。
+`tools/provision/manifests/{smart-bottle-s3,camera-v1}.json`：16 MB、`default_16MB.csv`、
+NVS `0x9000/0x5000`、app `0x10000`。
 
 固件单独编译：
 
 ```bash
 cd tools/hardware_lab/firmware/smart-bottle-s3 && bash build.sh
 ```
+
+Windows 可直接 `Copy-Item sketch.ino src\main.cpp -Force` 后 `pio run -e smart-bottle-s3`；
+走 `tools/provision` 时这一步会自动完成。
 
 ## App 侧
 

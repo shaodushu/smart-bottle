@@ -10,6 +10,7 @@
     "backup_bytes": "0x1000000"
   },
   "project_dir": "tools/hardware_lab/firmware/camera-v1",
+  "pio_env": "camera-v1",
   "build_cmd": ["bash", "build.sh"],
   "artifacts": {
     "bootloader": ".pio/build/camera-v1/bootloader.bin",

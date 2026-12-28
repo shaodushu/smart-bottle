@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import sys
 import time
 from pathlib import Path
@@ -28,6 +29,7 @@ from common import (
     create_admin_task_with_session,
     fetch_task,
     load_station_config,
+    list_serial_ports,
     log,
     pair_station,
     register_secret,
@@ -53,7 +55,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--keep-going", action="store_true", help="单台失败后继续下一台")
     parser.add_argument("--labels", help="输出标签 CSV（不含任何密钥）")
     parser.add_argument("--port", help="串口；单台时可指定，批量时通常用 --port-prefix 自动取")
-    parser.add_argument("--port-prefix", default="/dev/cu.usbmodem", help="自动取串口前缀")
+    parser.add_argument(
+        "--port-prefix",
+        default=None,
+        help="自动取串口前缀（默认 macOS: /dev/cu.usbmodem，Windows: 所有 COM 口）",
+    )
     parser.add_argument("--station-id")
     parser.add_argument("--api-base")
     parser.add_argument("--admin-email", help="管理员登录邮箱（或 SB_ADMIN_EMAIL）")
@@ -117,11 +123,10 @@ def read_batch(path: str, default_model: str) -> list[dict[str, str]]:
 
 
 def auto_port(prefix: str) -> str:
-    import glob
-
-    ports = sorted(glob.glob(f"{prefix}*"))
+    ports = list_serial_ports(prefix)
     if len(ports) != 1:
-        raise ToolError(f"需要恰好一个 {prefix}* 串口，当前: {ports or '无'}")
+        pattern = prefix or ("COM" if os.name == "nt" else "/dev/cu.usbmodem")
+        raise ToolError(f"需要恰好一个 {pattern}* 串口，当前: {ports or '无'}")
     return ports[0]
 
 

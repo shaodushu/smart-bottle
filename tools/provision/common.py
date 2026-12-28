@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import importlib.util
 import json
+import locale
 import os
 import re
 import secrets
@@ -285,7 +287,7 @@ def load_manifest(model_or_path: str) -> dict[str, Any]:
     if not path.exists():
         raise ToolError(f"找不到型号 manifest: {path}")
     try:
-        manifest = json.loads(path.read_text())
+        manifest = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ToolError(f"manifest 解析失败 {path}: {exc}") from exc
     required = {"model", "chip", "project_dir", "build_cmd", "artifacts", "offsets", "nvs"}
@@ -303,12 +305,72 @@ def project_dir(manifest: dict[str, Any]) -> Path:
     return path
 
 
+def platformio_core_dir() -> Path:
+    """PlatformIO's package root; honour PLATFORMIO_CORE_DIR on every OS."""
+    override = os.environ.get("PLATFORMIO_CORE_DIR")
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".platformio"
+
+
+def _platformio_artifact(value: str) -> Path | None:
+    """Resolve ``~/.platformio/...`` against the real PlatformIO core dir.
+
+    Manifests were written on a Mac where PlatformIO packages live under
+    ~/.platformio. Windows installs commonly set PLATFORMIO_CORE_DIR to another
+    drive (this project uses F:\\platformio), so the boot_app0 path must be
+    remapped instead of relying on expanduser() alone.
+    """
+    normalized = str(value).replace("\\", "/")
+    prefix = "~/.platformio/"
+    if not normalized.startswith(prefix):
+        return None
+    core = platformio_core_dir()
+    rel = normalized[len(prefix):]
+    candidate = core / rel
+    if candidate.exists():
+        return candidate
+    # Some PlatformIO releases append a version suffix to the framework folder.
+    framework = "packages/framework-arduinoespressif32/"
+    if rel.startswith(framework):
+        tail = rel[len(framework):]
+        for package in sorted((core / "packages").glob("framework-arduinoespressif32*")):
+            versioned = package / tail
+            if versioned.exists():
+                return versioned
+    return candidate
+
+
+def _module_available(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def split_command(value: str) -> list[str]:
+    """Split an env override, keeping native paths with spaces intact."""
+    candidate = Path(value).expanduser()
+    if candidate.exists():
+        return [str(candidate)]
+    parts = shlex.split(value, posix=(os.name != "nt"))
+    if os.name == "nt":
+        parts = [part.strip('"') for part in parts]
+    return parts
+
+
 def artifact_paths(manifest: dict[str, Any]) -> dict[str, Path]:
     root = project_dir(manifest)
     out: dict[str, Path] = {}
     for key, value in manifest["artifacts"].items():
         path = Path(value).expanduser()
-        out[key] = path if path.is_absolute() else root / path
+        if not path.is_absolute():
+            path = root / path
+        if not path.exists():
+            fallback = _platformio_artifact(str(value))
+            if fallback is not None:
+                path = fallback
+        out[key] = path
     return out
 
 
@@ -536,7 +598,7 @@ class Identity:
 def load_task_file(path: str) -> tuple[Identity, dict[str, Any]]:
     candidate = Path(path).expanduser()
     try:
-        data = json.loads(candidate.read_text())
+        data = json.loads(candidate.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ToolError(f"任务文件读取失败 {candidate}: {exc}") from exc
     if not isinstance(data, dict):
@@ -554,7 +616,7 @@ def save_task_file(path: str, task_id: str, identity: dict[str, Any]) -> Path:
     payload = {"task_id": task_id, "identity": identity, "saved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     tmp = target.with_suffix(target.suffix + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as fh:
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump(payload, fh, ensure_ascii=False, indent=2)
         fh.write("\n")
     os.replace(tmp, target)
@@ -568,23 +630,67 @@ def save_task_file(path: str, task_id: str, identity: dict[str, Any]) -> Path:
 
 
 def build_firmware(manifest: dict[str, Any]) -> None:
-    root = project_dir(manifest)
-    cmd = manifest["build_cmd"]
-    if not isinstance(cmd, list) or not cmd:
-        raise ToolError("manifest build_cmd 必须是命令数组")
-    log(f"构建固件: {' '.join(cmd)} (cwd={root})")
-    result = subprocess.run(cmd, cwd=root)
-    if result.returncode != 0:
-        raise ToolError(f"固件构建失败，退出码 {result.returncode}", EXIT_FLASH)
+    if _use_native_pio_build(manifest):
+        _build_firmware_windows(manifest)
+    else:
+        root = project_dir(manifest)
+        cmd = manifest["build_cmd"]
+        if not isinstance(cmd, list) or not cmd:
+            raise ToolError("manifest build_cmd 必须是命令数组")
+        log(f"构建固件: {' '.join(cmd)} (cwd={root})")
+        result = subprocess.run(cmd, cwd=root)
+        if result.returncode != 0:
+            raise ToolError(f"固件构建失败，退出码 {result.returncode}", EXIT_FLASH)
     for name, path in artifact_paths(manifest).items():
         if not path.exists():
             raise ToolError(f"构建产物缺失: {name} -> {path}", EXIT_FLASH)
 
 
+def _use_native_pio_build(manifest: dict[str, Any]) -> bool:
+    """On Windows skip bash/build.sh and call PlatformIO directly."""
+    return os.name == "nt" and bool(manifest.get("pio_env"))
+
+
+def pio_cmd() -> list[str]:
+    override = os.environ.get("PIO_BIN")
+    if override:
+        return split_command(override)
+    for name in ("pio", "pio.exe"):
+        found = shutil.which(name)
+        if found:
+            return [found]
+    if _module_available("platformio"):
+        return [sys.executable, "-m", "platformio"]
+    if shutil.which("uvx"):
+        return ["uvx", "--from", "platformio", "pio"]
+    raise ToolError("找不到 PlatformIO（pio）。请安装 PlatformIO，或用 PIO_BIN 指定路径。")
+
+
+def _build_firmware_windows(manifest: dict[str, Any]) -> None:
+    root = project_dir(manifest)
+    sketch = root / "sketch.ino"
+    main_cpp = root / "src" / "main.cpp"
+    if sketch.exists():
+        main_cpp.parent.mkdir(parents=True, exist_ok=True)
+        source = sketch.read_bytes()
+        if not main_cpp.exists() or main_cpp.read_bytes() != source:
+            shutil.copyfile(sketch, main_cpp)
+            log("同步固件源码: sketch.ino -> src/main.cpp")
+    env = str(manifest.get("pio_env") or manifest["model"])
+    cmd = pio_cmd() + ["run", "-e", env]
+    log(f"构建固件: {' '.join(cmd)} (cwd={root})")
+    try:
+        result = subprocess.run(cmd, cwd=root)
+    except OSError as exc:
+        raise ToolError(f"无法启动 PlatformIO: {exc}", EXIT_FLASH) from exc
+    if result.returncode != 0:
+        raise ToolError(f"固件构建失败，退出码 {result.returncode}", EXIT_FLASH)
+
+
 def _nvs_generator_cmd() -> list[str]:
     override = os.environ.get("NVS_PARTITION_GEN")
     if override:
-        return shlex.split(override)
+        return split_command(override)
     if shutil.which("uv"):
         # Prefer the local uv cache: provisioning often runs on an isolated
         # production-line network. generate_nvs_image() retries online if the
@@ -599,9 +705,14 @@ def _nvs_generator_cmd() -> list[str]:
             "-m",
             "esp_idf_nvs_partition_gen",
         ]
+    if _module_available("esp_idf_nvs_partition_gen"):
+        # Windows stations often have PlatformIO + esptool installed in the
+        # system Python but no uv. The generator module is a small pure-Python
+        # package, so reuse the running interpreter instead of requiring uv.
+        return [sys.executable, "-m", "esp_idf_nvs_partition_gen"]
     raise ToolError(
-        "缺少 NVS 镜像生成器。安装 uv，或设置 NVS_PARTITION_GEN 指向 "
-        "esp_idf_nvs_partition_gen 命令。"
+        "缺少 NVS 镜像生成器。安装 esp-idf-nvs-partition-gen（pip install），"
+        "或设置 NVS_PARTITION_GEN 指向 esp_idf_nvs_partition_gen 命令。"
     )
 
 
@@ -643,24 +754,44 @@ def generate_nvs_image(identity: Identity, manifest: dict[str, Any], out_path: P
     size = str(manifest["nvs"]["size"])
     with tempfile.TemporaryDirectory(prefix="sb-nvs-") as tmp:
         csv_path = Path(tmp) / "nvs.csv"
-        with csv_path.open("w", newline="") as fh:
+        with csv_path.open("w", newline="", encoding="utf-8") as fh:
             writer = csv.writer(fh)
             writer.writerows(rows)
         cmd = _nvs_generator_cmd() + ["generate", str(csv_path), str(out_path), size]
         log(f"生成 NVS 镜像: {out_path.name} size={size} keys={len(rows) - 1}")
-        result = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True)
+        # Keep bytes here: the generator's CLI output follows the Windows
+        # console code page (GBK/cp936) while the parent may be running with
+        # PYTHONUTF8=1. Letting subprocess decode as UTF-8 raises inside its
+        # reader thread before we can report the real generator error.
+        result = subprocess.run(cmd, cwd=tmp, capture_output=True)
         if result.returncode != 0 and "--offline" in cmd:
             # First run on a machine without the package in uv's cache: retry
             # once with network access. Offline-capable lines never hit this.
             online = [part for part in cmd if part != "--offline"]
-            result = subprocess.run(online, cwd=tmp, capture_output=True, text=True)
+            result = subprocess.run(online, cwd=tmp, capture_output=True)
     if result.returncode != 0:
-        detail = (result.stderr or result.stdout).strip()
+        detail = _decode_output(result.stderr or result.stdout or b"").strip()
         raise ToolError(f"NVS 镜像生成失败: {detail}", EXIT_FLASH)
     expected = int(size, 0)
     actual = out_path.stat().st_size if out_path.exists() else 0
     if actual != expected:
         raise ToolError(f"NVS 镜像大小错误: {actual} != {expected}", EXIT_VERIFY)
+
+
+def _decode_output(data: bytes | str) -> str:
+    if isinstance(data, str):
+        return data
+    encodings = ["utf-8", locale.getpreferredencoding(False), "gbk", "cp936"]
+    seen: set[str] = set()
+    for encoding in encodings:
+        if not encoding or encoding.lower() in seen:
+            continue
+        seen.add(encoding.lower())
+        try:
+            return data.decode(encoding)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    return data.decode("utf-8", "replace")
 
 
 # ---------------------------------------------------------------------------
@@ -671,15 +802,19 @@ def generate_nvs_image(identity: Identity, manifest: dict[str, Any], out_path: P
 def esptool_cmd() -> list[str]:
     override = os.environ.get("ESPTOOL")
     if override:
-        return shlex.split(override)
+        return split_command(override)
     local = Path.home() / ".platformio/packages/tool-esptool/esptool"
     if local.exists():
         return [str(local)]
-    if shutil.which("esptool"):
-        return ["esptool"]
+    for name in ("esptool", "esptool.exe"):
+        found = shutil.which(name)
+        if found:
+            return [found]
+    if _module_available("esptool"):
+        return [sys.executable, "-m", "esptool"]
     if shutil.which("uvx"):
         return ["uvx", "--from", "esptool", "esptool"]
-    raise ToolError("找不到 esptool；设置 ESPTOOL 或安装 esptool/uv")
+    raise ToolError("找不到 esptool；设置 ESPTOOL 或安装 esptool")
 
 
 def _flash_opts(manifest: dict[str, Any]) -> list[str]:
@@ -853,15 +988,64 @@ def read_mac(port: str, manifest: dict[str, Any], before: str) -> str | None:
 # ---------------------------------------------------------------------------
 
 
+def _windows_com_ports() -> list[str]:
+    """Read COM ports from the registry when pyserial is unavailable."""
+    try:
+        import winreg
+    except ImportError:
+        return []
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DEVICEMAP\SERIALCOMM") as key:
+            ports: list[str] = []
+            index = 0
+            while True:
+                try:
+                    _name, value, _kind = winreg.EnumValue(key, index)
+                except OSError:
+                    break
+                if isinstance(value, str) and value:
+                    ports.append(value)
+                index += 1
+            return sorted(set(ports))
+    except OSError:
+        return []
+
+
+def list_serial_ports(prefix: str | None = None) -> list[str]:
+    """Return candidate serial ports for the current OS.
+
+    macOS/Linux keep the historical /dev/cu.usbmodem* behaviour; Windows uses
+    pyserial when available and falls back to the registry's SERIALCOMM map.
+    """
+    if os.name == "nt":
+        ports: list[str] = []
+        try:
+            from serial.tools import list_ports
+
+            ports = [port.device for port in list_ports.comports()]
+        except Exception:
+            ports = []
+        if not ports:
+            ports = _windows_com_ports()
+        if prefix:
+            wanted = prefix.upper()
+            ports = [port for port in ports if port.upper().startswith(wanted)]
+        return sorted(set(ports))
+    import glob
+
+    pattern = f"{prefix or '/dev/cu.usbmodem'}*"
+    return sorted(glob.glob(pattern))
+
+
 def resolve_port(value: str | None) -> str:
     if value:
         return value
-    import glob
-
-    ports = sorted(glob.glob("/dev/cu.usbmodem*"))
+    ports = list_serial_ports()
     if len(ports) == 1:
         return ports[0]
     if not ports:
+        if os.name == "nt":
+            raise ToolError("找不到串口（COM 口），请用 --port 指定，例如 --port COM7")
         raise ToolError("找不到串口 /dev/cu.usbmodem*，请用 --port 指定")
     raise ToolError(f"串口不唯一，请用 --port 指定: {', '.join(ports)}")
 

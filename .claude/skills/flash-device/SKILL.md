@@ -25,6 +25,8 @@ curl -fsS <api-base>/healthz            # 后端可达
 python3 tools/provision/flash_device.py --help
 ```
 
+Windows（PowerShell）：`python tools\provision\flash_device.py --help`；串口默认自动枚举 `COM*`，不唯一时显式 `--port COM7`。manifest 的 `pio_env` 会直接调 PlatformIO，不需要 bash；`boot_app0` 会用 `PLATFORMIO_CORE_DIR`；NVS 生成器无 uv 时回退到当前 Python 的 `esp_idf_nvs_partition_gen`。
+
 工位配置放 `~/.config/smart-bottle/station.toml`（600，勿提交），也可用参数/环境变量：
 
 ```toml
@@ -132,11 +134,11 @@ cam-0102,smart-bottle-s3,,,
 
 | 现象 | 处理 |
 | --- | --- |
-| `找不到串口` / 多个串口 | `ls /dev/cu.usbmodem*`，显式 `--port`；重插 USB |
+| `找不到串口` / 多个串口 | macOS/Linux：`ls /dev/cu.usbmodem*`；Windows：设备管理器看 `COMx`；显式 `--port`；重插 USB |
 | `esptool 失败` / 连不上 | 手动 BOOT+RST 进下载模式，`--before no-reset`；换数据线/USB 口 |
 | `verify-flash` 不一致 | 不重试身份；重跑整片烧录，再失败检查 flash 型号（`flash-id` 应 16MB） |
-| `uvx` 拉 platformio 超时 | 设 `PIO_BIN` 指向已装 `pio`；或 `brew install platformio` |
-| NVS 生成失败 | 首次需要 uv 联网装 `esp-idf-nvs-partition-gen`；离线机设 `NVS_PARTITION_GEN` 指向本地命令 |
+| `uvx` 拉 platformio 超时 | 设 `PIO_BIN` 指向已装 `pio`（Windows 的 `pio.exe` 同样可用）；或安装 platformio |
+| NVS 生成失败 | 有 uv 时首次会联网装 `esp-idf-nvs-partition-gen`；没有 uv 时 `pip install esp-idf-nvs-partition-gen`，离线机设 `NVS_PARTITION_GEN` 指向本地命令 |
 | 激活一直失败 | 串口看 `api_base` 是否可达、Wi-Fi 是否 2.4 GHz；用 `curl -X POST <api_base>/api/v1/device/activate` 手测 |
 | 绑定提示 404 | 设备尚未 active、认领码过期/尝试超限；App 重新申请 |
 
