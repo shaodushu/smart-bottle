@@ -39,6 +39,170 @@ void main() {
         'saved',
       );
     });
+
+    test('info decoding trims the identity JSON payload', () {
+      expect(
+        ProvisioningProtocol.decodeInfo(
+          utf8.encode(' {"device_id":"cup-01","state":"sta"}\r\n'),
+        ),
+        '{"device_id":"cup-01","state":"sta"}',
+      );
+    });
+  });
+
+  group('ProvisioningIdentity', () {
+    test('parses device id, name, firmware and state', () {
+      final identity = ProvisioningIdentity.fromInfoJson({
+        'device_id': 'SB-S3-0001',
+        'name': '厨房水杯',
+        'fw_version': '1.0.9',
+        'state': 'sta',
+      });
+      expect(identity.deviceId, 'sb-s3-0001');
+      expect(identity.name, '厨房水杯');
+      expect(identity.fwVersion, '1.0.9');
+      expect(identity.state, 'sta');
+      expect(identity.isOnline, isTrue);
+      expect(
+        ProvisioningIdentity.fromInfoJson({
+          'device_id': 'cup-01',
+          'state': 'ap',
+        }).isOnline,
+        isFalse,
+      );
+      expect(
+        ProvisioningIdentity.fromInfoJson({
+          'device_id': 'cup-01',
+          'state': 'ble',
+        }).isOnline,
+        isFalse,
+      );
+    });
+
+    test('missing or empty device_id throws an explicit error', () {
+      final matcher = throwsA(
+        isA<WifiProvisionException>().having(
+          (error) => error.message,
+          'message',
+          allOf(
+            contains('设备没有上报设备 ID'),
+            contains('后台设备接入'),
+            contains('整片烧录'),
+          ),
+        ),
+      );
+      expect(
+        () => ProvisioningIdentity.fromInfoJson({
+          'name': '旧固件',
+          'fw_version': '1.0.5',
+          'state': 'ap',
+        }),
+        matcher,
+      );
+      expect(
+        () => ProvisioningIdentity.fromInfoJson({'device_id': '  '}),
+        matcher,
+      );
+    });
+
+    test('invalid device_id format is rejected', () {
+      expect(
+        () => ProvisioningIdentity.fromInfoJson({'device_id': 'A'}),
+        throwsA(
+          isA<WifiProvisionException>().having(
+            (error) => error.message,
+            'message',
+            allOf(contains('格式不正确'), contains('整片烧录')),
+          ),
+        ),
+      );
+      expect(
+        () => ProvisioningIdentity.fromInfoJson({'device_id': 'bad id!'}),
+        throwsA(isA<WifiProvisionException>()),
+      );
+    });
+
+    test('fromInfoText parses BLE info JSON and rejects empty/corrupt data', () {
+      final identity = ProvisioningIdentity.fromInfoText(
+        ' {"device_id":"cup-01","fw_version":"2.0.1","state":"ble"} ',
+      );
+      expect(identity.deviceId, 'cup-01');
+      expect(identity.fwVersion, '2.0.1');
+      expect(identity.isOnline, isFalse);
+      expect(
+        () => ProvisioningIdentity.fromInfoText(''),
+        throwsA(
+          isA<WifiProvisionException>().having(
+            (error) => error.message,
+            'message',
+            contains('整片烧录'),
+          ),
+        ),
+      );
+      expect(
+        () => ProvisioningIdentity.fromInfoText('not-json'),
+        throwsA(
+          isA<WifiProvisionException>().having(
+            (error) => error.message,
+            'message',
+            allOf(contains('无法解析'), contains('整片烧录')),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('BLE 配网目标筛选', () {
+    test('skips SB-CAM camera boards even with the provisioning UUID', () {
+      const uuids = [ProvisioningProtocol.serviceUuid];
+      expect(
+        isBottleProvisioningAdvertisement(
+          name: 'SB-CAM-0001',
+          serviceUuids: uuids,
+        ),
+        isFalse,
+      );
+      expect(
+        isBottleProvisioningAdvertisement(
+          name: 'sb-cam-0002',
+          serviceUuids: uuids,
+        ),
+        isFalse,
+      );
+      expect(isProvisioningCameraName('SB-CAM-0001'), isTrue);
+      expect(isProvisioningCameraName('SB-S3-0001'), isFalse);
+    });
+
+    test('accepts water cups by service UUID or legacy SB-S3 name', () {
+      expect(
+        isBottleProvisioningAdvertisement(
+          name: 'SB-S3-0001',
+          serviceUuids: [ProvisioningProtocol.serviceUuid],
+        ),
+        isTrue,
+      );
+      expect(
+        isBottleProvisioningAdvertisement(
+          name: 'XiaoBai',
+          serviceUuids: [ProvisioningProtocol.serviceUuid.toUpperCase()],
+        ),
+        isTrue,
+      );
+      expect(
+        isBottleProvisioningAdvertisement(
+          name: 'SB-S3-0002',
+          serviceUuids: const [],
+        ),
+        isTrue,
+      );
+      expect(
+        isBottleProvisioningAdvertisement(
+          name: 'Other',
+          serviceUuids: const [],
+        ),
+        isFalse,
+      );
+    });
   });
 
   group('WifiProvisioningNotifier', () {
@@ -65,6 +229,43 @@ void main() {
 
       expect(notifier.state.stage, WifiProvisionStage.failure);
       expect(notifier.state.error, contains('没找到附近的设备'));
+    });
+
+    test('scan preferId auto-selects the identified BLE device', () async {
+      final notifier = WifiProvisioningNotifier(
+        FakeWifiProvisioner(devices: const [_deviceA, _deviceB]),
+      );
+      addTearDown(notifier.dispose);
+
+      // BLE remoteId 在 Android 上可能是大写 MAC，匹配不区分大小写。
+      await notifier.scan(preferId: 'BB');
+
+      expect(notifier.state.stage, WifiProvisionStage.ready);
+      expect(notifier.state.selected?.id, 'bb');
+    });
+
+    test('scan preferId miss keeps the old first-device selection', () async {
+      final notifier = WifiProvisioningNotifier(
+        FakeWifiProvisioner(devices: const [_deviceA, _deviceB]),
+      );
+      addTearDown(notifier.dispose);
+
+      await notifier.scan(preferId: 'not-found');
+
+      expect(notifier.state.selected?.id, 'aa');
+    });
+
+    test('rescan without preferId keeps the current selection', () async {
+      final notifier = WifiProvisioningNotifier(
+        FakeWifiProvisioner(devices: const [_deviceA, _deviceB]),
+      );
+      addTearDown(notifier.dispose);
+
+      await notifier.scan();
+      notifier.select('bb');
+      await notifier.scan();
+
+      expect(notifier.state.selected?.id, 'bb');
     });
 
     test('provision passes trimmed ssid and the chosen device', () async {

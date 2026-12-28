@@ -10,7 +10,9 @@ import 'package:smart_bottle/models/auth.dart';
 import 'package:smart_bottle/providers/bootstrap_provider.dart';
 import 'package:smart_bottle/providers/dependency_providers.dart';
 import 'package:smart_bottle/providers/realtime_provider.dart';
+import 'package:smart_bottle/providers/wifi_provisioning_provider.dart';
 import 'package:smart_bottle/models/device.dart';
+import 'package:smart_bottle/services/ble/wifi_provisioner.dart';
 import 'package:smart_bottle/services/clock.dart';
 import 'package:smart_bottle/services/storage/local_store.dart';
 
@@ -45,6 +47,7 @@ Future<TestHarness> createHarness({
   bool loggedIn = true,
   Device? device,
   String? cameraHost,
+  WifiProvisioner? wifiProvisioner,
   List<Override> extraOverrides = const [],
 }) async {
   final initial = settings ?? AppSettings(onboardingCompleted: paired);
@@ -75,6 +78,8 @@ Future<TestHarness> createHarness({
         ),
       ),
       realtimeProvider.overrideWith(_NoopRealtimeService.new),
+      if (wifiProvisioner != null)
+        wifiProvisionerProvider.overrideWithValue(wifiProvisioner),
       ...extraOverrides,
     ],
   );

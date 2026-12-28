@@ -37,10 +37,13 @@ class WifiSetupScreen extends ConsumerStatefulWidget {
     super.key,
     required this.deviceId,
     this.thenClaim = false,
+    this.preferredBleId = '',
   });
 
   final String deviceId;
   final bool thenClaim;
+  /// 添加设备页通过 BLE 识别出的设备 remoteId；扫描命中时自动选中。
+  final String preferredBleId;
 
   @override
   ConsumerState<WifiSetupScreen> createState() => _WifiSetupScreenState();
@@ -65,7 +68,11 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
     _passwordController = TextEditingController();
     _ssidFocus = FocusNode()..addListener(_syncFocus);
     _passwordFocus = FocusNode()..addListener(_syncFocus);
-    Future.microtask(() => ref.read(wifiProvisioningProvider.notifier).scan());
+    Future.microtask(
+      () => ref
+          .read(wifiProvisioningProvider.notifier)
+          .scan(preferId: widget.preferredBleId),
+    );
     // BLE discovers the bottle. Only scan WiFi when the user opens the list.
   }
 
@@ -322,7 +329,8 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
                   label: '重新扫描',
                   icon: AppIcons.refresh,
                   expand: true,
-                  onPressed: () => notifier.scan(),
+                  onPressed: () =>
+                      notifier.scan(preferId: widget.preferredBleId),
                 ),
               ],
             ),
@@ -344,7 +352,9 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: busy ? null : () => notifier.scan(),
+              onPressed: busy
+                  ? null
+                  : () => notifier.scan(preferId: widget.preferredBleId),
               child: const Text('重新扫描'),
             ),
           ),

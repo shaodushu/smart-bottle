@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,25 +6,61 @@ import 'package:go_router/go_router.dart';
 import '../../config/api_config.dart';
 import '../../models/async_status.dart';
 import '../../models/device.dart';
+import '../../providers/camera_provider.dart';
 import '../../providers/pairing_provider.dart';
+import '../../providers/wifi_provisioning_provider.dart';
 import '../../router/route_paths.dart';
+import '../../services/ble/wifi_provisioner.dart';
+import '../../services/camera/lan_camera_client.dart';
 import '../../theme/app_tokens.dart';
+import '../../utils/validators.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/app_card.dart';
+import '../../widgets/app_chip.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/app_list.dart';
 import '../../widgets/app_scaffold.dart';
+import '../../widgets/app_section_label.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/sketch/blueprint.dart';
 import '../../widgets/sketch/sketch_box.dart';
 import '../auth/auth_widgets.dart';
 
-/// 标准接入：输入设备 ID → BLE 配网 → 设备联网激活 → 邮件认领码绑定。
+/// 标准接入：扫描附近设备 → 自动识别设备 ID → BLE 配网 → 设备联网激活 → 绑定。
 ///
-/// 旧设备仍保留“绑定码”路径；新设备不再随包装发放认领码。
+/// - 主流程不再手填设备 ID：点选扫描到的蓝牙设备后读取 info 特征；设备联网后
+///   固件会关闭 BLE 广播，因此提供局域网 `/status` 查找兜底（直接认领）。
+/// - 旧设备仍保留折叠的「手动输入设备 ID / 旧设备绑定码」入口。
 class AddDeviceScreen extends ConsumerStatefulWidget {
   const AddDeviceScreen({super.key});
 
   @override
   ConsumerState<AddDeviceScreen> createState() => _AddDeviceScreenState();
+}
+
+/// 已识别的目标设备（BLE info 或局域网 `/status`）。
+class _IdentifiedBottle {
+  const _IdentifiedBottle({
+    required this.identity,
+    this.name = '',
+    this.bleId,
+    this.model = '',
+    this.host = '',
+    this.fromLan = false,
+  });
+
+  final ProvisioningIdentity identity;
+
+  /// 展示名称：优先 info 里的 name，其次 BLE 广播名；局域网发现没有名称。
+  final String name;
+
+  /// BLE remoteId，用于 WiFi 配网页自动选中同一台设备；局域网发现为 null。
+  final String? bleId;
+  final String model;
+  final String host;
+  final bool fromLan;
+
+  String get deviceId => identity.deviceId;
 }
 
 class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
@@ -33,17 +70,45 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
   late final FocusNode _bindCodeFocus;
   bool _showLegacy = false;
 
+  final List<ProvisioningDevice> _nearby = [];
+  bool _scanning = false;
+  bool _bleScanned = false;
+  String? _scanError;
+  String? _identifyingId;
+  String? _identifyError;
+
+  final List<LanBottleMatch> _lanBottles = [];
+  bool _lanScanning = false;
+  bool _lanScanned = false;
+  String? _lanError;
+
+  _IdentifiedBottle? _identified;
+
   @override
   void initState() {
     super.initState();
-    _deviceIdController = TextEditingController(text: ApiConfig.presetDeviceId);
+    final presetId = ApiConfig.presetDeviceId.trim();
+    _deviceIdController = TextEditingController(text: presetId)
+      ..addListener(_onManualChanged);
     _bindCodeController = TextEditingController(text: ApiConfig.bindCode);
     _deviceIdFocus = FocusNode()..addListener(_syncFocus);
     _bindCodeFocus = FocusNode()..addListener(_syncFocus);
+    // 开发用预设设备 ID 时直接展开手动兜底；正常流程不预填、也不自动扫描 BLE。
+    _showLegacy = presetId.isNotEmpty;
   }
 
   void _syncFocus() {
     if (mounted) setState(() {});
+  }
+
+  void _onManualChanged() {
+    // 手动兜底里的设备 ID 会影响主按钮是否可用。
+    if (!mounted || !_showLegacy) return;
+    // 手动改了 ID 就以手动输入为准：清掉之前的识别结果，避免卡片与按钮目标不一致。
+    if (_identified != null && _deviceIdController.text.trim().isNotEmpty) {
+      _identified = null;
+    }
+    setState(() {});
   }
 
   bool get _bindGroupFocused =>
@@ -58,12 +123,34 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
     super.dispose();
   }
 
+  /// 主按钮使用的设备：有扫描/局域网识别结果时以识别结果为准；没有识别结果时
+  /// 才回退到折叠的手动输入（旧设备/开发预设）。手动改 ID 会清掉旧识别结果，
+  /// 见 [_onManualChanged]。
+  _IdentifiedBottle? get _target {
+    if (_identified != null) return _identified;
+    if (_showLegacy) {
+      final manualText = _deviceIdController.text.trim();
+      if (manualText.isNotEmpty) {
+        final manualId = normalizeDeviceId(manualText);
+        if (manualId == null) return null;
+        return _IdentifiedBottle(
+          identity: ProvisioningIdentity(deviceId: manualId),
+        );
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final pairing = ref.watch(pairingProvider);
     final connecting = pairing is ProvisioningConnecting;
     final failure = pairing is ProvisioningFailure ? pairing : null;
+    final identifying = _identifyingId != null;
+    final busy = _scanning || identifying || _lanScanning || connecting;
+    final target = _target;
+    final fromLan = target?.fromLan == true;
 
     return AppPageScaffold(
       title: '添加设备',
@@ -71,29 +158,98 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
         ExcludeSemantics(child: _OnboardingHero()),
         const SizedBox(height: 14),
         Text(
-          '新设备上电后会通过蓝牙广播。先填入设备 ID 或扫描包装上的 SN，'
-          '下一步把家里的 2.4G WiFi 写进设备；设备联网后，我们会把一次性认领码'
-          '发到你的账号邮箱，再完成绑定。',
+          '新设备上电后会通过蓝牙广播。点「扫描附近设备」并点选你的水杯，'
+          'App 会自动读出设备 ID；下一步把家里的 2.4G WiFi 写进设备，'
+          '联网后再认领到账号。设备联网后会关闭蓝牙广播，这时用'
+          '「设备已联网？在局域网查找」直接认领。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        const SizedBox(height: 14),
-        AuthGroupCard(
-          focused: _bindGroupFocused && !_showLegacy,
-          child: AuthFieldRow(
-            controller: _deviceIdController,
-            focusNode: _deviceIdFocus,
-            icon: AppIcons.rectangleStack,
-            hint: '设备 ID，例如 cam-0001',
-            focused: _deviceIdFocus.hasFocus,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _goWifi(),
+        const SizedBox(height: 6),
+        const AppSectionLabel('附近设备'),
+        AppButton(
+          label: _scanning ? '正在扫描附近的设备…' : '扫描附近设备',
+          icon: AppIcons.bluetooth,
+          variant: AppButtonVariant.soft,
+          loading: _scanning,
+          expand: true,
+          onPressed: busy ? null : _scanNearby,
+        ),
+        if (_scanError != null) ...[
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: AuthErrorBox(message: _scanError!),
           ),
-        ),
+        ],
+        if (_nearby.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          AppList(
+            children: [
+              for (var i = 0; i < _nearby.length; i++)
+                _NearbyRow(
+                  device: _nearby[i],
+                  identifying: _identifyingId == _nearby[i].id,
+                  enabled: !busy,
+                  isLast: i == _nearby.length - 1,
+                  onTap: () => _identifyDevice(_nearby[i]),
+                ),
+            ],
+          ),
+        ] else if (_bleScanned && !_scanning && _scanError == null) ...[
+          const SizedBox(height: 8),
+          Text(
+            '没找到附近的蓝牙设备。设备联网后会自动关闭蓝牙广播，请用下面的局域网查找。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        if (_identifyError != null) ...[
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: AuthErrorBox(message: _identifyError!),
+          ),
+        ],
         const SizedBox(height: 8),
-        Text(
-          '设备 ID 印在机身或包装上；它只用于识别设备，不含密钥。',
-          style: Theme.of(context).textTheme.bodySmall,
+        AppButton(
+          label: _lanScanning ? '正在查找局域网设备…' : '设备已联网？在局域网查找',
+          icon: AppIcons.wifi,
+          variant: AppButtonVariant.ghost,
+          loading: _lanScanning,
+          expand: true,
+          onPressed: busy ? null : _scanLan,
         ),
+        if (_lanError != null) ...[
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: AuthErrorBox(message: _lanError!),
+          ),
+        ],
+        if (_lanBottles.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          AppList(
+            children: [
+              for (var i = 0; i < _lanBottles.length; i++)
+                _LanBottleRow(
+                  bottle: _lanBottles[i],
+                  enabled: !busy,
+                  isLast: i == _lanBottles.length - 1,
+                  onTap: () => _selectLanBottle(_lanBottles[i]),
+                ),
+            ],
+          ),
+        ] else if (_lanScanned && !_lanScanning && _lanError == null) ...[
+          const SizedBox(height: 8),
+          Text(
+            '没在局域网里找到已联网的水杯。请确认手机和设备连在同一个 WiFi，'
+            '或回到上面用蓝牙扫描。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        if (_identified != null) ...[
+          const SizedBox(height: 12),
+          _IdentifiedCard(target: _identified!),
+        ],
         if (failure != null) ...[
           const SizedBox(height: 12),
           Padding(
@@ -102,40 +258,70 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
           ),
         ],
         const SizedBox(height: 14),
-        AppButton(
-          label: '下一步：连接设备 WiFi',
-          icon: AppIcons.wifi,
-          expand: true,
-          onPressed: connecting ? null : _goWifi,
-        ),
-        const SizedBox(height: 8),
+        if (!fromLan) ...[
+          AppButton(
+            label: '下一步：连接设备 WiFi',
+            icon: AppIcons.wifi,
+            expand: true,
+            onPressed: busy || target == null ? null : _goWifi,
+          ),
+          const SizedBox(height: 8),
+        ],
         AppButton(
           label: '设备已联网，直接认领',
-          variant: AppButtonVariant.soft,
+          variant: fromLan ? AppButtonVariant.primary : AppButtonVariant.soft,
           expand: true,
-          onPressed: connecting ? null : _goClaim,
+          onPressed: busy || target == null ? null : _goClaim,
         ),
+        if (target == null) ...[
+          const SizedBox(height: 8),
+          Text(
+            '先点「扫描附近设备」并点选你的水杯（或展开下方的手动输入）后，才能继续下一步。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
         const SizedBox(height: 8),
         Center(
           child: TextButton(
-            onPressed: connecting
+            onPressed: busy
                 ? null
                 : () => setState(() => _showLegacy = !_showLegacy),
-            child: Text(_showLegacy ? '收起旧设备绑定码' : '旧设备：用绑定码绑定'),
+            child: Text(_showLegacy ? '收起手动输入 / 旧设备绑定码' : '手动输入设备 ID / 旧设备绑定码'),
           ),
         ),
         if (_showLegacy) ...[
           AuthGroupCard(
             focused: _bindGroupFocused,
-            child: AuthFieldRow(
-              controller: _bindCodeController,
-              focusNode: _bindCodeFocus,
-              icon: AppIcons.lock,
-              hint: '旧设备绑定码',
-              focused: _bindCodeFocus.hasFocus,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _bindLegacy(),
+            child: Column(
+              children: [
+                AuthFieldRow(
+                  controller: _deviceIdController,
+                  focusNode: _deviceIdFocus,
+                  icon: AppIcons.rectangleStack,
+                  hint: '设备 ID，例如 bottle-0001',
+                  focused: _deviceIdFocus.hasFocus,
+                  enabled: !connecting,
+                  textInputAction: TextInputAction.next,
+                  onSubmitted: (_) => _deviceIdFocus.unfocus(),
+                ),
+                const AuthGroupDivider(),
+                AuthFieldRow(
+                  controller: _bindCodeController,
+                  focusNode: _bindCodeFocus,
+                  icon: AppIcons.lock,
+                  hint: '旧设备绑定码（仅旧设备需要）',
+                  focused: _bindCodeFocus.hasFocus,
+                  enabled: !connecting,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _bindLegacy(),
+                ),
+              ],
             ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '旧设备仍可手动填写设备 ID 和绑定码；新设备请直接用上方扫描识别。',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 10),
           AppButton(
@@ -155,41 +341,182 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
     );
   }
 
-  String? _validatedId() {
-    final id = _deviceIdController.text.trim().toLowerCase();
-    if (!RegExp(r'^[a-z0-9][a-z0-9_-]{2,63}$').hasMatch(id)) {
-      showAppToast(
-        context,
-        '设备 ID 需为 3–64 位小写字母、数字、下划线或中划线',
-        tone: AppToastTone.error,
-      );
-      return null;
+  Future<void> _scanNearby() async {
+    if (_scanning || _identifyingId != null || _lanScanning) return;
+    setState(() {
+      _scanning = true;
+      _bleScanned = false;
+      _scanError = null;
+      _identifyError = null;
+      _nearby.clear();
+    });
+    try {
+      final devices = await ref.read(wifiProvisionerProvider).scan();
+      if (!mounted) return;
+      setState(() {
+        // 摄像头板 SB-CAM 也会广播同一个配网服务 UUID，水杯添加流程必须跳过。
+        _nearby.addAll(
+          devices.where((device) => !isProvisioningCameraName(device.name)),
+        );
+        _bleScanned = true;
+      });
+    } on WifiProvisionException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _scanError = error.message;
+        _bleScanned = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _scanError = '搜索设备失败，请重试';
+        _bleScanned = true;
+      });
+    } finally {
+      if (mounted) setState(() => _scanning = false);
     }
-    return id;
   }
+
+  Future<void> _identifyDevice(ProvisioningDevice device) async {
+    if (_scanning || _identifyingId != null || _lanScanning) return;
+    if (isProvisioningCameraName(device.name)) return;
+    setState(() {
+      _identifyingId = device.id;
+      _identifyError = null;
+    });
+    try {
+      final identity = await ref.read(wifiProvisionerProvider).identify(device);
+      if (!mounted) return;
+      setState(() {
+        // 识别完成即收起候选列表，让识别结果和下一步按钮紧挨着显示。
+        _identified = _IdentifiedBottle(
+          identity: identity,
+          name: identity.name.isNotEmpty ? identity.name : device.name,
+          bleId: device.id,
+        );
+        _nearby.clear();
+        _bleScanned = false;
+        _lanBottles.clear();
+        _lanScanned = false;
+        _scanError = null;
+        _lanError = null;
+        _identifyError = null;
+      });
+    } on WifiProvisionException catch (error) {
+      if (!mounted) return;
+      setState(() => _identifyError = error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _identifyError = '读取设备身份失败，请靠近设备后重试');
+    } finally {
+      if (mounted) setState(() => _identifyingId = null);
+    }
+  }
+
+  Future<void> _scanLan() async {
+    if (_scanning || _identifyingId != null || _lanScanning) return;
+    setState(() {
+      _lanScanning = true;
+      _lanScanned = false;
+      _lanError = null;
+      _identifyError = null;
+      _lanBottles.clear();
+    });
+    try {
+      final bottles = await ref
+          .read(lanCameraClientProvider)
+          .discoverBottlesOnLan();
+      if (!mounted) return;
+      setState(() {
+        _lanBottles.addAll(bottles);
+        _lanScanned = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _lanError = '局域网查找失败，请确认手机已连上 WiFi 后重试';
+        _lanScanned = true;
+      });
+    } finally {
+      if (mounted) setState(() => _lanScanning = false);
+    }
+  }
+
+  void _selectLanBottle(LanBottleMatch bottle) {
+    setState(() {
+      // 局域网能应答说明设备在线，state 按已联网处理（显示「已联网」）。
+      _identified = _IdentifiedBottle(
+        identity: ProvisioningIdentity(
+          deviceId: bottle.deviceId,
+          fwVersion: bottle.fwVersion,
+          state: 'sta',
+        ),
+        model: bottle.model,
+        host: bottle.host,
+        fromLan: true,
+      );
+      _nearby.clear();
+      _bleScanned = false;
+      _lanBottles.clear();
+      _lanScanned = false;
+      _scanError = null;
+      _lanError = null;
+      _identifyError = null;
+    });
+  }
+
+  String _wifiLocation({
+    required String deviceId,
+    String? bleId,
+    bool thenClaim = true,
+  }) {
+    final query = <String>[
+      'device=${Uri.encodeQueryComponent(deviceId)}',
+      if (thenClaim) 'then=claim',
+      if (bleId != null && bleId.isNotEmpty)
+        'ble=${Uri.encodeQueryComponent(bleId)}',
+    ].join('&');
+    return '${RoutePaths.wifiSetup}?$query';
+  }
+
+  String _claimLocation(String deviceId) =>
+      '${RoutePaths.claimDevice}?device=${Uri.encodeQueryComponent(deviceId)}';
 
   void _goWifi() {
     FocusScope.of(context).unfocus();
-    final id = _validatedId();
-    if (id == null) return;
-    context.go(
-      '${RoutePaths.wifiSetup}?device=${Uri.encodeQueryComponent(id)}&then=claim',
-    );
+    final target = _target;
+    if (target == null) {
+      showAppToast(context, '先扫描并点选附近的设备', tone: AppToastTone.error);
+      return;
+    }
+    if (target.fromLan) {
+      showAppToast(
+        context,
+        '设备已联网、蓝牙广播已关闭，请直接认领；需要换 WiFi 请先让设备重新进入配网模式',
+        tone: AppToastTone.error,
+      );
+      return;
+    }
+    context.go(_wifiLocation(deviceId: target.deviceId, bleId: target.bleId));
   }
 
   void _goClaim() {
     FocusScope.of(context).unfocus();
-    final id = _validatedId();
-    if (id == null) return;
-    context.go(
-      '${RoutePaths.claimDevice}?device=${Uri.encodeQueryComponent(id)}',
-    );
+    final target = _target;
+    if (target == null) {
+      showAppToast(context, '先扫描并点选附近的设备', tone: AppToastTone.error);
+      return;
+    }
+    context.go(_claimLocation(target.deviceId));
   }
 
   Future<void> _bindLegacy() async {
     FocusScope.of(context).unfocus();
-    final id = _validatedId();
-    if (id == null) return;
+    final id = normalizeDeviceId(_deviceIdController.text);
+    if (id == null) {
+      showAppToast(context, deviceIdFormatHint, tone: AppToastTone.error);
+      return;
+    }
     final code = _bindCodeController.text.trim();
     if (code.isEmpty) {
       showAppToast(context, '请填写旧设备绑定码', tone: AppToastTone.error);
@@ -210,8 +537,157 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
         .read(pairingProvider.notifier)
         .bindDraft(device, bindCode: code);
     if (!mounted || !bound) return;
-    context.go(
-      '${RoutePaths.wifiSetup}?device=${Uri.encodeQueryComponent(id)}',
+    final identified = _identified;
+    final bleId = identified != null && identified.deviceId == id
+        ? identified.bleId
+        : null;
+    context.go(_wifiLocation(deviceId: id, bleId: bleId, thenClaim: false));
+  }
+}
+
+/// 附近 BLE 设备行：点选即读取 info 特征自动识别。
+class _NearbyRow extends StatelessWidget {
+  const _NearbyRow({
+    required this.device,
+    required this.identifying,
+    required this.enabled,
+    required this.isLast,
+    required this.onTap,
+  });
+
+  final ProvisioningDevice device;
+  final bool identifying;
+  final bool enabled;
+  final bool isLast;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return AppListRow(
+      title: device.name,
+      subtitle: identifying ? '正在读取设备身份…' : '信号 ${device.rssi} dBm · 点选自动识别',
+      isLast: isLast,
+      onTap: enabled ? onTap : null,
+      leading: AppIcon(
+        AppIcons.bluetooth,
+        size: 20,
+        color: identifying ? tokens.accent : tokens.sub,
+      ),
+      trailing: identifying
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CupertinoActivityIndicator(),
+            )
+          : AppIcon(AppIcons.chevronRight, size: 17, color: tokens.sub),
+    );
+  }
+}
+
+/// 局域网发现到的在线水杯行（device_id / 型号 / 固件 / IP）。
+class _LanBottleRow extends StatelessWidget {
+  const _LanBottleRow({
+    required this.bottle,
+    required this.enabled,
+    required this.isLast,
+    required this.onTap,
+  });
+
+  final LanBottleMatch bottle;
+  final bool enabled;
+  final bool isLast;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final parts = <String>[
+      '在线',
+      if (hardwareModelLabel(bottle.model).isNotEmpty)
+        hardwareModelLabel(bottle.model),
+      if (bottle.fwVersion.isNotEmpty)
+        '固件 ${firmwareVersionLabel(bottle.fwVersion)}',
+      'IP ${bottle.host}',
+    ];
+    return AppListRow(
+      title: bottle.deviceId,
+      subtitle: parts.join(' · '),
+      isLast: isLast,
+      onTap: enabled ? onTap : null,
+      leading: AppIcon(AppIcons.wifi, size: 20, color: tokens.sub),
+      trailing: AppIcon(AppIcons.chevronRight, size: 17, color: tokens.sub),
+    );
+  }
+}
+
+/// 识别成功卡片：突出设备 ID，并展示名称 / 固件 / 是否已联网。
+class _IdentifiedCard extends StatelessWidget {
+  const _IdentifiedCard({required this.target});
+
+  final _IdentifiedBottle target;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final identity = target.identity;
+    final info = <String>[
+      if (target.name.isNotEmpty) target.name,
+      if (target.fromLan && hardwareModelLabel(target.model).isNotEmpty)
+        hardwareModelLabel(target.model),
+      if (identity.fwVersion.isNotEmpty)
+        '固件 ${firmwareVersionLabel(identity.fwVersion)}',
+      if (target.fromLan && target.host.isNotEmpty) 'IP ${target.host}',
+    ];
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              AppIcon(AppIcons.checkCircle, size: 18, color: tokens.good),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  '已识别设备',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              if (identity.isOnline)
+                const AppChip(label: '已联网', tone: AppChipTone.good),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text('设备 ID', style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 2),
+          Text(
+            identity.deviceId,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+              color: tokens.fg,
+            ),
+          ),
+          if (info.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              info.join(' · '),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+          if (identity.isOnline) ...[
+            const SizedBox(height: 6),
+            Text(
+              target.fromLan
+                  ? '设备已联网，蓝牙广播已关闭；请直接点「设备已联网，直接认领」。'
+                  : '设备已经联网，可直接点「设备已联网，直接认领」；需要换 WiFi 也可以继续下一步。',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

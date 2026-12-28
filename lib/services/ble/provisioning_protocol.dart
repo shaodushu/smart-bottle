@@ -41,4 +41,7 @@ class ProvisioningProtocol {
   }
 
   static String decodeStatus(List<int> value) => utf8.decode(value).trim();
+
+  /// 解析 BLE info 特征（UTF-8 JSON 文本）。
+  static String decodeInfo(List<int> value) => utf8.decode(value).trim();
 }

@@ -56,6 +56,14 @@ const MODEL_OPTIONS = [
   { value: "camera-v1", label: "独立摄像头（camera-v1）" },
 ];
 
+/** 新设备默认 ID：sb- + 8 位随机十六进制；可手工改成标签上的 ID。 */
+function newDeviceId(): string {
+  const bytes = new Uint8Array(4);
+  globalThis.crypto.getRandomValues(bytes);
+  const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `sb-${suffix}`;
+}
+
 const TASK_STATUS_OPTIONS = [
   { value: "pending", label: "待烧录" },
   { value: "fetched", label: "工位已拉取" },
@@ -82,6 +90,7 @@ export default function OnboardingPage() {
   const queryClient = useQueryClient();
   const [form] = Form.useForm<CreateTaskValues>();
   const [createOpen, setCreateOpen] = useState(false);
+  const [suggestedDeviceId, setSuggestedDeviceId] = useState("");
   const [commandTarget, setCommandTarget] = useState<CommandTarget | null>(null);
   const [taskStatus, setTaskStatus] = useState<string | undefined>();
   const [taskQ, setTaskQ] = useState("");
@@ -186,6 +195,12 @@ export default function OnboardingPage() {
     } catch {
       // 表单错误已在字段下方展示。
     }
+  };
+
+  const regenerateDeviceId = () => {
+    const next = newDeviceId();
+    setSuggestedDeviceId(next);
+    form.setFieldsValue({ device_id: next });
   };
 
   const commandTargetText = commandTarget
@@ -460,7 +475,10 @@ export default function OnboardingPage() {
           <Button
             type="primary"
             icon={<PlusOutlined />}
-            onClick={() => setCreateOpen(true)}
+            onClick={() => {
+              setSuggestedDeviceId(newDeviceId());
+              setCreateOpen(true);
+            }}
           >
             新建设备接入任务
           </Button>
@@ -777,11 +795,25 @@ export default function OnboardingPage() {
         <Form
           form={form}
           layout="vertical"
-          initialValues={{ model: "smart-bottle-s3" }}
+          initialValues={{ model: "smart-bottle-s3", device_id: suggestedDeviceId }}
         >
           <Form.Item
             name="device_id"
             label="设备 ID"
+            extra={
+              <span>
+                已自动生成，可直接使用或改成标签上的 ID。整片烧录时会写入设备 NVS，App
+                通过蓝牙自动识别，用户不用手填。
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ paddingInline: 4, height: "auto" }}
+                  onClick={regenerateDeviceId}
+                >
+                  重新生成
+                </Button>
+              </span>
+            }
             normalize={(value: string) => value.toLowerCase().trim()}
             rules={[
               { required: true, message: "请输入设备 ID" },
@@ -791,7 +823,7 @@ export default function OnboardingPage() {
               },
             ]}
           >
-            <Input placeholder="例如 cam-0001" autoComplete="off" />
+            <Input placeholder="例如 sb-1a2b3c4d" autoComplete="off" />
           </Form.Item>
           <Form.Item name="name" label="设备名称（可选）">
             <Input placeholder="例如 客厅水杯" maxLength={128} />

@@ -50,7 +50,11 @@ class WifiProvisioningNotifier extends StateNotifier<WifiProvisioningState> {
 
   final WifiProvisioner _provisioner;
 
-  Future<void> scan() async {
+  /// 扫描附近配网设备。
+  ///
+  /// [preferId] 为刚刚在添加设备页识别到的 BLE 设备 ID（remoteId）；命中时
+  /// 自动选中它，未命中则沿用原逻辑（保留当前选择，否则选信号最强的第一台）。
+  Future<void> scan({String? preferId}) async {
     if (state.scanning || state.writing) return;
     state = state.copyWith(
       stage: WifiProvisionStage.scanning,
@@ -69,10 +73,13 @@ class WifiProvisioningNotifier extends StateNotifier<WifiProvisioningState> {
       final keepSelection =
           state.selectedId != null &&
           devices.any((device) => device.id == state.selectedId);
+      final preferred = _findPreferred(devices, preferId);
       state = WifiProvisioningState(
         stage: WifiProvisionStage.ready,
         devices: devices,
-        selectedId: keepSelection ? state.selectedId : devices.first.id,
+        selectedId:
+            preferred?.id ??
+            (keepSelection ? state.selectedId : devices.first.id),
       );
     } on WifiProvisionException catch (error) {
       if (!mounted) return;
@@ -137,6 +144,18 @@ class WifiProvisioningNotifier extends StateNotifier<WifiProvisioningState> {
 
   void reset() {
     state = const WifiProvisioningState();
+  }
+
+  ProvisioningDevice? _findPreferred(
+    List<ProvisioningDevice> devices,
+    String? preferId,
+  ) {
+    final target = preferId?.trim().toLowerCase() ?? '';
+    if (target.isEmpty) return null;
+    for (final device in devices) {
+      if (device.id.trim().toLowerCase() == target) return device;
+    }
+    return null;
   }
 }
 

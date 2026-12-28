@@ -47,13 +47,31 @@
   SHA-256 `1AD0E6B8F64C4465C55EBD620F1208B5E8DBADF906C58ECE443A893BC3391D20`；esptool image-info
   校验通过。**未烧录**。
 
+### 添加设备：蓝牙自动识别设备 ID（免手填）
+
+- 管理端「新建设备接入任务」自动预填设备 ID（`sb-` + 8 位随机十六进制，可修改/重新生成）；
+  整片烧录时设备 ID 连同 WiFi、一机一密写入 NVS `prov/device_id`，App 不需要用户知道或输入它。
+- App「添加设备」主流程不再显示可编辑设备 ID 输入框：点「扫描附近设备」→ 点选
+  `SB-S3-XXXX` → App 连接并读取 BLE info 特征（`6f2a0004-…`）的 `device_id/name/fw_version/state`
+  → 显示识别结果；「下一步：连接设备 WiFi」直接把 `device` 与 BLE id 带入配网页，配网页
+  扫描后自动选中同一台设备。
+- 读不到 `device_id`、info 缺失/损坏或设备未整片烧录时，App 给出明确错误并禁用后续按钮，
+  提示按「后台设备接入 / 整片烧录」重新烧录，不会静默误绑。
+- 1.0.9 固件连上 NVS WiFi 后关闭 BLE 广播，因此已联网设备可点「设备已联网？在局域网查找」：
+  App 扫描当前 `/24` 网段的 `/status`，按 `model/device_id/fw_version` 列出在线水杯
+  （`smart-bottle-s3`、`bottle-v2`），选中后直接认领；`camera-v1` 不会被当作水杯。
+- 水杯 BLE 扫描跳过 `SB-CAM-*` 摄像头板；`identify` 还会按 info 的 `model`/`name` 再拒绝一次。
+  原有手动输入设备 ID / 旧绑定码入口保留在页面底部的折叠区，老设备仍可用。
+
 ## 验证
 
 - 后端 `pytest`：**94 passed**（新增型号上报/OTA 按型号、设备接入 `camera-v1` 身份与激活、
   摄像头关联校验、禁止绑定/认领、bootstrap 下发摄像头、实时画面来源与错误分支）。
-- Flutter `flutter test`：**107 passed**；`flutter analyze`（ASCII 路径）`lib/` 与 `test/` 无新增问题。
+- Flutter `flutter test`：**132 passed**（新增 BLE 识别成功/无 device_id、SB-CAM 跳过、
+  不手填即可识别并进入 WiFi、已联网设备 LAN 兜底直接认领、preferId 自动选中、手动兜底等）。
 - 管理端 `tsc --noEmit`、`eslint .` 均通过；无头 Chrome 实测登录 → 设备详情「摄像头」卡片 →
-  切换关联 A/B 并恢复，后端 200 且 `linked_main_device_id` 联动正确。
+  切换关联 A/B 并恢复，后端 200 且 `linked_main_device_id` 联动正确；另实测「新建设备接入任务」
+  自动预填 `sb-xxxxxxxx`、点「重新生成」会换新 ID 且格式合法。
 - 本机联调：用假 camera HTTP 服务（192.168.1.177:80，真实 `/jpg`）把 `cam-admin-ui-a` 置为在线，
   App bootstrap 返回关联摄像头；`/app/posture/live?device_id=cam-0001` 返回 200、45,843 字节 JPEG，
   `X-Camera-Source: camera`，取到的内容与源图逐字节一致。测试后已恢复该摄像头原状态。
@@ -63,6 +81,9 @@
 - 摄像头板到货后按实物核对 `camera-v1` 排线/引脚、PWDN/RESET、PSRAM（`qio_opi`）、OV3660/OV2640 探测、
   画面方向与 XCLK；必要时只改 `camera-v1` 的 `PIN_*` / `CAMERA_VFLIP` / `CAMERA_XCLK_HZ`。
 - 摄像头需在设备接入任务中预写 WiFi；烧录后检查 `/status`、`/jpg` 与 MQTT `hello/heartbeat`。
+- 真机验证 BLE 自动识别：现有水杯 1.0.8/1.0.9 的 info 特征返回 JSON、Android 12+ 权限弹窗、
+  `SB-S3-XXXX` 扫描与读取；已联网设备验证局域网 `/status` 发现；`SB-CAM-*` 确实被跳过。
+  本次仅做 Flutter 单测/组件测试，未接触真实蓝牙。
 - 本机 `tools/provision` 的 `bash build.sh` 与 manifest 中 `~/.platformio/.../boot_app0.bin`
   在 Windows 下需要先适配（旧 `smart-bottle-s3` 清单同样存在）；当前固件已用 PlatformIO 在
   本机编译通过，真机烧录前需确认整片烧录路径。

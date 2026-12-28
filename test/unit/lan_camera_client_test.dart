@@ -285,5 +285,146 @@ void main() {
       expect(match.model, 'camera-v1');
       expect(match.exactDeviceMatch, isTrue);
     });
+
+    test('probeBottle recognizes bottle-v2 and smart-bottle-s3', () async {
+      server = await startStatusServer({
+        'model': 'bottle-v2',
+        'fw_version': '2.0.1',
+        'device_id': 'cup-01',
+        'wifi': '192.168.3.60',
+        'rssi': -40,
+        'psram': 8388608,
+      });
+      final host = '127.0.0.1:${server.port}';
+      final v2 = await client.probeBottle(host);
+      expect(v2, isNotNull);
+      expect(v2!.host, host);
+      expect(v2.deviceId, 'cup-01');
+      expect(v2.model, 'bottle-v2');
+      expect(v2.fwVersion, '2.0.1');
+
+      final s3Server = await startStatusServer({
+        'model': 'smart-bottle-s3',
+        'fw_version': '1.0.9',
+        'device_id': 'cup-02',
+      });
+      addTearDown(() => s3Server.close(force: true));
+      final s3 = await client.probeBottle('127.0.0.1:${s3Server.port}');
+      expect(s3, isNotNull);
+      expect(s3!.deviceId, 'cup-02');
+      expect(s3.model, 'smart-bottle-s3');
+      expect(s3.fwVersion, '1.0.9');
+    });
+
+    test('probeBottle accepts legacy 1.0.5 shape only with device_id', () async {
+      server = await startStatusServer({
+        'wifi': '192.168.3.183',
+        'rssi': -42,
+        'psram': 8388608,
+        'frames': 5,
+        'fps': 0.0,
+        'device_id': 'cup-legacy',
+        'fw_version': '1.0.5',
+      });
+      final legacy = await client.probeBottle('127.0.0.1:${server.port}');
+      expect(legacy, isNotNull);
+      expect(legacy!.deviceId, 'cup-legacy');
+      expect(legacy.model, 'smart-bottle-s3');
+      expect(legacy.fwVersion, '1.0.5');
+
+      // 旧四字段但读不到 device_id：无法添加/认领，不能列出。
+      final noIdServer = await startStatusServer({
+        'wifi': '192.168.3.183',
+        'rssi': -42,
+        'psram': 8388608,
+        'frames': 5,
+        'fps': 0.0,
+      });
+      addTearDown(() => noIdServer.close(force: true));
+      expect(
+        await client.probeBottle('127.0.0.1:${noIdServer.port}'),
+        isNull,
+      );
+    });
+
+    test('probeBottle excludes camera-v1, other models and invalid IDs', () async {
+      server = await startStatusServer({
+        'model': 'camera-v1',
+        'fw_version': '0.1.0',
+        'device_id': 'cam-01',
+        'wifi': '192.168.3.50',
+        'rssi': -41,
+        'psram': 8388608,
+        'camera_ready': true,
+        'frames': 30,
+        'fps': 2.0,
+      });
+      expect(
+        await client.probeBottle('127.0.0.1:${server.port}'),
+        isNull,
+      );
+
+      final dockServer = await startStatusServer({
+        'model': 'desk-dock-s3',
+        'device_id': 'dock-01',
+      });
+      addTearDown(() => dockServer.close(force: true));
+      expect(
+        await client.probeBottle('127.0.0.1:${dockServer.port}'),
+        isNull,
+      );
+
+      final badIdServer = await startStatusServer({
+        'model': 'bottle-v2',
+        'device_id': 'bad id!',
+      });
+      addTearDown(() => badIdServer.close(force: true));
+      expect(
+        await client.probeBottle('127.0.0.1:${badIdServer.port}'),
+        isNull,
+      );
+    });
+
+    test('probeBottles lists only cups from a batch', () async {
+      final cupA = await startStatusServer({
+        'model': 'bottle-v2',
+        'fw_version': '2.0.1',
+        'device_id': 'cup-a',
+      });
+      final camera = await startStatusServer({
+        'model': 'camera-v1',
+        'fw_version': '0.1.0',
+        'device_id': 'cam-01',
+        'wifi': '192.168.3.50',
+        'psram': 8388608,
+        'frames': 30,
+        'fps': 2.0,
+      });
+      final cupB = await startStatusServer({
+        'model': 'smart-bottle-s3',
+        'fw_version': '1.0.9',
+        'device_id': 'cup-b',
+      });
+      addTearDown(() async {
+        await cupA.close(force: true);
+        await camera.close(force: true);
+        await cupB.close(force: true);
+      });
+
+      final matches = await client.probeBottles([
+        '127.0.0.1:${cupA.port}',
+        '127.0.0.1:${camera.port}',
+        '127.0.0.1:${cupB.port}',
+      ]);
+
+      expect(matches.map((match) => match.deviceId).toSet(), {
+        'cup-a',
+        'cup-b',
+      });
+      expect(matches.map((match) => match.model).toSet(), {
+        'bottle-v2',
+        'smart-bottle-s3',
+      });
+    });
   });
 }

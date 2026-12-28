@@ -104,6 +104,7 @@ GoRouter createAppRouter({
               WifiSetupScreen(
                 deviceId: state.uri.queryParameters['device'] ?? '',
                 thenClaim: state.uri.queryParameters['then'] == 'claim',
+                preferredBleId: state.uri.queryParameters['ble'] ?? '',
               ),
             ),
           ),
