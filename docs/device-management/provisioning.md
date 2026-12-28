@@ -201,6 +201,18 @@ NVS key 最长 15 字符，故 token 键名是 `activation` 而不是 `activatio
 
 统一走 `tools/provision`，不再手工拼 esptool。
 
+### 硬件版本选择
+
+三款硬件同为 ESP32-S3-N16R8，不能靠芯片探测区分，**必须按实物选择型号并烧对应 manifest**：
+
+| 实物 | 型号 | 固件 |
+| --- | --- | --- |
+| 带摄像头一体板（旧款） | `smart-bottle-s3` | 1.0.9，板载 OV2640 |
+| 不带摄像头的新主控板 | `bottle-v2` | 首版 bring-up 1.0.0，无摄像头继续启动；传感器/联网沿用，远程抓拍等阶段 2 能力未实现 |
+| 独立摄像头板 | `camera-v1` | 独立摄像头固件 |
+
+管理端创建任务时型号下拉必须人工选择；`flash_device.py` / `dev_flash.py` 烧录前会显示硬件名称并要求输入 `y` 确认（自动化可加 `--yes`）。`bottle-v2` 的 manifest 在 `tools/provision/manifests/bottle-v2.json`，固件在 `tools/hardware_lab/firmware/smart-bottle-s3/` 的 `env:bottle-v2` 下编译。
+
 管理端「设备接入」页也可以直接操作：
 
 - 「新建设备接入任务」填写 `device_id`（必填）与型号，可选填写名称、固件版本、预写 WiFi；

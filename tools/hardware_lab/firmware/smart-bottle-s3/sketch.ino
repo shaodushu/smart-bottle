@@ -118,8 +118,13 @@
 #define ADS1115_CONFIG_AIN1 0xD383
 
 #define PART_BOUNDARY "123456789000000000000987654321"
+#ifdef BOTTLE_V2
+#define FW_VERSION "1.0.0"
+#define MODEL "bottle-v2"
+#else
 #define FW_VERSION "1.0.9"
 #define MODEL "smart-bottle-s3"
+#endif
 #define CHIP "esp32s3"
 // Mac posture inference helper (tools/posture_lab/posture_service.py).
 // prov/posture_url overrides this derived http://<api_base host>:PORT/infer.
@@ -367,7 +372,7 @@ static bool activateDeviceOnce() {
   String url = base + "/api/v1/device/activate";
   String body = "{\"device_id\":\"" + provDeviceId +
                 "\",\"activation_token\":\"" + provActivationToken +
-                "\",\"fw_version\":\"" FW_VERSION "\",\"model\":\"smart-bottle-s3\"}";
+                "\",\"fw_version\":\"" FW_VERSION "\",\"model\":\"" MODEL "\"}";
 
   esp_http_client_config_t config = {};
   config.url = url.c_str();
@@ -1006,7 +1011,7 @@ static void setProvStatus(const String &value) {
 static String provInfoJson() {
   String info = "{\"name\":\"";
   info += bleDeviceName;
-  info += "\",\"fw\":\"smart-bottle-s3\",\"fw_version\":\"" FW_VERSION "\",\"state\":\"";
+  info += "\",\"fw\":\"" MODEL "\",\"fw_version\":\"" FW_VERSION "\",\"state\":\"";
   info += wifiStaConnected ? "sta" : ((WiFi.getMode() & WIFI_MODE_AP) ? "ap" : "ble");
   if (provDeviceId.length() > 0) {
     info += "\",\"device_id\":\"";
@@ -1278,7 +1283,7 @@ static esp_err_t indexHandler(httpd_req_t *req) {
   httpd_resp_set_type(req, "text/plain");
   return httpd_resp_send(
       req,
-      "smart-bottle-s3\n/jpg  one frame\n/stream  MJPEG\n/status  JSON\n"
+      MODEL "\n/jpg  one frame\n/stream  MJPEG\n/status  JSON\n"
       "/config  get/set runtime config (?posture_url=http://host:8090/infer)\n"
       "/tone  I2S test tone\n/play?scene=drink|posture&volume=0-100  reminder prompt\n"
       "/playurl?url=http://host/clip.wav&volume=0-100  stream WAV\n"

@@ -1,0 +1,36 @@
+{
+  "model": "bottle-v2",
+  "chip": "esp32s3",
+  "description": "不带摄像头的新主控板（ESP32-S3-N16R8，16MB flash，8MB PSRAM）。bottle-v2 首版烧录用固件：沿用 smart-bottle-s3 的传感器/联网逻辑，无摄像头启动；远程抓拍等阶段 2 能力尚未实现。",
+  "hardware_label": "不带摄像头的新主控板（bottle-v2）",
+  "flash": {
+    "baud": 460800,
+    "mode": "dio",
+    "freq": "80m",
+    "size": "16MB",
+    "backup_bytes": "0x1000000"
+  },
+  "project_dir": "tools/hardware_lab/firmware/smart-bottle-s3",
+  "pio_env": "bottle-v2",
+  "build_cmd": ["bash", "build.sh", "bottle-v2"],
+  "artifacts": {
+    "bootloader": ".pio/build/bottle-v2/bootloader.bin",
+    "partition_table": ".pio/build/bottle-v2/partitions.bin",
+    "app": ".pio/build/bottle-v2/firmware.bin",
+    "boot_app0": "~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+  },
+  "offsets": {
+    "bootloader": "0x0",
+    "partition_table": "0x8000",
+    "nvs": "0x9000",
+    "boot_app0": "0xe000",
+    "app": "0x10000"
+  },
+  "nvs": {
+    "offset": "0x9000",
+    "size": "0x5000",
+    "partition_csv": "default_16MB.csv"
+  },
+  "default_mode": "full",
+  "verification": ["bootloader", "partition_table", "nvs", "boot_app0", "app"]
+}

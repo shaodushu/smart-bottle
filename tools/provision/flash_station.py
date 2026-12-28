@@ -228,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
                     backup=None,
                     skip_backup=True,
                     skip_build=args.skip_build,
+                    yes=True,
                     before=args.before,
                     station_id=station_id,
                     retries=args.retries,

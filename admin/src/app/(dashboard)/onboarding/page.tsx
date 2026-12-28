@@ -52,7 +52,8 @@ import type {
 } from "@/lib/types";
 
 const MODEL_OPTIONS = [
-  { value: "smart-bottle-s3", label: "喝一杯水（smart-bottle-s3）" },
+  { value: "smart-bottle-s3", label: "带摄像头一体板（smart-bottle-s3）" },
+  { value: "bottle-v2", label: "不带摄像头主控板（bottle-v2）" },
   { value: "camera-v1", label: "独立摄像头（camera-v1）" },
 ];
 
@@ -795,7 +796,7 @@ export default function OnboardingPage() {
         <Form
           form={form}
           layout="vertical"
-          initialValues={{ model: "smart-bottle-s3", device_id: suggestedDeviceId }}
+          initialValues={{ device_id: suggestedDeviceId }}
         >
           <Form.Item
             name="device_id"
@@ -833,7 +834,10 @@ export default function OnboardingPage() {
             label="设备型号"
             rules={[{ required: true, message: "请选择设备型号" }]}
           >
-            <Select options={MODEL_OPTIONS} />
+            <Select
+              options={MODEL_OPTIONS}
+              placeholder="请选择硬件版本（带摄像头 / 不带摄像头 / 独立摄像头）"
+            />
           </Form.Item>
           <Form.Item name="firmware_version" label="固件版本（可选）">
             <Input placeholder="例如 1.0.0" maxLength={32} />

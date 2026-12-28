@@ -18,6 +18,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import common  # noqa: E402
+import flash_device  # noqa: E402
 
 
 def manifest_for(project: Path, artifacts: dict[str, str] | None = None) -> dict:
@@ -210,6 +211,34 @@ class WindowsCompatTests(unittest.TestCase):
             )
             loaded = common.load_manifest(str(path))
             self.assertEqual(loaded["description"], "独立摄像头板（中文说明）")
+
+    def test_three_hardware_variants_have_manifests_and_pio_env(self):
+        expected = {
+            "smart-bottle-s3": "摄像头",
+            "bottle-v2": "不带摄像头",
+            "camera-v1": "独立摄像头",
+        }
+        for model, label_part in expected.items():
+            manifest = common.load_manifest(model)
+            self.assertEqual(manifest["model"], model)
+            self.assertEqual(manifest["pio_env"], model)
+            self.assertIn(label_part, manifest["hardware_label"])
+
+    def test_flash_device_requires_manual_hardware_confirmation(self):
+        identity = common.Identity(task_id=None, device_id="dev-confirm-01", model="bottle-v2")
+        manifest = {"model": "bottle-v2", "hardware_label": "不带摄像头的新主控板（bottle-v2）"}
+        args = type("Args", (), {"dry_run": False, "yes": False})()
+        with mock.patch.object(flash_device.sys.stdin, "isatty", return_value=True):
+            with mock.patch("builtins.input", return_value="n"):
+                with self.assertRaises(common.ToolError):
+                    flash_device.confirm_hardware(identity, manifest, args)
+            with mock.patch("builtins.input", return_value="y"):
+                self.assertIsNone(flash_device.confirm_hardware(identity, manifest, args))
+        args_yes = type("Args", (), {"dry_run": False, "yes": True})()
+        with mock.patch.object(flash_device.sys.stdin, "isatty", return_value=True):
+            with mock.patch("builtins.input") as prompt:
+                flash_device.confirm_hardware(identity, manifest, args_yes)
+                prompt.assert_not_called()
 
 
 if __name__ == "__main__":

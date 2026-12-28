@@ -5,6 +5,8 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"
 mkdir -p src
 cp sketch.ino src/main.cpp
+# 可选环境名：默认 smart-bottle-s3；bottle-v2 manifest 传入 bottle-v2。
+ENV_NAME="${1:-smart-bottle-s3}"
 # 本机默认没有 pio；有 uv 时用 uvx 跑同一版本，避免另装一套 PlatformIO。
 if [[ -n "${PIO_BIN:-}" ]]; then
   PIO=("$PIO_BIN")
@@ -22,4 +24,4 @@ else
   exit 1
 fi
 
-"${PIO[@]}" run -e smart-bottle-s3
+"${PIO[@]}" run -e "$ENV_NAME"

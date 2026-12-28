@@ -51,6 +51,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--station-id")
     parser.add_argument("--manifest")
     parser.add_argument("--skip-build", action="store_true")
+    parser.add_argument("--yes", action="store_true", help="跳过烧录前的硬件版本确认")
     parser.add_argument("--skip-backup", action="store_true")
     parser.add_argument("--backup", help="--full 时的整片备份路径")
     parser.add_argument(
@@ -137,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
             backup=args.backup,
             skip_backup=args.skip_backup,
             skip_build=args.skip_build,
+            yes=args.yes,
             before=args.before,
             station_id=args.station_id,
             retries=args.retries,

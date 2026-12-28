@@ -2,6 +2,7 @@
   "model": "camera-v1",
   "chip": "esp32s3",
   "description": "独立摄像头板（ESP32-S3-N16R8-CAM V2，16MB flash，8MB PSRAM，OV3660/OV2640）。自带 WiFi/BLE/MQTT：激活后上报 hello/status/heartbeat 与 IP/MAC/固件版本，供后端关联与 App 实时画面。",
+  "hardware_label": "独立摄像头板（camera-v1）",
   "flash": {
     "baud": 460800,
     "mode": "dio",

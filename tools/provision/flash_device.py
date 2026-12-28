@@ -69,6 +69,11 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--skip-backup", action="store_true", help="full 模式跳过整片备份")
     parser.add_argument("--skip-build", action="store_true", help="复用已有构建产物")
     parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="跳过烧录前的硬件版本确认（生产/自动化用）",
+    )
+    parser.add_argument(
         "--before",
         default=None,
         choices=["usb-reset", "default-reset", "no-reset"],
@@ -109,6 +114,25 @@ def resolve_identity(args, api_base: str, station_key: str) -> Identity:
     return identity
 
 
+def confirm_hardware(identity: Identity, manifest: dict, args: argparse.Namespace) -> None:
+    """Let the operator confirm the board variant before writing flash."""
+    if getattr(args, "yes", False) or getattr(args, "dry_run", False):
+        return
+    if not sys.stdin.isatty():
+        return
+    label = manifest.get("hardware_label") or manifest["model"]
+    log("")
+    log(f"硬件确认: 当前任务准备烧录到【{label}】")
+    log("  带摄像头一体板 = smart-bottle-s3 / 不带摄像头主控 = bottle-v2 / 独立摄像头 = camera-v1")
+    log(f"  任务 device_id={identity.device_id}，固件型号={manifest['model']}")
+    try:
+        answer = input("确认硬件无误请输入 y 继续，其他任意输入取消: ").strip().lower()
+    except EOFError:
+        answer = ""
+    if answer not in ("y", "yes"):
+        raise ToolError("已取消：硬件版本未确认，未构建、未操作串口")
+
+
 def run_flash(
     identity: Identity,
     args: argparse.Namespace,
@@ -122,6 +146,7 @@ def run_flash(
         raise ToolError(
             f"manifest 型号 {manifest['model']} 与任务型号 {identity.model} 不一致"
         )
+    confirm_hardware(identity, manifest, args)
 
     mode = args.mode or manifest.get("default_mode", "full")
     before = str(resolve(args.before, "SB_ESPTOOL_BEFORE", config, "esptool_before", "usb-reset"))

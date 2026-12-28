@@ -23,12 +23,13 @@ FIRMWARE_MODELS = frozenset(
         CAMERA_V1_MODEL,
     }
 )
-# 允许创建烧录任务的型号；bottle-v2 主控固件待新板引脚确认后再加入。
+# 允许创建烧录任务的型号：带摄像头一体板 / 不带摄像头主控 / 独立摄像头。
 PROVISIONING_MODELS = frozenset(
     {
         DeviceModel.DESK_DOCK.value,
         DeviceModel.BOTTLE_BASE.value,
         DeviceModel.SMART_BOTTLE.value,
+        BOTTLE_V2_MODEL,
         CAMERA_V1_MODEL,
     }
 )

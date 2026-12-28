@@ -81,7 +81,21 @@ $py = 'C:\Users\王鱼\AppData\Local\Programs\Python\Python312\python.exe'
 - 串口：Windows 自动枚举 `COM` 口；不唯一或找不到时显式 `--port COMx`。
 - 构建：manifest 的 `pio_env` 存在时直接 `pio run -e <env>`，并自动同步 `sketch.ino -> src/main.cpp`；不再调用 `build.sh`。找不到 `pio` 时可用 `PIO_BIN` 指定。
 - `boot_app0.bin`：manifest 里的 `~/.platformio/...` 会自动改为 `PLATFORMIO_CORE_DIR` 下的真实路径（本机为 `F:\platformio`）。
-- 单测：`& $py -m unittest discover -s tools\provision\tests -v`（在仓库根目录执行；测试用 10 项）。
+- 单测：`& $py -m unittest discover -s tools\provision\tests -v`（在仓库根目录执行；测试用 12 项）。
+
+## 硬件版本（烧录前必须确认）
+
+三款板子都是 ESP32-S3-N16R8，**只看芯片型号/Flash 容量无法区分**，按实物和任务里的型号走：
+
+| 实物 | 任务/固件型号 | 固件说明 |
+| --- | --- | --- |
+| 带摄像头的一体板（旧款 OV2640 焊在板上） | `smart-bottle-s3` | 原 1.0.9，带板载摄像头 |
+| 不带摄像头的新主控板 | `bottle-v2` | 首版 bring-up 1.0.0：复用主控固件、无摄像头继续启动；ADS1115/HX711/功放/WiFi/MQTT 沿用现有引脚；远程抓拍取帧等阶段 2 能力未实现 |
+| 独立摄像头板 | `camera-v1` | 独立 OV3660/OV2640 摄像头，不经主控 FPC |
+
+- 管理端「新建设备接入任务 → 设备型号」是明确的三选一，**不默认**任何版本；选错时 CLI 会因任务型号与 manifest 不一致而拒绝。
+- `flash_device.py` / `dev_flash.py` 在单台烧录前会打印 `hardware_label` 并要求输入 `y` 确认；自动化/无人值守可加 `--yes`。
+- `flash_station.py` 批量按批次清单的 `model` 列或 `--model` 选择，使用 `--yes` 语义，不逐台询问。
 
 ## 依赖（macOS / Windows）
 

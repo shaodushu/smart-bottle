@@ -78,9 +78,13 @@
 - Windows 烧录适配（2026-12-28）：`tools/provision` 不再依赖 bash/uv；构建走 manifest
   `pio_env`（`pio run -e`），`boot_app0.bin` 自动按 `PLATFORMIO_CORE_DIR` 解析，NVS 生成器
   可回退当前 Python 的 `esp_idf_nvs_partition_gen`，串口自动枚举 `COM*`。新增
-  `tools/provision/tests/test_windows_compat.py`：**10 passed**；Windows 下两个固件
-  （`camera-v1`、`smart-bottle-s3`）用新路径增量编译均 SUCCESS，`camera-v1` app SHA-256
+  `tools/provision/tests/test_windows_compat.py`：**12 passed**；Windows 下
+  `camera-v1`、`smart-bottle-s3`、`bottle-v2` 均用新路径编译 SUCCESS，`camera-v1` app SHA-256
   仍为 `1AD0E6B8…BC3391D20`，NVS 镜像实测 0x5000 字节。尚未真机烧录。
+- 三版本烧录选择（2026-12-28）：管理端型号下拉明确区分带摄像头一体板 `smart-bottle-s3`、
+  不带摄像头主控 `bottle-v2`、独立摄像头 `camera-v1`，不再默认 smart-bottle-s3；
+  `flash_device.py` / `dev_flash.py` 烧录前显示硬件名称并要求手输 y（自动化 `--yes`）。
+  新增 `bottle-v2` manifest 与固件 bring-up 变体（无摄像头继续启动，阶段 2 远程抓拍未实现）。
 
 ## 硬件与联调待办
 
