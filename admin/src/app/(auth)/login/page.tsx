@@ -1,7 +1,7 @@
 "use client";
 
 import { MailOutlined, SafetyOutlined } from "@ant-design/icons";
-import { App, Button, Form, Input } from "antd";
+import { App, Button, Form, Input, Space } from "antd";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -154,33 +154,33 @@ export default function LoginPage() {
                 autoComplete="email"
               />
             </Form.Item>
-            <Form.Item
-              name="code"
-              label="邮箱验证码"
-              rules={[
-                { required: true, message: "请输入邮箱验证码" },
-                { pattern: /^\d{6}$/, message: "验证码为 6 位数字" },
-              ]}
-            >
-              <Input
-                prefix={<SafetyOutlined />}
-                placeholder="6 位数字验证码"
-                autoComplete="one-time-code"
-                maxLength={6}
-                inputMode="numeric"
-                addonAfter={
-                  <Button
-                    type="link"
-                    size="small"
-                    loading={sending}
-                    disabled={countdown > 0}
-                    onClick={sendCode}
-                    style={{ padding: 0, height: "auto" }}
-                  >
-                    {countdown > 0 ? `${countdown}s 后重发` : "获取验证码"}
-                  </Button>
-                }
-              />
+            <Form.Item label="邮箱验证码" required>
+              <Space.Compact block>
+                <Form.Item
+                  name="code"
+                  noStyle
+                  rules={[
+                    { required: true, message: "请输入邮箱验证码" },
+                    { pattern: /^\d{6}$/, message: "验证码为 6 位数字" },
+                  ]}
+                >
+                  <Input
+                    prefix={<SafetyOutlined />}
+                    placeholder="6 位数字验证码"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    inputMode="numeric"
+                  />
+                </Form.Item>
+                <Button
+                  loading={sending}
+                  disabled={countdown > 0}
+                  onClick={sendCode}
+                  style={{ width: 124 }}
+                >
+                  {countdown > 0 ? `${countdown}s 后重发` : "获取验证码"}
+                </Button>
+              </Space.Compact>
             </Form.Item>
             <Button type="primary" htmlType="submit" block loading={loading} style={{ height: 46 }}>
               登录
