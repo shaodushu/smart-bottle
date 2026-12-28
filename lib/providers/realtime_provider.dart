@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/api_config.dart';
 import '../models/device.dart';
 import '../models/posture.dart';
 import '../models/remote_state.dart';
@@ -50,6 +51,7 @@ class RealtimeService {
     }
     if (_client != null &&
         _deviceId == device.id &&
+        _client!.url == ApiConfig.realtimeUrl(credentials.url) &&
         _client!.topicPrefix == credentials.topicPrefix) {
       return;
     }
@@ -124,7 +126,11 @@ class RealtimeService {
 /// 由根组件 watch 后启动；设备/引导/登录状态变化时自动重连。
 final realtimeProvider = Provider<RealtimeService>((ref) {
   final service = RealtimeService(ref);
+  final hosts = ApiConfig.hostChanges.listen((_) {
+    service.sync(ref.read(deviceProvider), ref.read(bootstrapProvider));
+  });
   ref.onDispose(() {
+    hosts.cancel();
     service.dispose();
   });
   ref.listen<Device>(deviceProvider, (previous, next) {

@@ -25,6 +25,9 @@ import '../../widgets/sketch/blueprint.dart';
 import '../../widgets/sketch/sketch_box.dart';
 import '../auth/auth_widgets.dart';
 
+// Keep OS WiFi scans out of widget tests and allow platform-specific injection.
+final wifiScanProvider = Provider<Future<List<WifiNetwork>> Function()>((ref) => WifiScanner.scan);
+
 /// 把家庭 WiFi 通过 BLE 写入设备。
 ///
 /// 标准接入流程先配网、等设备联网激活，再回 [ClaimDeviceScreen] 用邮件认领码
@@ -63,17 +66,17 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
     _ssidFocus = FocusNode()..addListener(_syncFocus);
     _passwordFocus = FocusNode()..addListener(_syncFocus);
     Future.microtask(() => ref.read(wifiProvisioningProvider.notifier).scan());
-    Future.microtask(_scanWifi);
+    // BLE discovers the bottle. Only scan WiFi when the user opens the list.
   }
 
-  /// 自动查找附近 WiFi（只给候选，不强制；2.4G 排前）。
+  /// 按需查找附近 WiFi（只给候选，不强制；2.4G 排前）。
   Future<void> _scanWifi() async {
     if (_scanningWifi) return;
     setState(() {
       _scanningWifi = true;
       _wifiScanError = null;
     });
-    final networks = await WifiScanner.scan();
+    final networks = await ref.read(wifiScanProvider)();
     if (!mounted) return;
     setState(() {
       _scanningWifi = false;
@@ -108,7 +111,12 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         GestureDetector(
-          onTap: () => setState(() => _wifiDropdownOpen = !_wifiDropdownOpen),
+          onTap: () {
+            setState(() => _wifiDropdownOpen = !_wifiDropdownOpen);
+            if (_wifiDropdownOpen && _wifiNetworks.isEmpty && _wifiScanError == null) {
+              _scanWifi();
+            }
+          },
           behavior: HitTestBehavior.opaque,
           child: SketchBox(
             fill: tokens.card,
@@ -345,7 +353,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
           children: [
             Expanded(
               child: Text(
-                '自动查找附近 WiFi（设备只支持 2.4G）',
+                '点选或手动输入 WiFi（仅支持 2.4G）',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -375,7 +383,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
               ],
             ),
           )
-        else if (_wifiNetworks.isEmpty)
+        else if (_wifiNetworks.isEmpty && _wifiScanError != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(

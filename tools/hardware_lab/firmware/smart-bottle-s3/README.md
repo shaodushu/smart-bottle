@@ -1,6 +1,21 @@
 # 喝一杯水（smart-bottle-s3）· OV2640 over WiFi for Mac-side posture inference
 
-真板：**ESP32-S3-N16R8-CAM**（16 MB flash / 8 MB PSRAM），OV2640 排线已插。
+真板：**ESP32-S3-N16R8-CAM**（16 MB flash / 8 MB PSRAM）。从 1.0.8 起，OV2640 可选。
+
+### 1.0.8 无摄像头启动与复测
+
+摄像头初始化失败时会记录错误，继续初始化 I2S、HX711、ADS1115 和网络。
+在连接 WiFi 之前，115200 波特率串口会打印一行 `# fw=1.0.8 camera=… i2s=… hx711=… ads1115=…`。
+各项 1 表示初始化成功或收到地址应答，0 表示当时未就绪。I2S 初始化成功无法证明功放已接入。
+ADS1115 仅检查 0x48 应答，称重读数还需通过 `/weight` 加载和卸载已知重量验证。
+
+联网后用 `GET /status` 查看 `camera_ready`、`i2s_ready`、`hx711_initialized`、`ads1115_present`。
+无摄像头时，`/jpg` 和 `/stream` 应返回 HTTP 503，坐姿抓拍命令应报告 `camera_unavailable`。
+确认其他接口和 MQTT 心跳仍可用，观察是否再次欠压复位。电脑摄像头采集由电脑端单独运行。
+
+1.0.7 源码基线为 Git 提交 `8f6206b27e0b916e206f2b373e5b42ddd4bc753b`。
+在本目录执行 `git show 8f6206b:tools/hardware_lab/firmware/smart-bottle-s3/sketch.ino` 可查看旧版。
+源码不包含设备闪存中的配网信息或校准数据。
 
 这块板做五件事：把摄像头画面变成 HTTP JPEG、用 I2S 驱动 MAX98357A 播报、用 HX711 读称重、用 ADS1115 读 TDS 原始电压，以及**直连 MQTT 上报在线状态/心跳**（固件 1.0.1 起 `hello/status/heartbeat/LWT`；1.0.2 起心跳带上 HX711 重量 `weight_g` 与 ADS1115 TDS `tds_ppm`）。**坐姿识别跑在 Mac 上**
 （`tools/posture_lab`，MediaPipe PoseLandmarker），识别结果经
@@ -264,7 +279,7 @@ macOS 已保存过的网络可以直接取密码（不会打印到终端；系�
 security find-generic-password -s AirPort -a "<SSID>" -w > /tmp/.wp   # 用完立刻删
 ```
 
-没有 NVS 凭证且没有 `secrets.h`（或 STA 连不上）时固件**降级为本机 SoftAP**：SSID `s3cam-posture`、密码 `posture1234`、板子 IP `192.168.4.1`。串口会先打 `# wifi creds missing (waiting for BLE provisioning)` 或连接超时日志，再打印板子扫到的 2.4 GHz 网络（`# wifi scan: N networks` + SSID/信道/RSSI），同时保持 BLE 配网广播。只验摄像头、或者不知道家里 Wi-Fi 密码时，让 Mac 直接连这个热点即可。
+1.0.9 候选版在缺少凭证或连接超时时关闭 WiFi，等待 BLE 配网，取消额外的热点扫描。需要独立调试热点时可显式编译 ENABLE_DIAGNOSTIC_SOFTAP=1。已保存凭证时仍会自动尝试连接，连接后允许 WiFi 休眠。此策略不能消除无线电启动的瞬时电流。
 
 > 不能只是“跳过 Wi-Fi 直接起 HTTP”：`httpd_start()` 内部会 `socket()`，lwIP 未初始化时断言崩溃（实测 `assert failed: xQueueSemaphoreTake queue.c:1709 (( pxQueue ))`，栈在 `httpd_server_init` → `lwip_socket` → `sys_mutex_lock`）。`WiFi.mode(...)` 才会触发 `esp_netif_init()`，所以没凭证也必须先 `WiFi.mode(WIFI_STA)` 或 `WiFi.mode(WIFI_AP)`。
 

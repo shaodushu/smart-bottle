@@ -40,6 +40,6 @@ async def stream_upload_to_file(
 def safe_resolve(base: Path, relative: str) -> Path:
     candidate = (base / relative).resolve()
     root = base.resolve()
-    if not str(candidate).startswith(str(root) + "/") and candidate != root:
+    if not candidate.is_relative_to(root):
         raise HTTPException(status_code=400, detail="非法固件路径")
     return candidate

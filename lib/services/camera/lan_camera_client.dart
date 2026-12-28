@@ -2,6 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+class CameraInitFailed implements Exception {
+  const CameraInitFailed();
+}
+
 /// 局域网扫描命中结果。
 class LanCameraMatch {
   const LanCameraMatch({
@@ -70,6 +74,13 @@ class LanCameraClient {
           .getUrl(Uri.parse('http://$normalized/jpg'))
           .timeout(connectTimeout);
       final response = await request.close().timeout(readTimeout);
+      if (response.statusCode == 503) {
+        final body = await utf8.decoder.bind(response).join().timeout(readTimeout);
+        if (jsonDecode(body)['error'] == 'camera_unavailable') {
+          throw const CameraInitFailed();
+        }
+        return null;
+      }
       if (response.statusCode != 200) {
         await response.drain<void>();
         return null;
@@ -84,6 +95,8 @@ class LanCameraClient {
       // JPEG SOI: 0xFF 0xD8
       if (bytes[0] != 0xFF || bytes[1] != 0xD8) return null;
       return bytes;
+    } on CameraInitFailed {
+      rethrow;
     } catch (_) {
       return null;
     } finally {

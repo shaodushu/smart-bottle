@@ -12,10 +12,17 @@ import '../helpers/test_harness.dart';
 
 Future<TestHarness> _pump(
   WidgetTester tester,
-  FakeWifiProvisioner provisioner,
-) async {
+  FakeWifiProvisioner provisioner, {
+  VoidCallback? onWifiScan,
+}) async {
   final harness = await createHarness(
-    extraOverrides: [wifiProvisionerProvider.overrideWithValue(provisioner)],
+    extraOverrides: [
+      wifiProvisionerProvider.overrideWithValue(provisioner),
+      wifiScanProvider.overrideWithValue(() async {
+        onWifiScan?.call();
+        return const [];
+      }),
+    ],
   );
   addTearDown(harness.container.dispose);
   await tester.pumpWidget(
@@ -36,6 +43,17 @@ void main() {
     ProvisioningDevice(id: 'aa', name: 'SB-S3-0001', rssi: -40),
     ProvisioningDevice(id: 'bb', name: 'SB-S3-0002', rssi: -72),
   ];
+
+  testWidgets('scan WiFi only on request', (tester) async {
+    var scans = 0;
+    await _pump(tester, FakeWifiProvisioner(devices: devices), onWifiScan: () => scans++);
+    expect(scans, 0);
+    final dropdown = find.text('选择附近的 WiFi');
+    await tester.ensureVisible(dropdown);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    expect(scans, 1);
+  });
 
   testWidgets('lists nearby provisioning devices', (tester) async {
     await _pump(tester, FakeWifiProvisioner(devices: devices));

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:mqtt_client/mqtt_client.dart';
 import 'package:mqtt_client/mqtt_server_client.dart';
 
+import '../../config/api_config.dart';
 import '../../models/auth.dart';
 import '../../models/remote_state.dart';
 
@@ -13,12 +14,13 @@ import '../../models/remote_state.dart';
 /// broker 端按 dynsec ACL 只放行本人的前缀。
 class AppMqttClient {
   AppMqttClient({required this.deviceId, required MqttCredentials credentials})
-    : _url = credentials.url,
+    : _url = ApiConfig.realtimeUrl(credentials.url),
       _username = credentials.username,
       _password = credentials.password,
       _topicPrefix = credentials.topicPrefix;
 
   final String deviceId;
+  String get url => _url;
   final String _url;
   final String _username;
   final String _password;

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
 
 import '../../config/api_config.dart';
@@ -74,7 +75,7 @@ class AppApiClient {
     } catch (_) {
       // 连不上时可能是网络/服务器地址变了（电脑在热点与 WiFi 间切换）：
       // 重新探测一次候选地址，变了就用新地址重试。
-      if (ApiConfig.hasMultipleHosts &&
+      if (ApiConfig.lanEnabled &&
           await ApiConfig.resolveHost(force: true, deep: true)) {
         return _sendOnce(method, path, query: query, body: body);
       }
@@ -331,10 +332,13 @@ class AppApiClient {
   }
 
   /// 实时画面 JPEG 字节（后端代拉设备摄像头 /jpg，约 1 秒一帧）。
-  Future<Uint8List?> fetchPostureLive(String deviceId) async {
+  Future<Uint8List?> fetchPostureLive(String deviceId) async =>
+      (await cameraFrame(deviceId)).bytes;
+
+  Future<({Uint8List? bytes, String source, String error})> cameraFrame(String deviceId) async {
     final request = http.Request(
       'GET',
-      _uri('/app/posture/live', {'device_id': deviceId}),
+      _uri('/app/posture/live', {'device_id': deviceId, if (kDebugMode) 'debug_camera': 'true'}),
     );
     if (token.isNotEmpty) {
       request.headers['Authorization'] = 'Bearer $token';
@@ -343,8 +347,16 @@ class AppApiClient {
         .send(request)
         .timeout(ApiConfig.requestTimeout);
     final response = await http.Response.fromStream(streamed);
-    if (response.statusCode != 200) return null;
-    return response.bodyBytes;
+    if (response.statusCode != 200) {
+      final detail = response.statusCode == 503
+          ? (jsonDecode(utf8.decode(response.bodyBytes))['detail'] ?? '').toString()
+          : '';
+      return (bytes: null, source: '', error: detail);
+    }
+    // HTTP header names are case insensitive, including through local proxies.
+    final headers = response.headers.map((key, value) => MapEntry(key.toLowerCase(), value));
+    return (bytes: response.bodyBytes, source: headers['x-camera-source'] ?? 'board',
+        error: headers['x-board-error'] ?? '');
   }
 
   /// 抓拍画面 JPEG 字节。

@@ -29,6 +29,15 @@ import uvicorn  # noqa: E402  (import after the policy is set)
 
 
 def main() -> None:
+    from app.core.config import Settings
+
+    # Local launcher only. Never override an actual mailbox or production settings.
+    local = Settings()
+    if not (local.admin_email or local.smtp_from or local.smtp_username):
+        os.environ["ADMIN_EMAIL"] = "local-admin@example.invalid"
+        print("Local only: no admin mailbox configured. Set ADMIN_EMAIL for login.")
+    if local.mqtt_ws_public_url == "ws://127.0.0.1:8080/mqtt":
+        os.environ["MQTT_WS_PUBLIC_URL"] = "ws://127.0.0.1:8082/mqtt"
     # Bind all interfaces by default so the ESP32 on the LAN can reach the
     # activation endpoint (http://<pc-ip>:8080/api/v1/device/activate).
     host = os.environ.get("SB_HOST", "0.0.0.0")

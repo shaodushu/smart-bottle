@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 /// 真实 API 的接入点。
@@ -39,6 +40,18 @@ class ApiConfig {
     return list.isEmpty ? [host] : list;
   }
 
+  static bool get lanEnabled => _hostsEnv.trim().isNotEmpty;
+  static final _changes = StreamController<String>.broadcast();
+  static Stream<String> get hostChanges => _changes.stream;
+
+  // LAN builds follow the selected API host even for cached login credentials.
+  static String realtimeUrl(String supplied) {
+    if (!lanEnabled) return supplied;
+    final uri = Uri.tryParse(mqttWsOverride.isEmpty ? supplied : mqttWsOverride);
+    if (uri == null || !uri.hasAuthority) return mqttWsUrl;
+    return uri.replace(host: activeHost).toString();
+  }
+
   static bool get hasMultipleHosts => candidateHosts.length > 1;
 
   static String _activeHost = host;
@@ -78,6 +91,7 @@ class ApiConfig {
     _probed = true;
     final previous = _activeHost;
     if (found != null) _activeHost = found;
+    if (_activeHost != previous) _changes.add(_activeHost);
     return _activeHost != previous;
   }
 
@@ -157,7 +171,7 @@ class ApiConfig {
 
   static String get mqttWsUrl {
     if (mqttWsOverride.isNotEmpty) {
-      if (hasMultipleHosts) {
+      if (lanEnabled) {
         final uri = Uri.tryParse(mqttWsOverride);
         if (uri != null) return uri.replace(host: _activeHost).toString();
       }

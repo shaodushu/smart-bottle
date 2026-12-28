@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     app_name: str = "Smart Bottle Device API"
     app_version: str = "0.3.0"
     app_env: str = "production"
+    debug_camera_device_id: str = ""
     enable_docs: bool = True
     log_level: str = "INFO"
 

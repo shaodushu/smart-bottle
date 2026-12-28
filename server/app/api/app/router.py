@@ -15,7 +15,6 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, Response
 import asyncio
-import re
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -685,38 +684,15 @@ async def check_posture(
 @router.get("/posture/live")
 async def get_posture_live_frame(
     device_id: str,
+    debug_camera: bool = False,
     session: AsyncSession = Depends(get_session),
     auth: AppAuthContext = Depends(require_app_user),
+    settings: Settings = Depends(get_settings_dep),
 ) -> Response:
-    """实时画面：后端向设备摄像头的 /jpg 拉一帧给 App（约 1 秒一帧）。"""
+    from app.services.camera_source import live_frame
+
     device, _ = await device_owned_or_404(session, auth.user.id, device_id)
-    ip = (device.ip_address or "").strip()
-    if not ip or ip in {"127.0.0.1", "localhost", "::1"} or not re.fullmatch(
-        r"[0-9]{1,3}(\.[0-9]{1,3}){3}", ip
-    ):
-        raise HTTPException(status_code=409, detail="设备还没上报局域网 IP，稍后再试")
-
-    def _fetch() -> bytes | None:
-        import urllib.request
-
-        for _ in range(2):
-            try:
-                with urllib.request.urlopen(f"http://{ip}/jpg", timeout=3) as resp:
-                    data = resp.read(2 * 1024 * 1024)
-                if data:
-                    return data
-            except Exception:  # noqa: BLE001 - camera may be busy for a moment
-                continue
-        return None
-
-    data = await asyncio.to_thread(_fetch)
-    if not data:
-        raise HTTPException(status_code=503, detail="摄像头暂时没响应，稍后再试")
-    return Response(
-        content=data,
-        media_type="image/jpeg",
-        headers={"Cache-Control": "no-store"},
-    )
+    return await live_frame(device_id, device.ip_address or "", settings, debug_camera)
 
 
 @router.post("/posture/snapshot")

@@ -39,7 +39,7 @@
 // WiFi credentials are written at pairing time over BLE and stored in NVS
 // (namespace "wifi", keys "ssid"/"pass"). secrets.h (gitignored) is only the
 // factory/prototype fallback when NVS is empty; without either the firmware
-// still starts the camera and HTTP and falls back to its own SoftAP.
+// waits for BLE provisioning without advertising a WiFi access point.
 //
 // BLE provisioning service (see docs/device-management/provisioning.md):
 //   6f2a0001-7a3c-4e2b-9c5d-1a2b3c4d5e6f  service
@@ -118,7 +118,7 @@
 #define ADS1115_CONFIG_AIN1 0xD383
 
 #define PART_BOUNDARY "123456789000000000000987654321"
-#define FW_VERSION "1.0.7"
+#define FW_VERSION "1.0.9"
 #define MODEL "smart-bottle-s3"
 #define CHIP "esp32s3"
 // Mac posture inference helper (tools/posture_lab/posture_service.py).
@@ -152,6 +152,8 @@ static const char *STREAM_PART = "Content-Type: image/jpeg\r\nContent-Length: %u
 static httpd_handle_t server = NULL;
 static httpd_handle_t audioServer = NULL;
 static SemaphoreHandle_t cameraLock = NULL;
+static bool cameraReady = false;
+static bool ads1115Present = false;
 static SemaphoreHandle_t audioLock = NULL;
 static SemaphoreHandle_t provLock = NULL;
 static size_t psramSize = 0;
@@ -224,6 +226,10 @@ static bool initCamera() {
     return false;
   }
   sensor_t *sensor = esp_camera_sensor_get();
+  if (!sensor) {
+    logLine("# camera sensor missing after init");
+    return false;
+  }
   sensor->set_vflip(sensor, 1);  // EYE module mounts the sensor upside down
   frameWidth = sensor->status.framesize == FRAMESIZE_VGA ? 640 : 320;
   frameHeight = sensor->status.framesize == FRAMESIZE_VGA ? 480 : 240;
@@ -275,7 +281,7 @@ static bool connectSta() {
 #else
   WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
 #endif
-  WiFi.setSleep(false);
+  WiFi.setSleep(true);  // Save idle radio power; association still needs peak current.
   for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) {
     delay(250);
   }
@@ -283,7 +289,7 @@ static bool connectSta() {
     logLine("# wifi sta ip=%s rssi=%d", WiFi.localIP().toString().c_str(), WiFi.RSSI());
     return true;
   }
-  logLine("# wifi connect timeout ssid=%s, falling back to softAP", wifiSsid.c_str());
+  logLine("# wifi association timed out");
   return false;
 }
 
@@ -294,24 +300,16 @@ static void connectWifi() {
     return;
   }
 
-  // Show what the board can actually see on 2.4 GHz; the Mac can only list
-  // 2.4 GHz APs when it is idle on the 5 GHz side, and macOS redacts SSIDs.
-  int n = WiFi.scanNetworks(false, true);
-  logLine("# wifi scan: %d networks", n);
-  for (int i = 0; i < n && i < 24; i++) {
-    logLine(
-        "#   %-20s ch=%2d rssi=%3d %s", WiFi.SSID(i).c_str(), (int)WiFi.channel(i), (int)WiFi.RSSI(i),
-        WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "open" : "secured");
-  }
-  WiFi.scanDelete();
-
-  // No credentials (or they failed): host our own 2.4 GHz AP so the Mac can
-  // reach the HTTP endpoints without knowing the household SSID. The board
-  // never needs internet for this chain — posture_lab and the MQTT bridge both
-  // run on the Mac.
+  // The phone scans for access points. Avoid a second active scan and
+  // continuous AP beacons while waiting for credentials over BLE.
+#if defined(ENABLE_DIAGNOSTIC_SOFTAP) && ENABLE_DIAGNOSTIC_SOFTAP
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID, AP_PASSWORD);
-  logLine("# wifi ap ssid=%s ip=%s", AP_SSID, WiFi.softAPIP().toString().c_str());
+  logLine("# diagnostic AP ip=%s", WiFi.softAPIP().toString().c_str());
+#else
+  if (WiFi.getMode() != WIFI_MODE_NULL) WiFi.mode(WIFI_OFF);
+  logLine("# WiFi off; waiting for BLE provisioning");
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -1009,7 +1007,7 @@ static String provInfoJson() {
   String info = "{\"name\":\"";
   info += bleDeviceName;
   info += "\",\"fw\":\"smart-bottle-s3\",\"fw_version\":\"" FW_VERSION "\",\"state\":\"";
-  info += wifiStaConnected ? "sta" : "ap";
+  info += wifiStaConnected ? "sta" : ((WiFi.getMode() & WIFI_MODE_AP) ? "ap" : "ble");
   if (provDeviceId.length() > 0) {
     info += "\",\"device_id\":\"";
     info += provDeviceId;
@@ -1149,7 +1147,15 @@ static void startBleProvisioning() {
   logLine("# ble provisioning ready name=%s", bleDeviceName);
 }
 
+static esp_err_t cameraUnavailable(httpd_req_t *req) {
+  httpd_resp_set_status(req, "503 Service Unavailable");
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_sendstr(req, "{\"error\":\"camera_unavailable\"}");
+}
+
 static esp_err_t jpgHandler(httpd_req_t *req) {
+  if (!cameraReady) return cameraUnavailable(req);
   if (cameraLock != NULL) xSemaphoreTake(cameraLock, portMAX_DELAY);
   camera_fb_t *fb = esp_camera_fb_get();
   if (!fb) {
@@ -1173,6 +1179,7 @@ static esp_err_t jpgHandler(httpd_req_t *req) {
 }
 
 static esp_err_t streamHandler(httpd_req_t *req) {
+  if (!cameraReady) return cameraUnavailable(req);
   esp_err_t res = httpd_resp_set_type(req, STREAM_CONTENT_TYPE);
   if (res != ESP_OK) {
     return res;
@@ -1248,6 +1255,14 @@ static esp_err_t statusHandler(httpd_req_t *req) {
   payload += String(rssi);
   payload += ",\"psram\":";
   payload += String((unsigned long)psramSize);
+  payload += ",\"camera_ready\":";
+  payload += (cameraReady ? "true" : "false");
+  payload += ",\"ads1115_present\":";
+  payload += (ads1115Present ? "true" : "false");
+  payload += ",\"hx711_initialized\":";
+  payload += (hxBegun ? "true" : "false");
+  payload += ",\"i2s_ready\":";
+  payload += (txChan ? "true" : "false");
   payload += ",\"frames\":";
   payload += String((unsigned long)framesServed);
   payload += ",\"fps\":";
@@ -1385,8 +1400,6 @@ static void initHx711() {
 // ADS1115 over I2C. The camera's SCCB is bit-banged by esp32-camera on
 // GPIO4/5, so this bus is independent. TDS AOUT is a high-impedance analog
 // source; ADS1115 AIN1 is single-ended against GND.
-static bool ads1115Present = false;
-
 static void initI2c() {
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
   Wire.setClock(100000);
@@ -2142,7 +2155,7 @@ static esp_err_t playUrlHandler(httpd_req_t *req) {
 // ---------------------------------------------------------------------------
 static uint8_t *captureJpegCopy(size_t *lenOut) {
   *lenOut = 0;
-  if (cameraLock == NULL) {
+  if (!cameraReady || cameraLock == NULL) {
     return nullptr;
   }
   xSemaphoreTake(cameraLock, portMAX_DELAY);
@@ -2693,13 +2706,14 @@ void setup() {
   psramSize = esp_psram_get_size();
   logLine("psram: found=%d size=%u", psramSize ? 1 : 0, (unsigned)psramSize);
 
-  if (!initCamera()) {
-    return;  // no camera, no point in serving an empty stream
-  }
+  cameraReady = cameraLock != NULL && initCamera();
+  if (!cameraReady) logLine("# camera unavailable, continuing sensor and network setup");
 
   initI2s();  // optional: only needed for the /tone speaker test
   initHx711();
   initI2c();  // ADS1115/TDS; logs every device found on the bus
+  logLine("# fw=" FW_VERSION " camera=%d i2s=%d hx711=%d ads1115=%d",
+          cameraReady, txChan != NULL, hxBegun, ads1115Present);
   loadProvisioningIdentity();
   connectWifi();
   startActivationIfProvisioned();
@@ -2711,10 +2725,10 @@ void setup() {
   if (!wifiStaConnected || !wifiCredsFromNvs) {
     startBleProvisioning();
   } else {
-    WiFi.setSleep(false);
     logLine("# ble skipped (wifi sta connected from nvs; /config?ble=1 to enable)");
   }
-  startServer();
+  // No HTTP listener until a network interface exists.
+  if (wifiStaConnected || (WiFi.getMode() & WIFI_MODE_AP)) startServer();
 }
 
 void loop() {
@@ -2730,6 +2744,10 @@ void loop() {
     ESP.restart();
   }
 
+  if (!cameraReady) {
+    delay(50);
+    return;
+  }
   if (streamActive) {
     // The stream handler owns the camera while a client is attached.
     delay(200);

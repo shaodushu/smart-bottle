@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
+import '../../services/camera/lan_camera_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -455,32 +457,54 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
     try {
       final host = ref.read(cameraHostProvider);
       Uint8List? bytes;
+      var failure = '';
+      var source = 'board';
       if (host != null && host.isNotEmpty) {
-        bytes = await ref.read(lanCameraClientProvider).fetchJpeg(host);
-      } else {
-        bytes = await ref.read(repositoryProvider).postureLiveImage();
+        try {
+          bytes = await ref.read(lanCameraClientProvider).fetchJpeg(host);
+        } on CameraInitFailed {
+          failure = 'camera_unavailable';
+        }
       }
       if (!mounted) return;
-      setState(() {
-        if (bytes != null && bytes.isNotEmpty) {
-          _bytes = bytes;
-          _error = null;
-        } else if (_bytes == null) {
-          _error = (host != null && host.isNotEmpty)
-              ? '无法连接 $host，请确认与设备在同一 Wi-Fi，或点「地址」重扫'
-              : '未找到局域网摄像头，请确认与设备在同一 Wi-Fi 或点「地址」填写 IP';
-        }
-        _loading = false;
-      });
-    } catch (_) {
+      // Only debug builds request the developer's explicitly enabled webcam.
+      if (bytes == null && (kDebugMode || host == null || host.isEmpty)) {
+        final id = ref.read(deviceProvider).id;
+        final result = await ref.read(apiClientProvider).cameraFrame(id);
+        bytes = result.bytes;
+        source = result.source;
+        if (failure.isEmpty || result.error == 'computer_failed') failure = result.error;
+      }
       if (!mounted) return;
-      setState(() {
-        if (_bytes == null) _error = '实时画面获取失败';
-        _loading = false;
-      });
+      final message = switch (failure) {
+        'camera_unavailable' => '板载摄像头初始化失败，请检查排线后重启设备',
+        'computer_failed' => '板载摄像头不可用，电脑摄像头启动失败',
+        'frame_failed' => '板载摄像头取帧失败，正在重试',
+        _ => '无法连接摄像头，请检查设备网络或点「地址」重扫',
+      };
+      _showResult(bytes, source, message);
+    } catch (_) {
+      if (mounted) _showResult(null, '', '实时画面连接失败，正在重试');
     } finally {
       _inFlight = false;
     }
+  }
+
+  String? _sourceHint;
+
+  void _showResult(Uint8List? bytes, String source, String error) {
+    final ok = bytes != null && bytes.isNotEmpty;
+    final hint = !ok ? error : source == 'computer'
+        ? '调试模式 · 板载摄像头不可用，已切换到电脑摄像头'
+        : '板载摄像头已启动';
+    if (kDebugMode && hint != (_sourceHint ?? _error)) debugPrint('[camera] $hint');
+    setState(() {
+      // Never present a stale image as a live frame after a disconnect.
+      _bytes = ok ? bytes : null;
+      _error = ok ? null : error;
+      _sourceHint = ok ? hint : null;
+      _loading = false;
+    });
   }
 
   Future<void> _configureHost() async {
@@ -506,7 +530,7 @@ class _LiveFrameDialogState extends ConsumerState<_LiveFrameDialog> {
     final host = ref.watch(cameraHostProvider);
     final statusHint = _scanning
         ? '正在扫描局域网内的摄像头…'
-        : _error ??
+        : _error ?? _sourceHint ??
               (host != null && host.isNotEmpty
                   ? '局域网直连 $host · 约 1 秒刷新一次'
                   : '约 1 秒刷新一次');
