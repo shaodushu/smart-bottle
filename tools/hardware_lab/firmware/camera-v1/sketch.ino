@@ -52,6 +52,7 @@
 #include <WiFi.h>
 #include <Preferences.h>
 #include <NimBLEDevice.h>
+#include <math.h>
 #include "esp_camera.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
@@ -135,7 +136,7 @@
 #endif
 
 #define PART_BOUNDARY "123456789000000000000987654321"
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.0.1"
 #define MODEL "camera-v1"
 #define CHIP "esp32s3"
 #ifndef MQTT_HEARTBEAT_INTERVAL_MS
@@ -255,6 +256,33 @@ static Preferences wifiPrefs;
 static String wifiSsid;
 static String wifiPass;
 static bool wifiStaConnected = false;
+
+// Onboard WS2812 RGB is GPIO48 on ESP32-S3-CAM-V2. A tiny FreeRTOS task keeps
+// the animation alive while setup() blocks on the (up to ~10 s) WiFi connect.
+//   - boot / waiting for WiFi / WiFi not connected: rainbow marquee
+//   - WiFi STA connected: slow green breathing
+// The hardware ON LED stays on whenever the board is powered; TX/RX LEDs on
+// the CH340K side blink during UART flashing and are not GPIO-controlled.
+static volatile bool statusLedWifiOnline = false;
+
+static void statusLedTask(void *) {
+  for (;;) {
+    const uint32_t now = millis();
+    if (statusLedWifiOnline) {
+      const float phase = (float)(now % 3000) / 3000.0f * 6.2831853f;
+      const uint8_t green = (uint8_t)(10.0f + 38.0f * (0.5f + 0.5f * sinf(phase)));
+      rgbLedWrite(48, 0, green, 0);
+      vTaskDelay(pdMS_TO_TICKS(40));
+    } else {
+      const float t = (float)now / 1000.0f * 3.0f;
+      const uint8_t red = (uint8_t)(48.0f * (0.5f + 0.5f * sinf(t)));
+      const uint8_t green = (uint8_t)(48.0f * (0.5f + 0.5f * sinf(t + 2.0943951f)));
+      const uint8_t blue = (uint8_t)(48.0f * (0.5f + 0.5f * sinf(t + 4.1887902f)));
+      rgbLedWrite(48, red, green, blue);
+      vTaskDelay(pdMS_TO_TICKS(40));
+    }
+  }
+}
 
 // NVS is the only source of Wi-Fi credentials. The old prototype's secrets.h
 // fallback is intentionally dropped: the factory provisioning task (or BLE)
@@ -1016,6 +1044,7 @@ void setup() {
   Serial0.begin(115200);
   delay(300);
   logLine("# camera-v1 boot fw=" FW_VERSION " model=" MODEL);
+  xTaskCreate(statusLedTask, "status_led", 2048, nullptr, 1, nullptr);
   cameraLock = xSemaphoreCreateMutex();
 
   // psramFound() is always true under CONFIG_SPIRAM_BOOT_INIT, so ask the
@@ -1054,6 +1083,7 @@ void loop() {
 
   wifiTick();
   mqttTick();
+  statusLedWifiOnline = (WiFi.status() == WL_CONNECTED);
 
   if (rebootAtMs != 0 && (int32_t)(millis() - rebootAtMs) >= 0) {
     logLine("# rebooting to apply wifi credentials");
